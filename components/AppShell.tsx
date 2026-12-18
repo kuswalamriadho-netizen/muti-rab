@@ -107,7 +107,7 @@ export default function AppShell({
         <div className="flex items-center gap-3 px-5 pb-5 pt-6">
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
-              width={48} height={48} className="h-full w-full object-contain" priority />
+              width={48} height={48} className="h-full w-full object-contain" loading="eager" />
           </span>
           <span>
             <span className="block text-lg font-extrabold tracking-wide">MUTI-RAB</span>
@@ -151,7 +151,7 @@ export default function AppShell({
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
                   <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
-                    width={40} height={40} className="h-full w-full object-contain" />
+                    width={40} height={40} className="h-full w-full object-contain" loading="eager" />
                 </span>
                 <span>
                   <span className="block text-base font-extrabold tracking-wide">MUTI-RAB</span>
