@@ -1,0 +1,232 @@
+# MUTI-RAB Frontend
+
+Frontend Sistem Informasi Pengelolaan Rancangan Anggaran Biaya (RAB)
+**SMK Muhammadiyah 3 Terpadu Pekanbaru**, dibuat dari desain UI/UX Google Stitch.
+
+Tahap ini adalah **tahap penyelesaian sistem**: seluruh alur inti
+sudah tersimpan asli di database Supabase.
+Tampilannya lengkap 18 layar, **data pagu anggaran sudah diambil asli
+dari database Supabase** (tabel `pagu_anggaran`), **login memakai akun
+sungguhan Supabase Auth** yang terhubung ke profil di tabel `pengguna`,
+dan **pengajuan RAB beserta rincian itemnya tersimpan asli** di tabel
+`pengajuan_rab` dan `detail_rab`: Staf/Guru membuat draft dan mengajukan,
+daftar Anggaran/Laporan tiap peran membaca data database sesuai cakupannya
+(Staf/Guru miliknya, Waka bidangnya, Bendahara dan Kepala Sekolah semua
+bidang), termasuk cetak per pengajuan dan Export Excel, dan **keputusan
+verifikasi Waka (Setujui/Revisi/Tolak) beserta catatannya tersimpan asli**
+di tabel `verifikasi` sambil mengubah status pengajuan. Pengajuan
+berstatus Revisi kembali ke Staf/Guru untuk diperbaiki dan diajukan
+ulang; yang Ditolak berakhir dan pengaju membuat pengajuan baru.
+Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
+laporan, dan cetak per pengajuan. **Perubahan pagu oleh Bendahara
+(tambah/edit/hapus per bidang dan tahun anggaran) tersimpan asli** di
+tabel `pagu_anggaran`, dengan pengaman jumlah pagu tidak boleh di
+bawah total terpakai dan total terpakai tidak tertimpa edit pagu.
+**Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
+pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
+kata sandi awal dari form), mengedit data pengguna, mereset kata
+sandi, dan mengaktifkan/menonaktifkan akun; pengguna nonaktif ditolak
+login. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
+tabel `laporan` setiap tombol Cetak dipakai; Kepala Sekolah tetap
+hanya memantau tanpa tombol cetak.
+
+**Pagu terpakai.** Pendekatan yang dipakai adalah trigger database
+(`Kebijakan_Verifikasi_MUTI-RAB.sql`): setiap kali status pengajuan
+masuk ke Terverifikasi, `total_terpakai` pagu bidang + tahun anggaran
+pengajuan itu bertambah sebesar total pengajuan; bila status keluar
+dari Terverifikasi, berkurang sebesar itu juga. Hanya perubahan status
+yang dihitung, jadi keputusan yang sama tidak pernah dobel hitung, dan
+persetujuan yang membuat total terpakai melebihi pagu ditetapkan
+ditolak database (halaman Verifikasi juga memeriksanya sebelum
+menyimpan). Angka `total_terpakai` awal dari data awal pagu tetap
+menjadi dasar hitungan, dan `sisa_pagu` adalah kolom terhitung
+`jumlah_pagu - total_terpakai`. Bila database belum
+terhubung, halaman otomatis memakai data contoh sebagai cadangan dan
+memberi label jujur di halamannya.
+
+## Isi Project
+
+- Login gaya SIKULI dengan Username/NIP, Kata Sandi, dan dropdown Role
+  (Bendahara, Waka, Staf/Guru, Kepala Sekolah). Username dan kata sandi
+  diperiksa sungguhan ke Supabase Auth, dan Role yang dipilih harus cocok
+  dengan role akunnya.
+- Bendahara: Dashboard, Pagu Anggaran, Kelola Pengguna, Laporan.
+- Waka Humas: Dashboard, Pagu Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
+  Waka hanya melihat bidangnya sendiri.
+- Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
+  Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
+  melebihi pagu yang ditetapkan atau melebihi sisa pagu.
+- Kepala Sekolah: Dashboard, Pagu Anggaran, Anggaran, Laporan.
+  Hanya memantau, tanpa tombol aksi dan tanpa tombol cetak.
+
+## Syarat
+
+1. **Node.js versi LTS** — unduh di https://nodejs.org lalu install seperti biasa.
+2. **VS Code** — unduh di https://code.visualstudio.com (untuk membuka dan mengedit kode).
+3. Koneksi internet saat pertama kali `npm install` (mengunduh paket).
+
+Cek Node.js sudah terinstall: buka terminal, ketik `node -v` lalu Enter.
+Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
+
+## Cara Menjalankan (Langkah demi Langkah)
+
+1. Ekstrak file `MUTI-RAB_Frontend.zip`. Hasilnya folder `muti-rab-frontend`.
+2. Buka folder itu di VS Code: menu **File → Open Folder**, pilih `muti-rab-frontend`.
+3. Buka terminal di VS Code: menu **Terminal → New Terminal**.
+   Pastikan terminal berada di dalam folder `muti-rab-frontend`.
+4. Install paket (hanya pertama kali, tunggu sampai selesai):
+
+   ```bash
+   npm install
+   ```
+
+5. Buat file bernama `.env.local` di folder `muti-rab-frontend` (sejajar
+   `package.json`), lalu isi baris-baris ini:
+
+   ```text
+   NEXT_PUBLIC_SUPABASE_URL=https://odgqrolkuclhkpfvxtoi.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_tAyosu2zbGvkdrGV0fQApA_XlaCUrss
+   SUPABASE_SERVICE_ROLE_KEY=
+   ```
+
+   Dua baris pertama adalah alamat project dan publishable key, aman
+   dipakai di browser karena akses data dijaga RLS. Baris ketiga diisi
+   **secret key** yang disalin sendiri oleh pemilik sistem dari
+   dashboard Supabase: buka project `muti-rab`, klik **Project
+   Settings** (roda gigi), klik **API Keys**, salin **secret key**
+   (kunci rahasia, bukan publishable key), lalu tempel sesudah tanda
+   `=` pada baris `SUPABASE_SERVICE_ROLE_KEY=` di `.env.local`.
+   Secret key hanya dipakai API route server-side Kelola Pengguna
+   untuk membuat akun dan reset kata sandi, dan karena namanya tanpa
+   awalan `NEXT_PUBLIC_`, kunci itu tidak pernah terkirim ke browser.
+   **Jangan pernah membagikan secret key atau kata sandi database ke
+   siapa pun, termasuk lewat chat**, jangan menaruhnya di file lain,
+   dan jangan memasukkan `.env.local` ke ZIP atau Git (file itu sudah
+   diabaikan `.gitignore`). Bila baris secret key masih kosong, sistem
+   tetap jalan, hanya tambah pengguna baru dan reset kata sandi yang
+   menampilkan pesan langkah memasangnya. Setelah mengubah `.env.local`,
+   mulai ulang `npm run dev`.
+
+6. Jalankan website:
+
+   ```bash
+   npm run dev
+   ```
+
+7. Buka browser, kunjungi **http://localhost:3000**
+8. Di halaman login, isi **Username/NIP** dan **Kata Sandi** akunmu, pilih
+   **Role** yang sesuai dengan akun itu, lalu klik tombol **Masuk**.
+   Username akun awal ada di tabel "Akun Awal" di bawah; kata sandinya
+   ditentukan oleh pemilik akun saat akun dibuat di Supabase.
+   Syaratnya di sisi Supabase: skrip `Data_Pengguna_Awal_MUTI-RAB.sql`
+   sudah dijalankan di SQL Editor dan tabel `pengguna` sudah diekspos di
+   Data API (2 of 6). Bila belum, login menampilkan pesan bahwa profil
+   pengguna belum terhubung. Untuk pengajuan tersimpan, jalankan juga
+   skrip `Kebijakan_Pengajuan_MUTI-RAB.sql` di SQL Editor, lalu ekspos
+   tabel `pengajuan_rab` dan `detail_rab` di Data API (menjadi 4 of 6).
+   Untuk verifikasi tersimpan, jalankan juga skrip
+   `Kebijakan_Verifikasi_MUTI-RAB.sql`, lalu ekspos tabel `verifikasi`
+   di Data API (menjadi 5 of 6). Untuk penyelesaian sistem (edit pagu
+   Bendahara, Kelola Pengguna asli, riwayat cetak), jalankan juga
+   skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql`, lalu ekspos tabel
+   `laporan` di Data API (menjadi 6 of 6, semua tabel terbuka), dan
+   isi baris `SUPABASE_SERVICE_ROLE_KEY` di `.env.local` seperti
+   langkah 5 di atas.
+9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
+
+## Akun Awal (Login Sungguhan)
+
+Empat akun awal dibuat di Supabase Auth dengan email internal
+`<username>@muti-rab.local`; di halaman login cukup ketik username-nya.
+Kata sandi tiap akun ditentukan oleh pemilik akun dan tidak ditulis di
+project ini.
+
+| Username | Role yang dipilih | Nama di profil | Keterangan |
+|---|---|---|---|
+| `bendahara` | Bendahara | Isdarita, S.M. | Tetapkan pagu, kelola pengguna, laporan semua bidang |
+| `waka.humas` | Waka | Waka Humas | Waka bidang Humas, verifikasi Setujui/Revisi/Tolak |
+| `guru` | Staf/Guru | Guru Contoh | Buat RAB, hitung otomatis, validasi pagu |
+| `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Monitoring semua bidang, read-only |
+
+Nama Waka Humas dan Guru masih nama contoh untuk pengujian, diganti saat
+data asli sekolah tersedia. Setelah masuk, header menampilkan nama dan
+peran dari profil akun yang login; tombol **Keluar** menutup sesi Supabase
+dan kembali ke halaman login.
+
+## Struktur Folder
+
+```text
+muti-rab-frontend/
+├── app/                  Halaman website (App Router Next.js)
+│   ├── page.tsx          Halaman login
+│   ├── bendahara/        Dashboard, pagu, pengguna, laporan
+│   ├── waka/             Dashboard, pagu, anggaran, verifikasi, laporan
+│   ├── staf/             Dashboard, anggaran, buat pengajuan, laporan
+│   └── kepala-sekolah/   Dashboard, pagu, anggaran, laporan
+├── components/           Komponen bersama (sidebar, header, kartu, tabel, badge)
+├── lib/                  Tipe TypeScript, data dummy, format rupiah, validasi,
+│                         klien Supabase, data pagu, dan login (auth)
+├── public/               Logo sekolah
+└── README.md             Panduan ini
+```
+
+## Teknologi
+
+- Next.js (App Router) + React
+- TypeScript di seluruh kode
+- Tailwind CSS
+- Font Plus Jakarta Sans
+
+## Troubleshooting
+
+- **`npm` tidak dikenali / "npm is not recognized"**
+  Node.js belum terinstall atau terminal belum dibuka ulang. Install Node.js LTS
+  dari https://nodejs.org, tutup terminal, buka terminal baru, cek `node -v`.
+- **Port 3000 sudah dipakai ("Port 3000 is in use")**
+  Website lain sedang jalan di port itu. Hentikan dengan Ctrl + C di terminalnya,
+  atau jalankan di port lain: `npm run dev -- -p 3001`, lalu buka
+  http://localhost:3001
+- **`npm install` lama atau gagal di tengah**
+  Periksa koneksi internet, lalu ulangi `npm install`. Jangan tutup terminal
+  sebelum selesai.
+- **Halaman kosong / error setelah mengubah kode**
+  Baca pesan error di terminal, biasanya menyebut nama file dan nomor barisnya.
+  Perbaiki, simpan, halaman akan memuat ulang sendiri.
+- **Login: "Username atau kata sandi salah"**
+  Periksa username (mis. `bendahara`, `waka.humas`, `guru`,
+  `kepala.sekolah`) dan kata sandi akun itu. Role yang dipilih juga harus
+  cocok dengan role akun; bila tidak cocok, pesan error menyebut Role yang
+  benar untuk akun tersebut.
+- **Pengajuan belum bisa disimpan / daftar masih data contoh**
+  Jalankan skrip `Kebijakan_Pengajuan_MUTI-RAB.sql` di SQL Editor
+  Supabase dan pastikan tabel `pengajuan_rab` serta `detail_rab` sudah
+  diekspos di Data API (4 of 6).
+- **Keputusan verifikasi belum bisa disimpan**
+  Jalankan skrip `Kebijakan_Verifikasi_MUTI-RAB.sql` di SQL Editor
+  Supabase dan pastikan tabel `verifikasi` sudah diekspos di Data API
+  (5 of 6). Keputusan Revisi dan Tolak wajib disertai catatan.
+- **Perubahan pagu / pengguna belum bisa disimpan**
+  Jalankan skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql` di SQL Editor
+  Supabase, ekspos tabel `laporan` di Data API (6 of 6), dan pastikan
+  masuk sebagai Bendahara. Pagu tidak bisa ditetapkan di bawah total
+  terpakai dan pagu yang sudah terpakai tidak bisa dihapus.
+- **Tambah pengguna / reset kata sandi: "kunci server belum dipasang"**
+  Baris `SUPABASE_SERVICE_ROLE_KEY` di `.env.local` masih kosong.
+  Salin secret key dari dashboard Supabase (Project Settings > API
+  Keys) ke baris itu sendiri, jangan dibagikan ke siapa pun, lalu
+  mulai ulang `npm run dev` (Ctrl + C, lalu `npm run dev` lagi).
+- **Login: "profil pengguna belum terhubung"**
+  Kata sandi sudah benar, tetapi profil di tabel `pengguna` belum terbaca.
+  Jalankan skrip `Data_Pengguna_Awal_MUTI-RAB.sql` di SQL Editor Supabase
+  dan pastikan tabel `pengguna` sudah diekspos di Data API (2 of 6).
+- **Logo tidak muncul**
+  Pastikan file `public/logo-sekolah.png` tidak terhapus atau terganti nama.
+
+## Tahap Berikutnya
+
+Alur inti sistem sudah selesai: login empat peran, pagu, pengajuan,
+verifikasi, Kelola Pengguna, dan riwayat cetak semuanya tersimpan di
+database. Berikutnya tinggal pengujian menyeluruh empat peran,
+pengambilan screenshot implementasi untuk laporan KP, dan penyerahan
+kepemilikan project Supabase ke akun resmi sekolah setelah KP selesai
+(sekalian mengganti secret key-nya).
