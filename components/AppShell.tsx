@@ -11,16 +11,24 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Ikon, type NamaIkon } from "./icons";
+import HalamanStatus from "./HalamanStatus";
 import {
   inisialDariNama,
   keluar as keluarSupabase,
   labelPeranProfil,
-  periksaSesiPeran,
+  periksaSesiLogin,
   type ProfilLogin,
 } from "@/lib/auth";
+import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
 import type { Role } from "@/lib/types";
 
 export interface MenuItem { label: string; href: string; ikon: NamaIkon }
+
+type StatusAkses =
+  | { status: "memeriksa" }
+  | { status: "belum-masuk" }
+  | { status: "ditolak"; profil: ProfilLogin }
+  | { status: "diizinkan"; profil: ProfilLogin };
 
 export const MENU_PERAN: Record<Role, MenuItem[]> = {
   Bendahara: [
@@ -57,25 +65,20 @@ export default function AppShell({
   const router = useRouter();
   const menu = MENU_PERAN[peran];
 
-  // Route guard: halaman peran hanya tampil bila sesi Supabase
-  // valid, profil aktif, dan role cocok dengan rute ini. Selama
-  // pemeriksaan berjalan tampil layar memuat yang tenang (isi
-  // halaman dan data contoh tidak ditampilkan); bila tidak lolos,
-  // pengguna diarahkan kembali ke halaman login. Tidak ada lagi
-  // nama contoh cadangan di header.
-  const [profil, setProfil] = useState<ProfilLogin | null>(null);
-  const [memeriksaSesi, setMemeriksaSesi] = useState(true);
+  const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   useEffect(() => {
     let aktif = true;
-    periksaSesiPeran(peran).then((hasil) => {
+    periksaSesiLogin().then((hasil) => {
       if (!aktif) return;
-      if (hasil) {
-        setProfil(hasil);
-        setMemeriksaSesi(false);
-      } else {
-        router.replace("/");
+      if (!hasil) {
+        setAkses({ status: "belum-masuk" });
+        return;
       }
+      setAkses({
+        status: peranDariRoleDb(hasil.role) === peran ? "diizinkan" : "ditolak",
+        profil: hasil,
+      });
     });
     return () => {
       aktif = false;
@@ -95,14 +98,6 @@ export default function AppShell({
       window.removeEventListener("keydown", tutupDenganEscape);
     };
   }, [menuTerbuka]);
-  const pengguna = profil
-    ? {
-        nama: profil.nama,
-        inisial: inisialDariNama(profil.nama),
-        labelPeran: labelPeranProfil(profil),
-      }
-    : { nama: "Memuat…", inisial: "…", labelPeran: peran };
-
   const keluar = async () => {
     await keluarSupabase();
     router.push("/");
@@ -111,7 +106,7 @@ export default function AppShell({
   const menuAktif = (href: string) =>
     href === menu[0].href ? pathname === href : pathname.startsWith(href);
 
-  if (memeriksaSesi) {
+  if (akses.status === "memeriksa") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F2F8F4] px-6">
         <div className="text-center">
@@ -126,6 +121,38 @@ export default function AppShell({
       </div>
     );
   }
+
+  if (akses.status === "belum-masuk") {
+    return (
+      <HalamanStatus
+        kode="401"
+        judul="Perlu masuk terlebih dahulu"
+        keterangan="Sesi login tidak ditemukan atau sudah berakhir. Masuk untuk melanjutkan."
+        labelUtama="Ke halaman masuk"
+      />
+    );
+  }
+
+  if (akses.status === "ditolak") {
+    return (
+      <HalamanStatus
+        kode="403"
+        judul="Akses ditolak"
+        keterangan={`Akun Anda terdaftar sebagai ${labelPeranProfil(akses.profil)} dan tidak memiliki izin untuk membuka halaman ini.`}
+        tautanUtama={tujuanDariRoleDb(akses.profil.role)}
+        labelUtama="Kembali ke dashboard saya"
+        tautanKedua="/"
+        labelKedua="Ke halaman masuk"
+      />
+    );
+  }
+
+  const profil = akses.profil;
+  const pengguna = {
+    nama: profil.nama,
+    inisial: inisialDariNama(profil.nama),
+    labelPeran: labelPeranProfil(profil),
+  };
 
   return (
     <div className="min-h-screen bg-[#F2F8F4]">

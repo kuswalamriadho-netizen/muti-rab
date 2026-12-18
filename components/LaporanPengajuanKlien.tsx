@@ -10,10 +10,10 @@
 // dari sana.
 
 import { Fragment, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { periksaSesiLogin, type ProfilLogin } from "@/lib/auth";
 import { ToolbarLaporanPengajuan } from "./CetakPengajuan";
 import KopSekolah from "./KopSekolah";
+import HalamanStatus from "./HalamanStatus";
 import {
   BENDAHARA, KEPALA_SEKOLAH, pengajuanRAB, penggunaByNama, wakaBidang,
 } from "@/lib/data";
@@ -49,9 +49,6 @@ function kelompokkan(detail: DetailRAB[]) {
 }
 
 export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: string }) {
-  const router = useRouter();
-  // Route guard: laporan per pengajuan hanya untuk sesi login yang
-  // valid dan aktif; tanpa sesi diarahkan ke halaman login.
   const [profil, setProfil] = useState<ProfilLogin | null>(null);
   const [memeriksaSesi, setMemeriksaSesi] = useState(true);
   useEffect(() => {
@@ -60,18 +57,17 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
       if (!aktif) return;
       if (hasil) {
         setProfil(hasil);
-        setMemeriksaSesi(false);
-      } else {
-        router.replace("/");
       }
+      setMemeriksaSesi(false);
     });
     return () => { aktif = false; };
-  }, [router]);
+  }, []);
   const [rab, setRab] = useState<PengajuanRAB | null>(null);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
 
   useEffect(() => {
+    if (!profil) return;
     let aktif = true;
     ambilSatuPengajuan(id).then((dariDb) => {
       if (!aktif) return;
@@ -85,7 +81,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     });
     ambilPejabat().then((p) => { if (aktif) setPejabat(p); });
     return () => { aktif = false; };
-  }, [id]);
+  }, [id, profil]);
 
   // Boleh cetak ditentukan role sesi login, bukan parameter URL:
   // Kepala Sekolah hanya memantau dan tidak bisa memunculkan tombol
@@ -101,16 +97,33 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     );
   }
 
-  if (!rab) {
+  if (!profil) {
     return (
-      <main className="min-h-screen bg-[#E8F0EA] px-4 py-8">
-        <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={false} />
-        <p className="mx-auto w-full max-w-[210mm] rounded-2xl bg-white p-8 text-center text-sm text-[#5F7166]">
-          {sumber === "memuat"
-            ? "Memuat laporan pengajuan dari database…"
-            : "Pengajuan tidak ditemukan. Pastikan Anda login dengan akun yang berhak melihat pengajuan ini."}
-        </p>
-      </main>
+      <HalamanStatus
+        kode="401"
+        judul="Perlu masuk terlebih dahulu"
+        keterangan="Sesi login tidak ditemukan atau sudah berakhir. Masuk untuk melihat laporan ini."
+        labelUtama="Ke halaman masuk"
+      />
+    );
+  }
+
+  if (!rab) {
+    if (sumber === "memuat") {
+      return (
+        <main className="flex min-h-screen items-center justify-center bg-[#E8F0EA] px-4 py-8">
+          <p className="text-sm font-semibold text-[#5F7166]">Memuat laporan pengajuan…</p>
+        </main>
+      );
+    }
+    return (
+      <HalamanStatus
+        kode="404"
+        judul="Laporan tidak ditemukan"
+        keterangan="Pengajuan ini tidak ditemukan atau akun Anda tidak memiliki izin untuk melihatnya."
+        tautanUtama={hrefKembali}
+        labelUtama="Kembali ke daftar laporan"
+      />
     );
   }
 
