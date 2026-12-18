@@ -494,10 +494,11 @@ export async function simpanPengajuan(
         };
       }
 
+      const sb = supabase;
       const pulihkanDetailLama = async () => {
-        await supabase.from("detail_rab").delete().eq("id_rab", masukan.idRAB);
+        await sb.from("detail_rab").delete().eq("id_rab", masukan.idRAB);
         if (cadanganDetail.length > 0) {
-          await supabase.from("detail_rab").insert(cadanganDetail);
+          await sb.from("detail_rab").insert(cadanganDetail);
         }
       };
       const { error: errorHapusDetail } = await supabase
