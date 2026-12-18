@@ -1,0 +1,215 @@
+"use client";
+
+// Verifikasi pengajuan Waka: pengajuan yang dipilih dari daftar
+// Anggaran/Dashboard (?id=<id_rab>) dimuat dari database, keputusan
+// Setujui/Revisi/Tolak + catatan disimpan ke tabel verifikasi dan
+// status pengajuan diubah. Tanpa ?id, pengajuan berstatus Diajukan
+// pertama di bidang Waka yang ditampilkan. Bila database belum
+// terbaca, data contoh tampil berlabel jujur dan keputusan hanya
+// mengubah tampilan (tidak diklaim tersimpan).
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import AppShell from "@/components/AppShell";
+import { Ikon } from "@/components/icons";
+import {
+  BadgeStatus, JudulKartu, Kartu, KartuRingkasan, PesanError, PesanSukses,
+  Tabel, kelasInput,
+} from "@/components/ui";
+import { pengajuanHumas, pengajuanRAB } from "@/lib/data";
+import { paguBidangDari } from "@/lib/data-pagu";
+import { usePaguAnggaran } from "@/lib/use-pagu";
+import {
+  ambilPengajuan, ambilSatuPengajuan, labelSumberPengajuan,
+  putuskanVerifikasi, type KeputusanDb, type SumberDataPengajuan,
+} from "@/lib/data-pengajuan";
+import { formatRupiah, formatTanggal } from "@/lib/format";
+import type { KeputusanVerifikasi, PengajuanRAB, StatusRAB } from "@/lib/types";
+
+const STATUS_HASIL: Record<KeputusanVerifikasi, StatusRAB> = {
+  Setujui: "Terverifikasi",
+  Revisi: "Revisi",
+  Tolak: "Ditolak",
+};
+
+const KEPUTUSAN_DB: Record<KeputusanVerifikasi, KeputusanDb> = {
+  Setujui: "terverifikasi",
+  Revisi: "revisi",
+  Tolak: "ditolak",
+};
+
+const CONTOH = pengajuanRAB.find((r) => r.kodeRAB === "RAB-2026-014") ?? pengajuanRAB[0];
+
+export default function VerifikasiWaka() {
+  const { daftar: daftarPagu } = usePaguAnggaran();
+  const [rab, setRab] = useState<PengajuanRAB>(CONTOH);
+  const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
+  const [status, setStatus] = useState<StatusRAB>(CONTOH.status);
+  const [catatan, setCatatan] = useState("");
+  const [pesan, setPesan] = useState<string | null>(null);
+  const [pesanError, setPesanError] = useState<string | null>(null);
+  const [menyimpan, setMenyimpan] = useState(false);
+
+  useEffect(() => {
+    let aktif = true;
+    const id = Number(new URLSearchParams(window.location.search).get("id"));
+    const tampilkan = (r: PengajuanRAB, s: SumberDataPengajuan) => {
+      if (!aktif) return;
+      setRab(r);
+      setStatus(r.status);
+      setSumber(s);
+      if (r.verifikasiTerakhir) setCatatan(r.verifikasiTerakhir.catatan);
+    };
+    if (id) {
+      ambilSatuPengajuan(id).then((dariDb) => {
+        if (dariDb) tampilkan(dariDb, "supabase");
+        else {
+          const contoh = pengajuanRAB.find((r) => r.idRAB === id) ?? CONTOH;
+          tampilkan(contoh, "dummy");
+          if (aktif) {
+            setPesanError(
+              "Pengajuan ini belum terbaca dari database, yang tampil data contoh. " +
+                "Pastikan Anda login sebagai Waka bidang tujuan dan tabel verifikasi " +
+                "sudah diekspos di Data API (5 of 6).",
+            );
+          }
+        }
+      });
+    } else {
+      ambilPengajuan(pengajuanHumas).then((hasil) => {
+        const menunggu = hasil.daftar.find((r) => r.status === "Diajukan");
+        tampilkan(menunggu ?? hasil.daftar[0] ?? CONTOH, hasil.sumber);
+      });
+    }
+    return () => { aktif = false; };
+  }, []);
+
+  const pagu = paguBidangDari(daftarPagu, rab.bidang);
+  const bisaPutuskan = status === "Diajukan" && !menyimpan;
+
+  const putuskan = async (keputusan: KeputusanVerifikasi) => {
+    setPesan(null);
+    setPesanError(null);
+    if (sumber !== "supabase") {
+      setStatus(STATUS_HASIL[keputusan]);
+      setPesan(
+        keputusan === "Setujui"
+          ? "Pengajuan disetujui dan berstatus Terverifikasi (data contoh)."
+          : keputusan === "Revisi"
+            ? "Pengajuan dikembalikan ke Staf/Guru untuk diperbaiki dan diajukan ulang (data contoh)."
+            : "Pengajuan ditolak dan proses berakhir. Pengaju harus membuat pengajuan baru (data contoh).",
+      );
+      return;
+    }
+    setMenyimpan(true);
+    const hasil = await putuskanVerifikasi(rab.idRAB, KEPUTUSAN_DB[keputusan], catatan);
+    setMenyimpan(false);
+    if (!hasil.berhasil) {
+      setPesanError(hasil.pesan);
+      return;
+    }
+    setStatus(STATUS_HASIL[keputusan]);
+    setPesan(hasil.pesan);
+  };
+
+  const info: [string, string][] = [
+    ["Kode RAB", rab.kodeRAB],
+    ["Judul Kegiatan", rab.judulKegiatan],
+    ["Pengaju", rab.pengaju],
+    ["Bidang", rab.bidang],
+    ["Tanggal Pengajuan", formatTanggal(rab.tanggalPengajuan)],
+    ["Tahun Anggaran", rab.tahunAnggaran],
+  ];
+
+  return (
+    <AppShell peran="Waka" judul="Detail Pengajuan RAB" breadcrumb="Beranda / Anggaran / Detail Pengajuan">
+      <div className="-mt-2 flex flex-wrap items-center gap-3">
+        <Link href="/waka/anggaran" className="inline-flex items-center gap-1 text-sm font-bold text-[#0B6B4F] hover:underline">
+          <Ikon nama="back" className="h-4 w-4" /> Kembali
+        </Link>
+        <BadgeStatus status={status} />
+        <span className="text-[13px] text-[#5F7166]">{labelSumberPengajuan(sumber)}</span>
+      </div>
+      {pesan ? <PesanSukses pesan={pesan} /> : null}
+      {pesanError ? <PesanError pesan={pesanError} /> : null}
+
+      <Kartu>
+        <JudulKartu judul="Informasi Pengajuan" />
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {info.map(([label, nilai]) => (
+            <div key={label}>
+              <dt className="text-xs font-semibold uppercase tracking-wide text-[#5F7166]">{label}</dt>
+              <dd className="mt-1 text-sm font-bold text-[#0F2E24]">{nilai}</dd>
+            </div>
+          ))}
+        </dl>
+        {rab.verifikasiTerakhir ? (
+          <p className="mt-4 rounded-xl bg-[#EAF4EE] px-4 py-3 text-sm text-[#0F2E24]">
+            Keputusan terakhir: <strong>{rab.verifikasiTerakhir.keputusan}</strong> oleh{" "}
+            {rab.verifikasiTerakhir.namaWaka}, {formatTanggal(rab.verifikasiTerakhir.tanggalVerifikasi)}.
+            Catatan: {rab.verifikasiTerakhir.catatan}
+          </p>
+        ) : null}
+      </Kartu>
+
+      <div className="grid gap-5 sm:grid-cols-3">
+        <KartuRingkasan label="Pagu Ditetapkan" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
+        <KartuRingkasan label="Total Biaya" nilai={formatRupiah(rab.totalBiaya)} ikon="file" indeksWarna={1} />
+      </div>
+
+      <Kartu>
+        <JudulKartu judul="Rincian Item Anggaran" />
+        <Tabel kolom={["No", "Uraian", "Volume", "Satuan", "Harga Satuan", "Subtotal"]}>
+          {rab.detail.map((d, i) => (
+            <tr key={d.idDetail}>
+              <td>{i + 1}</td>
+              <td className="font-semibold text-[#0F2E24]">{d.uraian}</td>
+              <td className="text-right tabular-nums">{d.volume.toLocaleString("id-ID")}</td>
+              <td>{d.satuan}</td>
+              <td className="text-right tabular-nums">{formatRupiah(d.hargaSatuan)}</td>
+              <td className="text-right font-semibold tabular-nums">{formatRupiah(d.subtotal)}</td>
+            </tr>
+          ))}
+          <tr className="bg-[#EAF4EE] font-extrabold text-[#06392B]">
+            <td colSpan={5} className="text-right">Total Biaya</td>
+            <td className="text-right tabular-nums">{formatRupiah(rab.totalBiaya)}</td>
+          </tr>
+        </Tabel>
+      </Kartu>
+
+      <Kartu>
+        <JudulKartu judul="Keputusan Verifikasi"
+          keterangan="Setujui melanjutkan pengajuan, Revisi mengembalikan ke Staf/Guru untuk diperbaiki, Tolak mengakhiri proses." />
+        <label className="block">
+          <span className="mb-1.5 block text-[13px] font-semibold">Catatan Verifikasi</span>
+          <textarea rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)}
+            disabled={!bisaPutuskan}
+            placeholder="Tulis catatan untuk pengaju, wajib diisi bila keputusan Revisi atau Tolak."
+            className={`${kelasInput} h-auto py-3`} />
+        </label>
+        {status !== "Diajukan" ? (
+          <p className="mt-4 text-sm font-semibold text-[#5F7166]">
+            Pengajuan ini berstatus {status} dan tidak bisa diverifikasi lagi.
+            {status === "Revisi" ? " Pengaju memperbaikinya lalu mengajukan ulang." : null}
+            {status === "Ditolak" ? " Pengaju harus membuat pengajuan baru." : null}
+          </p>
+        ) : null}
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button type="button" onClick={() => putuskan("Setujui")} disabled={!bisaPutuskan}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#0B6B4F] px-6 py-3 text-sm font-bold text-white hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50">
+            <Ikon nama="check" className="h-[18px] w-[18px]" /> Setujui
+          </button>
+          <button type="button" onClick={() => putuskan("Revisi")} disabled={!bisaPutuskan}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#D97706] px-6 py-3 text-sm font-bold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50">
+            <Ikon nama="refresh" className="h-[18px] w-[18px]" /> Revisi
+          </button>
+          <button type="button" onClick={() => putuskan("Tolak")} disabled={!bisaPutuskan}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#DC2626] px-6 py-3 text-sm font-bold text-white hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50">
+            <Ikon nama="x" className="h-[18px] w-[18px]" /> Tolak
+          </button>
+        </div>
+      </Kartu>
+    </AppShell>
+  );
+}

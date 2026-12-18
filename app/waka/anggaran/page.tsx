@@ -1,0 +1,59 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import AppShell from "@/components/AppShell";
+import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
+import { BadgeStatus, BarisKosong, JudulKartu, Kartu, PilihFilter, Tabel } from "@/components/ui";
+import { DAFTAR_STATUS, pengajuanHumas } from "@/lib/data";
+import { labelSumberPengajuan } from "@/lib/data-pengajuan";
+import { usePengajuan } from "@/lib/use-pengajuan";
+import { formatRupiah, formatTanggal } from "@/lib/format";
+
+export default function AnggaranWaka() {
+  const [status, setStatus] = useState("Semua Status");
+  const { daftar, sumber } = usePengajuan(pengajuanHumas);
+  const hasil = useMemo(
+    () => daftar.filter((r) => status === "Semua Status" || r.status === status),
+    [daftar, status],
+  );
+  return (
+    <AppShell peran="Waka" judul="Anggaran" breadcrumb="Beranda / Anggaran • Pengajuan RAB Bidang Humas">
+      <Kartu>
+        <JudulKartu judul="Pengajuan RAB Bidang Humas"
+          keterangan={`Pengajuan yang masuk ke bidang Humas dan menjadi tanggung jawab verifikasi Waka Humas. — ${labelSumberPengajuan(sumber)}`}
+          kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Khusus Bidang Humas</span>} />
+        <div className="mb-5 flex max-w-xs">
+          <PilihFilter label="Status" nilai={status} onChange={setStatus} opsi={["Semua Status", ...DAFTAR_STATUS]} />
+        </div>
+        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal Pengajuan", "Total Biaya", "Status", "Catatan Verifikasi", "Aksi"]}>
+          {hasil.length === 0 ? <BarisKosong kolom={8} /> : null}
+          {hasil.map((r) => (
+            <tr key={r.idRAB}>
+              <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
+              <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
+              <td>{r.pengaju}</td>
+              <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
+              <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
+              <td><BadgeStatus status={r.status} /></td>
+              <td className="min-w-[170px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td>
+              <td>
+                <span className="flex flex-wrap gap-1.5">
+                <Link href={`/waka/verifikasi?id=${r.idRAB}`}
+                  className={`inline-block rounded-lg px-3 py-1.5 text-xs font-bold ${
+                    r.status === "Diajukan"
+                      ? "bg-[#0B6B4F] text-white hover:bg-[#084C39]"
+                      : "bg-[#E6F4EC] text-[#0B6B4F] hover:bg-[#DDF0E6]"
+                  }`}>
+                  {r.status === "Diajukan" ? "Periksa" : "Lihat"}
+                </Link>
+                <LinkCetakPengajuan idRAB={r.idRAB} dari="waka-anggaran" />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </Tabel>
+      </Kartu>
+    </AppShell>
+  );
+}

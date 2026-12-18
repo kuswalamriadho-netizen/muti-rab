@@ -1,0 +1,58 @@
+// Grafik batang Pagu vs Terpakai dan tabel rekapitulasi pagu,
+// dipakai bersama dashboard Bendahara dan Kepala Sekolah.
+
+import { paguAnggaran as paguDummy } from "@/lib/data";
+import type { PaguAnggaran } from "@/lib/types";
+import { formatRupiah } from "@/lib/format";
+import { JudulKartu, Kartu, ProgressPagu, Tabel } from "./ui";
+
+export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
+  const paguAnggaran = data;
+  const maks = Math.max(...paguAnggaran.map((p) => p.jumlahPagu));
+  return (
+    <Kartu>
+      <JudulKartu judul="Pagu vs Terpakai per Bidang"
+        keterangan="Perbandingan alokasi pagu dan realisasi anggaran Tahun Anggaran 2026/2027"
+        kanan={
+          <div className="flex items-center gap-4 text-xs font-semibold text-[#5F7166]">
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#CFE8D9]" /> Pagu Anggaran</span>
+            <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#0B6B4F]" /> Terpakai</span>
+          </div>
+        } />
+      <div className="flex h-56 items-end gap-3 border-b border-[#DCE8DF] px-1 pt-2 sm:gap-6">
+        {paguAnggaran.map((p) => (
+          <div key={p.idPagu} className="flex flex-1 items-end justify-center gap-1.5" title={`${p.bidang}: pagu ${formatRupiah(p.jumlahPagu)}, terpakai ${formatRupiah(p.totalTerpakai)}`}>
+            <div className="w-6 rounded-t-md bg-[#CFE8D9] sm:w-9" style={{ height: `${(p.jumlahPagu / maks) * 100}%` }} />
+            <div className="w-6 rounded-t-md bg-[#0B6B4F] sm:w-9" style={{ height: `${(p.totalTerpakai / maks) * 100}%` }} />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-3 px-1 pt-3 sm:gap-6">
+        {paguAnggaran.map((p) => (
+          <p key={p.idPagu} className="flex-1 text-center text-[11px] font-semibold leading-4 text-[#5F7166] sm:text-xs">{p.bidang}</p>
+        ))}
+      </div>
+    </Kartu>
+  );
+}
+
+export function TabelRekapPagu({ denganTahun = false, data = paguDummy }: { denganTahun?: boolean; data?: PaguAnggaran[] }) {
+  const paguAnggaran = data;
+  const kolom = denganTahun
+    ? ["Tahun Anggaran", "Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai"]
+    : ["Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai"];
+  return (
+    <Tabel kolom={kolom}>
+      {paguAnggaran.map((p) => (
+        <tr key={p.idPagu}>
+          {denganTahun ? <td>{p.tahunAnggaran}</td> : null}
+          <td className="font-semibold text-[#0F2E24]">{p.bidang}</td>
+          <td className="text-right tabular-nums">{formatRupiah(p.jumlahPagu)}</td>
+          <td className="text-right tabular-nums">{formatRupiah(p.totalTerpakai)}</td>
+          <td className="text-right font-semibold tabular-nums">{formatRupiah(p.sisaPagu)}</td>
+          <td><ProgressPagu persen={Math.round((p.totalTerpakai / p.jumlahPagu) * 100)} /></td>
+        </tr>
+      ))}
+    </Tabel>
+  );
+}

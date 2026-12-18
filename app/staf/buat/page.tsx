@@ -1,0 +1,321 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import AppShell from "@/components/AppShell";
+import { Ikon } from "@/components/icons";
+import {
+  JudulKartu, Kartu, PesanError, PesanSukses, Tabel,
+  kelasInput, kelasLabel, kelasTombolKedua, kelasTombolUtama,
+} from "@/components/ui";
+import { DAFTAR_BIDANG, DAFTAR_KATEGORI, DAFTAR_KELOMPOK_ITEM, DAFTAR_UNIT_JURUSAN, TAHUN_ANGGARAN } from "@/lib/data";
+import { labelSumberPagu, paguBidangDari } from "@/lib/data-pagu";
+import { usePaguAnggaran } from "@/lib/use-pagu";
+import { ambilSatuPengajuan, simpanPengajuan } from "@/lib/data-pengajuan";
+import { formatRupiah } from "@/lib/format";
+import { hitungSubtotal, validasiTotalBiaya } from "@/lib/validasi";
+import type { Bidang } from "@/lib/types";
+
+interface ItemForm { id: number; kelompok: string; kelompokKustom: string; modeKetikKelompok: boolean; uraian: string; volume: number; satuan: string; hargaSatuan: number }
+
+const namaKelompokEfektif = (i: ItemForm) =>
+  i.modeKetikKelompok ? i.kelompokKustom.trim() || "Dan Lain-Lain" : i.kelompok;
+
+const ITEM_AWAL: ItemForm[] = [
+  { id: 1, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "Cetak Spanduk PPDB (3x1 m)", volume: 6, satuan: "Lembar", hargaSatuan: 125000 },
+  { id: 2, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "Cetak Brosur Lipat Full Color", volume: 500, satuan: "Eksemplar", hargaSatuan: 1000 },
+  { id: 3, kelompok: "Jasa", kelompokKustom: "", modeKetikKelompok: false, uraian: "Iklan Media Sosial Lokal Pekanbaru", volume: 1, satuan: "Paket", hargaSatuan: 100000 },
+];
+
+export default function BuatPengajuan() {
+  const [judul, setJudul] = useState("Publikasi & Dokumentasi PPDB Gelombang 1");
+  const [bidang, setBidang] = useState<Bidang>("Humas");
+  const [unitJurusan, setUnitJurusan] = useState(DAFTAR_UNIT_JURUSAN[6]);
+  const [kategori, setKategori] = useState(DAFTAR_KATEGORI[1]);
+  const [items, setItems] = useState<ItemForm[]>(ITEM_AWAL);
+  const [pesan, setPesan] = useState<string | null>(null);
+  const [pesanError, setPesanError] = useState<string | null>(null);
+  const [menyimpan, setMenyimpan] = useState(false);
+  const [idEdit, setIdEdit] = useState<number | undefined>(undefined);
+  const [kodeEdit, setKodeEdit] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Mode edit: dibuka dari tombol Edit draft/revisi di daftar Anggaran
+  // (/staf/buat?id=<id_rab>), isi form dimuat dari database.
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("id"));
+    if (!id) return;
+    ambilSatuPengajuan(id).then((rab) => {
+      if (!rab) {
+        setPesanError("Pengajuan yang mau diedit tidak ditemukan di database atau bukan milik Anda.");
+        return;
+      }
+      if (rab.status !== "Draft" && rab.status !== "Revisi") {
+        setPesanError(
+          rab.status === "Ditolak"
+            ? `Pengajuan ${rab.kodeRAB} sudah ditolak dan tidak bisa diajukan ulang. Buat pengajuan baru. Catatan Waka: ${rab.catatanWaka}`
+            : `Pengajuan ${rab.kodeRAB} berstatus ${rab.status} dan tidak bisa diubah lagi.`,
+        );
+        return;
+      }
+      if (rab.status === "Revisi") {
+        setPesan(`Catatan Waka ${rab.bidang}: ${rab.catatanWaka} Perbaiki lalu ajukan ulang.`);
+      }
+      setIdEdit(rab.idRAB);
+      setKodeEdit(rab.kodeRAB);
+      setJudul(rab.judulKegiatan);
+      setBidang(rab.bidang);
+      setUnitJurusan(rab.unitJurusan);
+      setKategori(rab.kategori);
+      setItems(rab.detail.map((d, i) => ({
+        id: i + 1,
+        kelompok: DAFTAR_KELOMPOK_ITEM.includes(d.kelompok) ? d.kelompok : "Dan Lain-Lain",
+        kelompokKustom: DAFTAR_KELOMPOK_ITEM.includes(d.kelompok) ? "" : d.kelompok,
+        modeKetikKelompok: !DAFTAR_KELOMPOK_ITEM.includes(d.kelompok),
+        uraian: d.uraian, volume: d.volume, satuan: d.satuan, hargaSatuan: d.hargaSatuan,
+      })));
+    });
+  }, []);
+
+  const simpan = async (status: "draft" | "diajukan") => {
+    setMenyimpan(true);
+    setPesan(null);
+    setPesanError(null);
+    const hasil = await simpanPengajuan({
+      idRAB: idEdit,
+      judulKegiatan: judul,
+      unitJurusan,
+      kategori,
+      bidang,
+      status,
+      items: items.map((i) => ({
+        kelompok: namaKelompokEfektif(i),
+        uraian: i.uraian,
+        volume: i.volume || 0,
+        satuan: i.satuan,
+        hargaSatuan: i.hargaSatuan || 0,
+      })),
+    });
+    setMenyimpan(false);
+    if (hasil.berhasil) {
+      router.push(`/staf/anggaran?tersimpan=${encodeURIComponent(hasil.pesan)}`);
+    } else {
+      setPesanError(hasil.pesan);
+    }
+  };
+
+  const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
+  const pagu = paguBidangDari(daftarPagu, bidang);
+  const total = useMemo(
+    () => items.reduce((s, i) => s + hitungSubtotal(i.volume || 0, i.hargaSatuan || 0), 0),
+    [items],
+  );
+  const validasi = validasiTotalBiaya(total, pagu.jumlahPagu, pagu.sisaPagu);
+  const estimasiSisa = pagu.sisaPagu - total;
+  const subtotalKelompok = useMemo(() => {
+    const hasil: { nama: string; subtotal: number }[] = [];
+    for (const i of items) {
+      const nama = namaKelompokEfektif(i);
+      const ada = hasil.find((k) => k.nama === nama);
+      const nilai = hitungSubtotal(i.volume || 0, i.hargaSatuan || 0);
+      if (ada) ada.subtotal += nilai;
+      else hasil.push({ nama, subtotal: nilai });
+    }
+    return hasil;
+  }, [items]);
+
+  const ubahItem = (id: number, field: keyof ItemForm, nilai: string | boolean) => {
+    setItems((daftar) =>
+      daftar.map((i) =>
+        i.id === id
+          ? { ...i, [field]: field === "volume" || field === "hargaSatuan" ? Number(nilai) || 0 : nilai }
+          : i,
+      ),
+    );
+  };
+
+  const tambahItem = () =>
+    setItems((daftar) => [
+      ...daftar,
+      { id: Math.max(0, ...daftar.map((i) => i.id)) + 1, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "", volume: 1, satuan: "Paket", hargaSatuan: 0 },
+    ]);
+
+  const hapusItem = (id: number) => setItems((daftar) => daftar.filter((i) => i.id !== id));
+
+  const pilihKelompok = (id: number, nilai: string) =>
+    setItems((daftar) => daftar.map((i) => i.id === id
+      ? nilai === "Dan Lain-Lain"
+        ? { ...i, kelompok: nilai, kelompokKustom: "", modeKetikKelompok: true }
+        : { ...i, kelompok: nilai, modeKetikKelompok: false }
+      : i));
+
+  const kembaliPilihKelompok = (id: number) =>
+    setItems((daftar) => daftar.map((i) => i.id === id
+      ? { ...i, kelompok: "Dan Lain-Lain", modeKetikKelompok: false }
+      : i));
+
+  return (
+    <AppShell peran="Staf/Guru" judul="Buat Pengajuan RAB" breadcrumb="Beranda / Anggaran / Buat Pengajuan">
+      {pesan ? <PesanSukses pesan={pesan} /> : null}
+      {pesanError ? <PesanError pesan={pesanError} /> : null}
+
+      <Kartu>
+        <JudulKartu judul="Informasi Pengajuan RAB"
+          keterangan={kodeEdit ? `Mengedit pengajuan ${kodeEdit} dari database. Simpan sebagai draft atau ajukan ulang ke Waka tujuan.` : "Lengkapi data kegiatan dan pilih bidang tujuan sebelum menyusun rincian item anggaran."} />
+        <div className="grid gap-4 md:grid-cols-3">
+          <label className="block md:col-span-1">
+            <span className={kelasLabel}>Judul Kegiatan</span>
+            <input className={kelasInput} value={judul} onChange={(e) => setJudul(e.target.value)}
+              placeholder="Contoh: Publikasi PPDB Gelombang 1" />
+          </label>
+          <label className="block">
+            <span className={kelasLabel}>Tahun Anggaran</span>
+            <select className={kelasInput} defaultValue={TAHUN_ANGGARAN}>
+              <option>{TAHUN_ANGGARAN}</option>
+              <option>2025/2026</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className={kelasLabel}>Bidang / Waka Tujuan</span>
+            <select className={kelasInput} value={bidang} onChange={(e) => setBidang(e.target.value as Bidang)}>
+              {DAFTAR_BIDANG.map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className={kelasLabel}>Unit / Jurusan</span>
+            <select className={kelasInput} value={unitJurusan} onChange={(e) => setUnitJurusan(e.target.value)}>
+              {DAFTAR_UNIT_JURUSAN.map((u) => <option key={u}>{u}</option>)}
+            </select>
+          </label>
+          <label className="block">
+            <span className={kelasLabel}>Kategori</span>
+            <select className={kelasInput} value={kategori} onChange={(e) => setKategori(e.target.value)}>
+              {DAFTAR_KATEGORI.map((k) => <option key={k}>{k}</option>)}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-5 grid gap-4 rounded-2xl border border-[#BFE6D2] bg-[#E6F4EC] p-5 sm:grid-cols-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Informasi Pagu Bidang {bidang}</p>
+            <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-[#5F7166]">Pagu Anggaran Ditetapkan</p>
+            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(pagu.jumlahPagu)}</p>
+          </div>
+          <div>
+            <p className="text-xs font-semibold text-[#5F7166]">Sisa Pagu Anggaran</p>
+            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#0B6B4F]">{formatRupiah(pagu.sisaPagu)}</p>
+          </div>
+        </div>
+      </Kartu>
+
+      <Kartu>
+        <JudulKartu judul="Rincian Item Pengajuan"
+          keterangan="Ubah volume atau harga satuan untuk menghitung subtotal dan total biaya secara otomatis."
+          kanan={
+            <button type="button" onClick={tambahItem} className={kelasTombolKedua}>
+              <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Item
+            </button>
+          } />
+        <Tabel kolom={["No", "Kelompok", "Uraian", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Hapus"]}>
+          {items.map((item, i) => (
+            <tr key={item.id}>
+              <td>{i + 1}</td>
+              <td className="w-52">
+                {item.modeKetikKelompok ? (
+                  <div className="relative">
+                    <input autoFocus className={`${kelasInput} border-dashed pr-10`} value={item.kelompokKustom}
+                      placeholder="Ketik nama kelompok"
+                      aria-label="Ketik nama kelompok sendiri"
+                      onChange={(e) => ubahItem(item.id, "kelompokKustom", e.target.value)} />
+                    <button type="button" aria-label="Kembali ke pilihan kelompok" title="Kembali ke pilihan kelompok"
+                      onClick={() => kembaliPilihKelompok(item.id)}
+                      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                      ▾
+                    </button>
+                  </div>
+                ) : (
+                  <select className={kelasInput} value={item.kelompok}
+                    onChange={(e) => pilihKelompok(item.id, e.target.value)}>
+                    {DAFTAR_KELOMPOK_ITEM.map((k) => <option key={k}>{k}</option>)}
+                  </select>
+                )}
+              </td>
+              <td className="min-w-[200px]">
+                <input className={kelasInput} value={item.uraian} placeholder="Uraian item"
+                  onChange={(e) => ubahItem(item.id, "uraian", e.target.value)} />
+              </td>
+              <td className="w-28">
+                <input type="number" min={0} className={`${kelasInput} text-right`} value={item.volume}
+                  onChange={(e) => ubahItem(item.id, "volume", e.target.value)} />
+              </td>
+              <td className="w-32">
+                <input className={kelasInput} value={item.satuan}
+                  onChange={(e) => ubahItem(item.id, "satuan", e.target.value)} />
+              </td>
+              <td className="w-40">
+                <input type="number" min={0} className={`${kelasInput} text-right`} value={item.hargaSatuan}
+                  onChange={(e) => ubahItem(item.id, "hargaSatuan", e.target.value)} />
+              </td>
+              <td className="whitespace-nowrap text-right font-bold tabular-nums">
+                {formatRupiah(hitungSubtotal(item.volume || 0, item.hargaSatuan || 0))}
+              </td>
+              <td>
+                <button type="button" aria-label="Hapus item" onClick={() => hapusItem(item.id)}
+                  className="rounded-lg bg-[#FEE2E2] p-2 text-[#B91C1C] hover:bg-[#FECACA]">
+                  <Ikon nama="trash" className="h-4 w-4" />
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Tabel>
+        {subtotalKelompok.length > 1 ? (
+          <div className="mt-4 rounded-2xl border border-[#DCE8DF] bg-[#F2F8F4] p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">Subtotal per Kelompok</p>
+            <ul className="mt-2 space-y-1 text-sm">
+              {subtotalKelompok.map((k, i) => (
+                <li key={k.nama} className="flex justify-between gap-4">
+                  <span>{i + 1}. {k.nama}</span>
+                  <b className="tabular-nums">{formatRupiah(k.subtotal)}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <div className="rounded-2xl bg-[#06392B] p-5 text-white">
+            <p className="text-xs font-bold uppercase tracking-wide text-white/70">Total Biaya Pengajuan (Otomatis)</p>
+            <p className="mt-1 text-[26px] font-extrabold tabular-nums">{formatRupiah(total)}</p>
+          </div>
+          <div className="rounded-2xl border border-[#DCE8DF] bg-[#F2F8F4] p-5">
+            <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">Estimasi Sisa Pagu Setelah Pengajuan</p>
+            <p className={`mt-1 text-[26px] font-extrabold tabular-nums ${estimasiSisa < 0 ? "text-[#DC2626]" : "text-[#0B6B4F]"}`}>
+              {formatRupiah(estimasiSisa)}
+            </p>
+          </div>
+        </div>
+
+        {!validasi.valid && validasi.pesan ? (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]" role="alert">
+            <Ikon nama="clock" className="h-5 w-5 shrink-0" />
+            {validasi.pesan} Kurangi rincian item sebelum mengajukan.
+          </div>
+        ) : null}
+
+        <div className="mt-6 flex flex-wrap justify-end gap-3">
+          <button type="button" disabled={menyimpan} className={kelasTombolKedua}
+            onClick={() => simpan("draft")}>
+            {menyimpan ? "Menyimpan…" : "Simpan Draft"}
+          </button>
+          <button type="button" disabled={!validasi.valid || menyimpan} className={kelasTombolUtama}
+            onClick={() => simpan("diajukan")}>
+            {menyimpan ? "Menyimpan…" : "Ajukan RAB"}
+          </button>
+        </div>
+      </Kartu>
+    </AppShell>
+  );
+}

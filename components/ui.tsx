@@ -1,0 +1,170 @@
+// Komponen tampilan bersama: kartu, badge status, tabel, tombol, filter.
+
+import type { ReactNode } from "react";
+import { Ikon, WARNA_IKON, type NamaIkon } from "./icons";
+import type { StatusRAB } from "@/lib/types";
+
+export const kelasTombolUtama =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50";
+export const kelasTombolKedua =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#0B6B4F] bg-white px-5 py-3 text-sm font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC] disabled:cursor-not-allowed disabled:opacity-50";
+export const kelasInput =
+  "h-[46px] w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25";
+export const kelasLabel = "mb-1.5 block text-[13px] font-semibold text-[#14201A]";
+
+export function Kartu({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-[18px] border border-[#DCE8DF] bg-white p-6 shadow-[0_2px_10px_rgba(6,57,43,0.05)] ${className}`}>
+      {children}
+    </section>
+  );
+}
+
+export function JudulKartu({ judul, keterangan, kanan }: { judul: string; keterangan?: string; kanan?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 className="text-lg font-bold text-[#0F2E24]">{judul}</h2>
+        {keterangan ? <p className="mt-0.5 text-[13px] text-[#5F7166]">{keterangan}</p> : null}
+      </div>
+      {kanan}
+    </div>
+  );
+}
+
+export function KartuRingkasan({
+  label, nilai, ikon, indeksWarna = 0, keterangan,
+}: {
+  label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number; keterangan?: string;
+}) {
+  return (
+    <div className="rounded-[18px] border border-[#DCE8DF] bg-white p-6 shadow-[0_2px_10px_rgba(6,57,43,0.05)]">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[13px] font-semibold text-[#5F7166]">{label}</p>
+          <p className="mt-2 text-[26px] font-extrabold leading-8 text-[#06392B]">{nilai}</p>
+          {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
+        </div>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+          style={{ backgroundColor: WARNA_IKON[indeksWarna % WARNA_IKON.length] }}>
+          <Ikon nama={ikon} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const gayaStatus: Record<StatusRAB, string> = {
+  Draft: "bg-[#F1F5F9] text-[#475569]",
+  Diajukan: "bg-[#DBEAFE] text-[#1D4ED8]",
+  Terverifikasi: "bg-[#DCFCE7] text-[#15803D]",
+  Revisi: "bg-[#FEF3C7] text-[#B45309]",
+  Ditolak: "bg-[#FEE2E2] text-[#B91C1C]",
+};
+
+export function BadgeStatus({ status }: { status: StatusRAB }) {
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${gayaStatus[status]}`}>
+      {status}
+    </span>
+  );
+}
+
+export function BadgeAktif({ aktif }: { aktif: boolean }) {
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${aktif ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#475569]"}`}>
+      {aktif ? "Aktif" : "Nonaktif"}
+    </span>
+  );
+}
+
+export function ProgressPagu({ persen }: { persen: number }) {
+  const warna = persen > 100 ? "#DC2626" : persen > 80 ? "#D97706" : "#0B6B4F";
+  return (
+    <div className="flex min-w-[130px] items-center gap-2">
+      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E6F4EC]">
+        <div className="h-full rounded-full" style={{ width: `${Math.min(persen, 100)}%`, backgroundColor: warna }} />
+      </div>
+      <span className="text-xs font-bold text-[#0F2E24]">{persen}%</span>
+    </div>
+  );
+}
+
+export function Tabel({ kolom, children }: { kolom: string[]; children: ReactNode }) {
+  return (
+    <div className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]">
+      <table className="tabel-data w-full min-w-[720px] border-collapse text-sm">
+        <thead>
+          <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
+            {kolom.map((k) => (
+              <th key={k} className={`border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold ${k === "Aksi" ? "no-print" : ""}`}>{k}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&>tr:hover]:bg-[#F2F8F4] [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle">
+          {children}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function BarisKosong({ kolom, pesan = "Tidak ada data yang cocok dengan filter." }: { kolom: number; pesan?: string }) {
+  return (
+    <tr>
+      <td colSpan={kolom} className="py-8 text-center text-sm text-[#5F7166]">{pesan}</td>
+    </tr>
+  );
+}
+
+export function PilihFilter({
+  label, nilai, onChange, opsi,
+}: {
+  label: string; nilai: string; onChange: (v: string) => void; opsi: string[];
+}) {
+  return (
+    <label className="block min-w-[170px] flex-1">
+      <span className={kelasLabel}>{label}</span>
+      <select className={kelasInput} value={nilai} onChange={(e) => onChange(e.target.value)}>
+        {opsi.map((o) => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function CariFilter({
+  label, nilai, onChange, placeholder,
+}: {
+  label: string; nilai: string; onChange: (v: string) => void; placeholder: string;
+}) {
+  return (
+    <label className="block min-w-[220px] flex-[2]">
+      <span className={kelasLabel}>{label}</span>
+      <span className="relative block">
+        <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
+          <Ikon nama="search" className="h-[18px] w-[18px]" />
+        </span>
+        <input className={`${kelasInput} pl-10`} value={nilai} placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)} />
+      </span>
+    </label>
+  );
+}
+
+export function PesanSukses({ pesan }: { pesan: string }) {
+  return (
+    <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#BFE6D2] bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]" role="status">
+      <Ikon nama="check" className="h-5 w-5 shrink-0" /> {pesan}
+    </div>
+  );
+}
+
+export function PesanError({ pesan }: { pesan: string }) {
+  return (
+    <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-semibold text-[#B91C1C]" role="alert">
+      <Ikon nama="clock" className="h-5 w-5 shrink-0" /> {pesan}
+    </div>
+  );
+}
