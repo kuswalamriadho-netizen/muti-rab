@@ -46,13 +46,15 @@ memberi label jujur di halamannya.
 
 ## Isi Project
 
-- Login gaya SIKULI dengan Username/NIP, Kata Sandi, dan dropdown Role
-  (Bendahara, Waka, Staf/Guru, Kepala Sekolah). Username dan kata sandi
-  diperiksa sungguhan ke Supabase Auth, dan Role yang dipilih harus cocok
-  dengan role akunnya.
+- Login gaya SIKULI dengan Username/NIP dan Kata Sandi, tanpa pilihan
+  Role. Username dan kata sandi diperiksa sungguhan ke Supabase Auth
+  (authentication), lalu role dibaca dari tabel pengguna dan menentukan
+  dashboard tujuan serta hak aksesnya (authorization). Halaman peran
+  dijaga route guard: sesi harus valid, profil aktif, dan role cocok
+  dengan rute, selain itu diarahkan kembali ke halaman login.
 - Bendahara: Dashboard, Pagu Anggaran, Kelola Pengguna, Laporan.
-- Waka Humas: Dashboard, Pagu Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
-  Waka hanya melihat bidangnya sendiri.
+- Waka: Dashboard, Pagu Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
+  Bidang mengikuti profil akun yang login; Waka hanya melihat bidangnya sendiri.
 - Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang ditetapkan atau melebihi sisa pagu.
@@ -141,7 +143,7 @@ Empat akun awal dibuat di Supabase Auth dengan email internal
 Kata sandi tiap akun ditentukan oleh pemilik akun dan tidak ditulis di
 project ini.
 
-| Username | Role yang dipilih | Nama di profil | Keterangan |
+| Username | Role di database | Nama di profil | Keterangan |
 |---|---|---|---|
 | `bendahara` | Bendahara | Isdarita, S.M. | Tetapkan pagu, kelola pengguna, laporan semua bidang |
 | `waka.humas` | Waka | Waka Humas | Waka bidang Humas, verifikasi Setujui/Revisi/Tolak |
@@ -194,9 +196,8 @@ muti-rab-frontend/
   Perbaiki, simpan, halaman akan memuat ulang sendiri.
 - **Login: "Username atau kata sandi salah"**
   Periksa username (mis. `bendahara`, `waka.humas`, `guru`,
-  `kepala.sekolah`) dan kata sandi akun itu. Role yang dipilih juga harus
-  cocok dengan role akun; bila tidak cocok, pesan error menyebut Role yang
-  benar untuk akun tersebut.
+  `kepala.sekolah`) dan kata sandi akun itu. Role tidak dipilih di form;
+  role akun dibaca dari tabel pengguna di database.
 - **Pengajuan belum bisa disimpan / daftar masih data contoh**
   Jalankan skrip `Kebijakan_Pengajuan_MUTI-RAB.sql` di SQL Editor
   Supabase dan pastikan tabel `pengajuan_rab` serta `detail_rab` sudah
