@@ -7,6 +7,7 @@ const paths: Record<string, string> = {
   file: "M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5",
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   logout: "M15 4h4v16h-4M11 8l-4 4 4 4M7 12h10",
+  menu: "M4 6h16M4 12h16M4 18h16",
   search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5 21 21",
   bell: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15zM10 21a2.2 2.2 0 0 0 4 0",
   plus: "M12 5v14M5 12h14",

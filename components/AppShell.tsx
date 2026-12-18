@@ -66,9 +66,24 @@ export default function AppShell({
   // tersimpan, misalnya halaman dibuka langsung, tampilan lama
   // (nama contoh per peran) tetap dipakai sebagai cadangan.
   const [profil, setProfil] = useState<ProfilLogin | null>(null);
+  const [menuTerbuka, setMenuTerbuka] = useState(false);
   useEffect(() => {
     setProfil(ambilProfilLogin());
   }, []);
+  useEffect(() => {
+    if (!menuTerbuka) return;
+
+    const overflowSebelumnya = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const tutupDenganEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuTerbuka(false);
+    };
+    window.addEventListener("keydown", tutupDenganEscape);
+    return () => {
+      document.body.style.overflow = overflowSebelumnya;
+      window.removeEventListener("keydown", tutupDenganEscape);
+    };
+  }, [menuTerbuka]);
   const pengguna = profil
     ? {
         nama: profil.nama,
@@ -125,14 +140,72 @@ export default function AppShell({
         </div>
       </aside>
 
+      {menuTerbuka && (
+        <div className="no-print fixed inset-0 z-40 md:hidden">
+          <button type="button" aria-label="Tutup menu navigasi"
+            onClick={() => setMenuTerbuka(false)}
+            className="absolute inset-0 bg-black/45" />
+          <aside id="menu-mobile" aria-label="Navigasi utama"
+            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#06392B] text-white shadow-2xl">
+            <div className="flex items-center justify-between gap-3 px-5 pb-5 pt-6">
+              <div className="flex items-center gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
+                  <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
+                    width={40} height={40} className="h-full w-full object-contain" />
+                </span>
+                <span>
+                  <span className="block text-base font-extrabold tracking-wide">MUTI-RAB</span>
+                  <span className="block text-[10px] leading-4 text-white/75">Menu {peran}</span>
+                </span>
+              </div>
+              <button type="button" aria-label="Tutup menu"
+                onClick={() => setMenuTerbuka(false)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white">
+                <Ikon nama="x" />
+              </button>
+            </div>
+            <div className="mx-5 border-t border-white/20" />
+            <nav aria-label="Navigasi utama" className="flex-1 space-y-1.5 overflow-y-auto px-4 py-5">
+              {menu.map((m) => (
+                <Link key={m.href} href={m.href} onClick={() => setMenuTerbuka(false)}
+                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                    menuAktif(m.href)
+                      ? "bg-white font-bold text-[#06392B]"
+                      : "text-white/85 hover:bg-white/10 hover:text-white"
+                  }`}>
+                  <Ikon nama={m.ikon} /> {m.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="px-4 pb-6">
+              <button type="button" onClick={() => void keluar()}
+                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+                <Ikon nama="logout" /> Keluar
+              </button>
+              <p className="mt-4 px-4 text-[11px] leading-4 text-white/55">
+                Jago Skill, Unggul Prestasi, Berakhlak Mulia
+              </p>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Konten */}
       <div className="md:pl-[268px] print:pl-0">
-        <header className="no-print sticky top-0 z-10 flex min-h-[72px] flex-wrap items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-5 py-3 sm:px-8">
-          <div>
-            <h1 className="text-[22px] font-extrabold leading-7 text-[#0F2E24] sm:text-[28px] sm:leading-9">{judul}</h1>
-            <p className="text-[13px] text-[#5F7166]">{breadcrumb}</p>
+        <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 py-3 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" aria-label="Buka menu navigasi"
+              aria-expanded={menuTerbuka} aria-controls="menu-mobile"
+              onClick={() => setMenuTerbuka(true)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE8DF] text-[#0B6B4F] hover:bg-[#EEF5F0] md:hidden">
+              <Ikon nama="menu" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-[18px] font-extrabold leading-7 text-[#0F2E24] sm:text-[28px] sm:leading-9">{judul}</h1>
+              <p className="truncate text-[13px] text-[#5F7166]">{breadcrumb}</p>
+            </div>
           </div>
-          <div className="no-print flex items-center gap-3">
+          <div className="no-print flex shrink-0 items-center gap-2 sm:gap-3">
             <span className="relative hidden lg:block">
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                 <Ikon nama="search" className="h-[18px] w-[18px]" />
@@ -155,21 +228,6 @@ export default function AppShell({
               </span>
             </span>
           </div>
-          {/* Menu peran untuk layar kecil */}
-          <nav className="no-print flex w-full gap-2 overflow-x-auto pb-1 md:hidden">
-            {menu.map((m) => (
-              <Link key={m.href} href={m.href}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-bold ${
-                  menuAktif(m.href) ? "bg-[#06392B] text-white" : "bg-[#E6F4EC] text-[#0B6B4F]"
-                }`}>
-                {m.label}
-              </Link>
-            ))}
-            <button type="button" onClick={() => void keluar()}
-              className="whitespace-nowrap rounded-full bg-[#FEE2E2] px-4 py-2 text-[13px] font-bold text-[#B91C1C]">
-              Keluar
-            </button>
-          </nav>
         </header>
         <main className="mx-auto max-w-[1240px] space-y-6 p-5 sm:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
       </div>
