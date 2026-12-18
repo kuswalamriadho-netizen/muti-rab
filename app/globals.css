@@ -1,0 +1,40 @@
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-brand-deep: #06392b;
+  --color-brand-emerald: #0b6b4f;
+  --color-brand-hover: #084c39;
+  --color-brand-medium: #1e9e6a;
+  --color-soft-green: #ddf0e6;
+  --color-content-bg: #f2f8f4;
+  --color-input-bg: #eef5f0;
+  --color-card-border: #dce8df;
+  --color-table-header: #eaf4ee;
+  --color-ink: #14201a;
+  --color-muted: #5f7166;
+  --font-sans: "Plus Jakarta Sans", ui-sans-system, system-ui, sans-serif;
+  --font-handwritten: "Caveat", cursive;
+}
+
+body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-content-bg); }
+::selection { background: #bfe6d2; }
+/* Cetak laporan: A4 bersih, tanpa sidebar/header/filter/tombol.
+   Margin halaman 0 supaya Chrome tidak mencetak header/footer bawaannya
+   (tanggal, judul, URL, nomor halaman); jarak kertas dari padding lembar.
+   Header aplikasi disembunyikan lewat kelas .no-print (bukan tag header,
+   supaya kop surat laporan per pengajuan tetap tercetak). */
+@page { size: A4; margin: 0; }
+@media print {
+  body { background: #ffffff !important; }
+  .no-print { display: none !important; }
+  main { margin: 0 !important; max-width: none !important; }
+  .tabel-bungkus { overflow: visible !important; border: none !important; border-radius: 0 !important; }
+  .tabel-data { width: 100% !important; min-width: 0 !important; font-size: 11.5px !important; }
+  .tabel-data th, .tabel-data td { padding: 6px 8px !important; vertical-align: top !important; }
+  .tabel-data td { overflow-wrap: break-word; }
+  .tabel-data thead { display: table-header-group; }
+  .tabel-data tr { break-inside: avoid; }
+  .lembar-laporan { width: auto !important; padding: 14mm !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
