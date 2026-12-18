@@ -4,29 +4,13 @@
 // panel gedung dan kartu fitur warna-warni di kanan.
 // Login sungguhan lewat Supabase Auth: username dipetakan ke email
 // internal "@muti-rab.local", lalu role profil di tabel pengguna
-// harus cocok dengan dropdown Role yang dipilih (lihat lib/auth.ts).
-// Tampilan halaman ini terkunci sesuai desain, jangan diubah.
+// menentukan dashboard tujuan setelah login.
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Ikon, WARNA_IKON, type NamaIkon } from "@/components/icons";
 import { masuk as masukSupabase } from "@/lib/auth";
-import type { Role } from "@/lib/types";
-
-const KETERANGAN_PERAN: Record<Role, string> = {
-  Bendahara: "Masuk sebagai Bendahara, mengelola pagu anggaran dan pengguna.",
-  Waka: "Masuk sebagai Waka, memverifikasi pengajuan yang ditujukan ke bidangnya.",
-  "Staf/Guru": "Masuk sebagai Staf/Guru, bebas mengajukan RAB ke Waka mana pun.",
-  "Kepala Sekolah": "Masuk sebagai Kepala Sekolah, memantau semua bidang.",
-};
-
-const TUJUAN_PERAN: { peran: Role; href: string }[] = [
-  { peran: "Bendahara", href: "/bendahara" },
-  { peran: "Waka", href: "/waka" },
-  { peran: "Staf/Guru", href: "/staf" },
-  { peran: "Kepala Sekolah", href: "/kepala-sekolah" },
-];
 
 const FITUR: { ikon: NamaIkon; judul: string; keterangan: string }[] = [
   { ikon: "wallet", judul: "Pagu Anggaran", keterangan: "Tetapkan pagu untuk setiap bidang Waka." },
@@ -39,7 +23,6 @@ const FITUR: { ikon: NamaIkon; judul: string; keterangan: string }[] = [
 
 export default function HalamanLogin() {
   const router = useRouter();
-  const [peran, setPeran] = useState<Role>("Bendahara");
   const [lihatSandi, setLihatSandi] = useState(false);
   const [username, setUsername] = useState("");
   const [kataSandi, setKataSandi] = useState("");
@@ -51,7 +34,7 @@ export default function HalamanLogin() {
     setPesanError(null);
     setSedangMasuk(true);
     try {
-      const hasil = await masukSupabase(username, kataSandi, peran);
+      const hasil = await masukSupabase(username, kataSandi);
       if (hasil.berhasil) {
         router.push(hasil.tujuan);
       } else {
@@ -141,14 +124,6 @@ export default function HalamanLogin() {
                   <Ikon nama="eye" className="h-5 w-5" />
                 </button>
               </span>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-semibold">Role</span>
-              <select value={peran} onChange={(e) => { setPeran(e.target.value as Role); setPesanError(null); }}
-                className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25">
-                {TUJUAN_PERAN.map((t) => <option key={t.peran} value={t.peran}>{t.peran}</option>)}
-              </select>
-              <span className="mt-1.5 block text-xs leading-relaxed text-[#5F7166]">{KETERANGAN_PERAN[peran]}</span>
             </label>
             <div className="flex items-center justify-between text-sm">
               <label className="flex cursor-pointer items-center gap-2 text-[#5F7166]">

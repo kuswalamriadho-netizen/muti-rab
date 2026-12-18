@@ -3,9 +3,8 @@
 // Alurnya: username yang diketik dipetakan ke email internal
 // "<username>@muti-rab.local", masuk dengan signInWithPassword,
 // lalu profil dibaca dari tabel pengguna berdasarkan auth_user_id.
-// Profil harus ada, akun harus aktif, dan role profil harus cocok
-// dengan dropdown Role yang dipilih; bila tidak, sesi ditutup lagi
-// (signOut) dan pesan error Bahasa Indonesia dikembalikan ke form.
+// Profil harus ada dan akun harus aktif; role profil menentukan
+// dashboard tujuan setelah login.
 //
 // Profil yang lolos disimpan di localStorage supaya header/AppShell
 // menampilkan nama dan peran pengguna yang benar-benar login.
@@ -15,14 +14,11 @@
 import {
   emailDariUsername,
   labelPeranProfil,
-  peranDariRoleDb,
-  roleCocok,
   roleDbValid,
   tujuanDariRoleDb,
   type ProfilLogin,
 } from "./auth-logika";
 import { supabase } from "./supabase";
-import type { Role } from "./types";
 
 export type { ProfilLogin, RoleDb } from "./auth-logika";
 export { inisialDariNama, labelPeranProfil } from "./auth-logika";
@@ -103,14 +99,13 @@ export async function keluar(): Promise<void> {
 }
 
 /**
- * Masuk dengan username + kata sandi + Role yang dipilih.
+ * Masuk dengan username + kata sandi.
  * Mengembalikan profil dan dashboard tujuan bila lolos semua
  * pemeriksaan, atau pesan error Bahasa Indonesia bila ditolak.
  */
 export async function masuk(
   username: string,
   kataSandi: string,
-  peranDipilih: Role,
 ): Promise<HasilMasuk> {
   if (!username.trim() || !kataSandi) {
     return { berhasil: false, pesan: "Username/NIP dan kata sandi wajib diisi." };
@@ -193,14 +188,6 @@ export async function masuk(
   if (!pengguna.is_aktif) {
     return tolak(
       "Akun ini sedang nonaktif. Hubungi Bendahara untuk mengaktifkannya kembali.",
-    );
-  }
-
-  if (!roleCocok(profil.role, peranDipilih)) {
-    return tolak(
-      `Role yang dipilih tidak cocok dengan akun ini. Akun ${profil.username} ` +
-        `terdaftar sebagai ${labelPeranProfil(profil)}, silakan pilih Role ` +
-        `"${peranDariRoleDb(profil.role)}" lalu masuk lagi.`,
     );
   }
 

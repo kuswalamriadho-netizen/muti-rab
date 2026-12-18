@@ -1,11 +1,9 @@
 // Logika murni tahap login MUTI-RAB (tanpa sambungan Supabase),
-// dipisah supaya pemetaan username dan pencocokan role bisa diuji
+// dipisah supaya pemetaan username dan role bisa diuji
 // tanpa kredensial asli.
 //
-// Keputusan 18 Des 2026: login tetap Username/NIP sesuai desain,
-// dropdown Role di bawah Kata Sandi tetap ada. Di belakang layar,
-// username dipetakan ke email internal Supabase Auth
-// "<username>@muti-rab.local".
+// Username dipetakan ke email internal Supabase Auth
+// "<username>@muti-rab.local"; role diambil dari profil database.
 
 import type { Role } from "./types";
 
@@ -34,7 +32,7 @@ export function emailDariUsername(username: string): string {
   return bersih.includes("@") ? bersih : `${bersih}@${DOMAIN_EMAIL_INTERNAL}`;
 }
 
-/** Role database -> label peran pada dropdown Role / tampilan. */
+/** Role database -> label peran pada tampilan. */
 export function peranDariRoleDb(role: RoleDb): Role {
   switch (role) {
     case "bendahara":
@@ -48,7 +46,7 @@ export function peranDariRoleDb(role: RoleDb): Role {
   }
 }
 
-/** Label peran dropdown Role -> role database. */
+/** Label peran formulir pengelolaan pengguna -> role database. */
 export function roleDbDariPeran(peran: Role): RoleDb {
   switch (peran) {
     case "Bendahara":
@@ -60,11 +58,6 @@ export function roleDbDariPeran(peran: Role): RoleDb {
     case "Kepala Sekolah":
       return "kepala_sekolah";
   }
-}
-
-/** Apakah role akun cocok dengan Role yang dipilih di form login? */
-export function roleCocok(roleAkun: RoleDb, peranDipilih: Role): boolean {
-  return roleAkun === roleDbDariPeran(peranDipilih);
 }
 
 /** Dashboard tujuan setelah login berhasil, mengikuti role profil. */
