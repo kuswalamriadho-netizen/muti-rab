@@ -444,8 +444,13 @@ export async function simpanPengajuan(
     };
 
     if (masukan.idRAB) {
-      // Edit draft/revisi: ganti rincian dulu selagi statusnya masih
-      // draft/revisi, baru perbarui pengajuannya.
+      // Edit draft/revisi dengan urutan yang tidak menghilangkan
+      // rincian lama bila gagal di tengah:
+      // 1) baca pengajuan + rincian lama sebagai cadangan,
+      // 2) perbarui kolom pengajuan bersyarat status lama (status
+      //    belum diubah), gagal di sini = rincian lama utuh,
+      // 3) ganti rincian; bila gagal, rincian lama dipulihkan,
+      // 4) ubah status bersyarat status lama sebagai langkah akhir.
       const { data: lama, error: errorLama } = await supabase
         .from("pengajuan_rab")
         .select("id_rab, kode_rab, status")
@@ -458,20 +463,86 @@ export async function simpanPengajuan(
           pesan: `Pengajuan ${lama.kode_rab} berstatus ${lama.status} dan tidak bisa diubah lagi.`,
         };
       }
+      const { data: detailLama, error: errorDetailLama } = await supabase
+        .from("detail_rab")
+        .select("kelompok, uraian, volume, satuan, harga_satuan")
+        .eq("id_rab", masukan.idRAB)
+        .order("id_detail", { ascending: true });
+      if (errorDetailLama) {
+        return { berhasil: false, pesan: pesanDariError(errorDetailLama) };
+      }
+      const cadanganDetail = (detailLama ?? []).map((d) => ({
+        id_rab: masukan.idRAB as number,
+        kelompok: d.kelompok,
+        uraian: d.uraian,
+        volume: Number(d.volume),
+        satuan: d.satuan,
+        harga_satuan: Number(d.harga_satuan),
+      }));
+
+      const { data: terubah, error: errorUbah } = await supabase
+        .from("pengajuan_rab")
+        .update(kolomPengajuan)
+        .eq("id_rab", masukan.idRAB)
+        .eq("status", lama.status)
+        .select("id_rab");
+      if (errorUbah) return { berhasil: false, pesan: pesanDariError(errorUbah) };
+      if (!terubah || terubah.length === 0) {
+        return {
+          berhasil: false,
+          pesan: `Status pengajuan ${lama.kode_rab} sudah berubah. Muat ulang halaman ini, rincian lama tidak diubah.`,
+        };
+      }
+
+      const pulihkanDetailLama = async () => {
+        await supabase.from("detail_rab").delete().eq("id_rab", masukan.idRAB);
+        if (cadanganDetail.length > 0) {
+          await supabase.from("detail_rab").insert(cadanganDetail);
+        }
+      };
       const { error: errorHapusDetail } = await supabase
         .from("detail_rab")
         .delete()
         .eq("id_rab", masukan.idRAB);
-      if (errorHapusDetail) return { berhasil: false, pesan: pesanDariError(errorHapusDetail) };
+      if (errorHapusDetail) {
+        return {
+          berhasil: false,
+          pesan: `Rincian lama pengajuan ${lama.kode_rab} belum berhasil diganti dan tetap utuh. Coba lagi.`,
+        };
+      }
       const { error: errorDetail } = await supabase
         .from("detail_rab")
         .insert(barisDetail(masukan.idRAB));
-      if (errorDetail) return { berhasil: false, pesan: pesanDariError(errorDetail) };
-      const { error: errorUbah } = await supabase
-        .from("pengajuan_rab")
-        .update({ ...kolomPengajuan, status: masukan.status })
-        .eq("id_rab", masukan.idRAB);
-      if (errorUbah) return { berhasil: false, pesan: pesanDariError(errorUbah) };
+      if (errorDetail) {
+        await pulihkanDetailLama();
+        return {
+          berhasil: false,
+          pesan: `Rincian baru pengajuan ${lama.kode_rab} gagal tersimpan, rincian lama sudah dipulihkan. Coba lagi.`,
+        };
+      }
+
+      if (masukan.status !== lama.status) {
+        const { data: statusBerubah, error: errorStatus } = await supabase
+          .from("pengajuan_rab")
+          .update({
+            status: masukan.status,
+            ...(masukan.status === "diajukan"
+              ? { tgl_pengajuan: new Date().toISOString() }
+              : {}),
+          })
+          .eq("id_rab", masukan.idRAB)
+          .eq("status", lama.status)
+          .select("id_rab");
+        if (errorStatus || !statusBerubah || statusBerubah.length === 0) {
+          return {
+            berhasil: false,
+            pesan:
+              `Perubahan pengajuan ${lama.kode_rab} sudah tersimpan sebagai ` +
+              `${lama.status}, tetapi statusnya belum berhasil diubah menjadi ` +
+              `${masukan.status}. Buka daftar Anggaran lalu coba ajukan ulang.`,
+          };
+        }
+      }
       return {
         berhasil: true,
         idRAB: masukan.idRAB,
@@ -671,11 +742,13 @@ export async function putuskanVerifikasi(
 
     const { data: riwayat } = await supabase
       .from("verifikasi")
-      .select("id_verifikasi, keputusan")
+      .select("id_verifikasi, keputusan, catatan")
       .eq("id_rab", idRAB)
       .order("id_verifikasi", { ascending: false })
       .limit(1);
-    const sudahTercatat = riwayat?.[0]?.keputusan === keputusan;
+    const sudahTercatat =
+      riwayat?.[0]?.keputusan === keputusan &&
+      (riwayat?.[0]?.catatan ?? "") === (catatan.trim() || "");
 
     if (!sudahTercatat) {
       const { error: errorInsert } = await supabase.from("verifikasi").insert({
@@ -706,12 +779,22 @@ export async function putuskanVerifikasi(
             "Revisi atau Tolak dengan catatan.",
         };
       }
-      return { berhasil: false, pesan: PESAN_VERIFIKASI_BELUM_SIAP };
+      return {
+        berhasil: false,
+        pesan:
+          `Keputusan untuk pengajuan ${rab.kode_rab} sudah tercatat di ` +
+          "riwayat verifikasi, tetapi status pengajuannya belum berhasil " +
+          "diubah. Muat ulang halaman ini lalu coba lagi dengan keputusan " +
+          "dan catatan yang sama.",
+      };
     }
     if (!berubah || berubah.length === 0) {
       return {
         berhasil: false,
-        pesan: `Status pengajuan ${rab.kode_rab} sudah berubah. Muat ulang halaman ini.`,
+        pesan:
+          `Keputusan untuk pengajuan ${rab.kode_rab} sudah tercatat, ` +
+          "tetapi statusnya sudah berubah lebih dulu. Muat ulang halaman " +
+          "ini untuk melihat status terbarunya.",
       };
     }
 
