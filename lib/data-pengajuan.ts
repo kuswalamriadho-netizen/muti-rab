@@ -1,0 +1,684 @@
+// Data pengajuan RAB asli dari Supabase (tahap pengajuan + verifikasi
+// tersimpan). Keputusan Waka dibaca dari tabel verifikasi; catatan
+// terakhirnya tampil sebagai catatanWaka di daftar, laporan, dan cetak.
+//
+// Membaca tabel pengajuan_rab beserta detail_rab dan nama pengaju dari
+// tabel pengguna. Cakupan baris yang terbaca dijaga RLS di database:
+// Staf/Guru hanya miliknya, Waka hanya bidangnya, Bendahara dan
+// Kepala Sekolah semua bidang. Bila Supabase belum terhubung, tabel
+// belum diekspos di Data API, atau kebijakan RLS belum dipasang,
+// pemanggil memakai data contoh sebagai cadangan berlabel jujur.
+// Hasil kosong dari database (belum ada pengajuan) tetap ditampilkan
+// sebagai data asli kosong, bukan diganti data contoh.
+
+import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "./data";
+import { supabase } from "./supabase";
+import type { Bidang, PengajuanRAB, StatusRAB } from "./types";
+
+export type SumberDataPengajuan = "memuat" | "supabase" | "dummy";
+export type CakupanPengajuan = "saya" | "bidang" | "semua";
+
+export interface HasilPengajuan {
+  daftar: PengajuanRAB[];
+  sumber: SumberDataPengajuan;
+}
+
+export function labelSumberPengajuan(sumber: SumberDataPengajuan): string {
+  if (sumber === "supabase") return "Data pengajuan asli dari database Supabase";
+  if (sumber === "memuat") return "Memuat data pengajuan dari database…";
+  return "Data pengajuan contoh (database Supabase belum terhubung)";
+}
+
+interface BarisDetail {
+  id_detail: number;
+  kelompok: string;
+  uraian: string;
+  volume: number | string;
+  satuan: string;
+  harga_satuan: number | string;
+  subtotal: number | string;
+}
+
+interface BarisPengajuan {
+  id_rab: number;
+  kode_rab: string;
+  id_pengguna: number;
+  judul_kegiatan: string;
+  unit_jurusan: string | null;
+  kategori: string | null;
+  tahun_anggaran: string;
+  bidang: string;
+  tgl_pengajuan: string;
+  status: string;
+  total_biaya: number | string;
+  pengguna: { nama: string; nbm: string | null } | null;
+  detail_rab: BarisDetail[] | null;
+}
+
+const STATUS_DARI_DB: Record<string, StatusRAB> = {
+  draft: "Draft",
+  diajukan: "Diajukan",
+  terverifikasi: "Terverifikasi",
+  revisi: "Revisi",
+  ditolak: "Ditolak",
+};
+
+const PILIH_PENGAJUAN =
+  "id_rab, kode_rab, id_pengguna, judul_kegiatan, unit_jurusan, kategori, " +
+  "tahun_anggaran, bidang, tgl_pengajuan, status, total_biaya, " +
+  "pengguna:id_pengguna(nama, nbm), " +
+  "detail_rab(id_detail, kelompok, uraian, volume, satuan, harga_satuan, subtotal)";
+
+function petakanBaris(b: BarisPengajuan): PengajuanRAB | null {
+  if (!(DAFTAR_BIDANG as string[]).includes(b.bidang)) return null;
+  const status = STATUS_DARI_DB[b.status];
+  if (!status) return null;
+  const detail = [...(b.detail_rab ?? [])]
+    .sort((x, y) => x.id_detail - y.id_detail)
+    .map((d) => ({
+      idDetail: d.id_detail,
+      kelompok: d.kelompok,
+      uraian: d.uraian,
+      volume: Number(d.volume),
+      satuan: d.satuan,
+      hargaSatuan: Number(d.harga_satuan),
+      subtotal: Number(d.subtotal),
+    }));
+  return {
+    idRAB: b.id_rab,
+    kodeRAB: b.kode_rab,
+    judulKegiatan: b.judul_kegiatan,
+    unitJurusan: b.unit_jurusan ?? "Umum / Tata Usaha",
+    kategori: b.kategori ?? "-",
+    tahunAnggaran: b.tahun_anggaran,
+    bidang: b.bidang as Bidang,
+    pengaju: b.pengguna?.nama ?? "-",
+    idPengguna: b.id_pengguna,
+    nbmPengaju: b.pengguna?.nbm ?? null,
+    tanggalPengajuan: b.tgl_pengajuan.slice(0, 10),
+    status,
+    totalBiaya: Number(b.total_biaya),
+    catatanWaka:
+      status === "Diajukan"
+        ? `Menunggu pemeriksaan Waka ${b.bidang}`
+        : "-",
+    verifikasiTerakhir: null,
+    detail,
+  };
+}
+
+interface BarisVerifikasi {
+  id_verifikasi: number;
+  id_rab: number;
+  keputusan: string;
+  catatan: string | null;
+  tgl_verifikasi: string;
+  pengguna: { nama: string } | null;
+}
+
+/**
+ * Tempelkan keputusan verifikasi terakhir ke tiap pengajuan.
+ * Query-nya terpisah dari query pengajuan supaya daftar pengajuan
+ * tetap terbaca asli walaupun tabel verifikasi belum diekspos di
+ * Data API (catatannya memakai keterangan turunan status).
+ */
+async function tempelVerifikasiTerakhir(
+  daftar: PengajuanRAB[],
+): Promise<PengajuanRAB[]> {
+  if (!supabase || daftar.length === 0) return daftar;
+  try {
+    const { data, error } = await supabase
+      .from("verifikasi")
+      .select(
+        "id_verifikasi, id_rab, keputusan, catatan, tgl_verifikasi, " +
+          "pengguna:id_pengguna(nama)",
+      )
+      .in("id_rab", daftar.map((r) => r.idRAB))
+      .order("tgl_verifikasi", { ascending: false })
+      .order("id_verifikasi", { ascending: false });
+    if (error || !data) return daftar;
+    const terakhir = new Map<number, BarisVerifikasi>();
+    for (const v of data as unknown as BarisVerifikasi[]) {
+      if (!terakhir.has(v.id_rab)) terakhir.set(v.id_rab, v);
+    }
+    return daftar.map((r) => {
+      const v = terakhir.get(r.idRAB);
+      if (!v) return r;
+      const keputusan = STATUS_DARI_DB[v.keputusan];
+      if (!keputusan) return r;
+      const catatan =
+        v.catatan?.trim() ||
+        (keputusan === "Terverifikasi"
+          ? "Disetujui."
+          : keputusan === "Revisi"
+            ? "Dikembalikan untuk diperbaiki dan diajukan ulang."
+            : "Ditolak, proses berakhir. Buat pengajuan baru bila perlu.");
+      return {
+        ...r,
+        catatanWaka: catatan,
+        verifikasiTerakhir: {
+          keputusan,
+          catatan,
+          tanggalVerifikasi: v.tgl_verifikasi.slice(0, 10),
+          namaWaka: v.pengguna?.nama ?? `Waka ${r.bidang}`,
+        },
+      };
+    });
+  } catch {
+    return daftar;
+  }
+}
+
+/**
+ * Ambil daftar pengajuan sesuai cakupan peran. RLS database yang
+ * membatasi barisnya; cakupan di sini hanya menentukan data contoh
+ * cadangan bila database belum bisa dibaca.
+ */
+export async function ambilPengajuan(
+  dummy: PengajuanRAB[],
+): Promise<HasilPengajuan> {
+  const cadangan: HasilPengajuan = { daftar: dummy, sumber: "dummy" };
+  if (!supabase) return cadangan;
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) return cadangan;
+    const { data, error } = await supabase
+      .from("pengajuan_rab")
+      .select(PILIH_PENGAJUAN)
+      .eq("tahun_anggaran", TAHUN_ANGGARAN)
+      .order("tgl_pengajuan", { ascending: false })
+      .order("id_rab", { ascending: false });
+    if (error || !data) return cadangan;
+    const daftar = (data as unknown as BarisPengajuan[])
+      .map(petakanBaris)
+      .filter((r): r is PengajuanRAB => r !== null);
+    return { daftar: await tempelVerifikasiTerakhir(daftar), sumber: "supabase" };
+  } catch {
+    return cadangan;
+  }
+}
+
+/** Ambil satu pengajuan untuk laporan per pengajuan / edit draft. */
+export async function ambilSatuPengajuan(
+  idRAB: number,
+): Promise<PengajuanRAB | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) return null;
+    const { data, error } = await supabase
+      .from("pengajuan_rab")
+      .select(PILIH_PENGAJUAN)
+      .eq("id_rab", idRAB)
+      .maybeSingle();
+    if (error || !data) return null;
+    const rab = petakanBaris(data as unknown as BarisPengajuan);
+    if (!rab) return null;
+    const [denganVerifikasi] = await tempelVerifikasiTerakhir([rab]);
+    return denganVerifikasi;
+  } catch {
+    return null;
+  }
+}
+
+export interface PejabatTandaTangan {
+  nama: string;
+  nbm: string;
+}
+
+export interface DaftarPejabat {
+  bendahara?: PejabatTandaTangan;
+  kepalaSekolah?: PejabatTandaTangan;
+  wakaBidang: Partial<Record<Bidang, PejabatTandaTangan>>;
+}
+
+/** Nama + NBM pejabat dari tabel pengguna untuk tanda tangan laporan. */
+export async function ambilPejabat(): Promise<DaftarPejabat | null> {
+  if (!supabase) return null;
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) return null;
+    const { data, error } = await supabase
+      .from("pengguna")
+      .select("nama, nbm, role, bidang")
+      .eq("is_aktif", true);
+    if (error || !data) return null;
+    const hasil: DaftarPejabat = { wakaBidang: {} };
+    for (const b of data as {
+      nama: string;
+      nbm: string | null;
+      role: string;
+      bidang: string | null;
+    }[]) {
+      const pejabat = { nama: b.nama, nbm: b.nbm ?? "-" };
+      if (b.role === "bendahara") hasil.bendahara = pejabat;
+      else if (b.role === "kepala_sekolah") hasil.kepalaSekolah = pejabat;
+      else if (
+        b.role === "waka" &&
+        b.bidang &&
+        (DAFTAR_BIDANG as string[]).includes(b.bidang)
+      ) {
+        hasil.wakaBidang[b.bidang as Bidang] = pejabat;
+      }
+    }
+    return hasil;
+  } catch {
+    return null;
+  }
+}
+
+export interface ItemSimpan {
+  kelompok: string;
+  uraian: string;
+  volume: number;
+  satuan: string;
+  hargaSatuan: number;
+}
+
+export interface MasukanSimpanPengajuan {
+  idRAB?: number; // terisi bila mengedit draft/revisi yang sudah ada
+  judulKegiatan: string;
+  unitJurusan: string;
+  kategori: string;
+  bidang: Bidang;
+  status: "draft" | "diajukan";
+  items: ItemSimpan[];
+}
+
+export type HasilSimpan =
+  | { berhasil: true; idRAB: number; kodeRAB: string; pesan: string }
+  | { berhasil: false; pesan: string };
+
+const PESAN_BELUM_SIAP =
+  "Pengajuan belum bisa disimpan ke database. Pastikan skrip " +
+  "Kebijakan_Pengajuan_MUTI-RAB.sql sudah dijalankan di SQL Editor " +
+  "Supabase dan tabel pengajuan_rab serta detail_rab sudah diekspos " +
+  "di Data API (4 of 6), lalu coba lagi.";
+
+function pesanDariError(error: { message?: string; code?: string } | null): string {
+  const asli = (error?.message ?? "").toLowerCase();
+  if (
+    asli.includes("row-level security") ||
+    asli.includes("permission denied") ||
+    asli.includes("not found") ||
+    asli.includes("schema cache") ||
+    error?.code === "42P01" ||
+    error?.code === "42501"
+  ) {
+    return PESAN_BELUM_SIAP;
+  }
+  if (asli.includes("failed to fetch") || asli.includes("network")) {
+    return "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.";
+  }
+  return PESAN_BELUM_SIAP;
+}
+
+function buatKodeRAB(): string {
+  const tahun = new Date().getFullYear();
+  const acak = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const waktu = Date.now().toString(36).slice(-4).toUpperCase();
+  return `RAB-${tahun}-${waktu}${acak}`;
+}
+
+/**
+ * Simpan draft / ajukan pengajuan Staf/Guru ke database.
+ * Pengajuan baru selalu dibuat sebagai draft dulu, rincian itemnya
+ * disimpan, baru statusnya diubah menjadi diajukan bila diminta,
+ * supaya rincian tidak pernah tertinggal dari pengajuannya.
+ */
+export async function simpanPengajuan(
+  masukan: MasukanSimpanPengajuan,
+): Promise<HasilSimpan> {
+  if (!supabase) {
+    return {
+      berhasil: false,
+      pesan:
+        "Sambungan ke database belum terpasang. Periksa file .env.local " +
+        "(alamat Supabase dan publishable key), lalu muat ulang halaman ini.",
+    };
+  }
+  const items = masukan.items.filter((i) => i.uraian.trim() !== "");
+  if (!masukan.judulKegiatan.trim()) {
+    return { berhasil: false, pesan: "Judul kegiatan wajib diisi." };
+  }
+  if (items.length === 0) {
+    return { berhasil: false, pesan: "Rincian item masih kosong. Isi minimal satu item." };
+  }
+  const totalBiaya = items.reduce((s, i) => s + i.volume * i.hargaSatuan, 0);
+
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) {
+      return {
+        berhasil: false,
+        pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Staf/Guru.",
+      };
+    }
+    const { data: profil, error: errorProfil } = await supabase
+      .from("pengguna")
+      .select("id_pengguna, role, is_aktif")
+      .eq("auth_user_id", sesi.session.user.id)
+      .maybeSingle();
+    if (errorProfil || !profil) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
+    if (profil.role !== "staf_guru" || !profil.is_aktif) {
+      return {
+        berhasil: false,
+        pesan: "Hanya akun Staf/Guru aktif yang bisa membuat pengajuan RAB.",
+      };
+    }
+
+    const { data: pagu } = await supabase
+      .from("pagu_anggaran")
+      .select("id_pagu")
+      .eq("tahun_anggaran", TAHUN_ANGGARAN)
+      .eq("bidang", masukan.bidang)
+      .maybeSingle();
+
+    const barisDetail = (idRAB: number) =>
+      items.map((i) => ({
+        id_rab: idRAB,
+        kelompok: i.kelompok,
+        uraian: i.uraian.trim(),
+        volume: i.volume,
+        satuan: i.satuan.trim() || "Paket",
+        harga_satuan: i.hargaSatuan,
+      }));
+
+    const kolomPengajuan = {
+      judul_kegiatan: masukan.judulKegiatan.trim(),
+      unit_jurusan: masukan.unitJurusan,
+      kategori: masukan.kategori,
+      tahun_anggaran: TAHUN_ANGGARAN,
+      bidang: masukan.bidang,
+      id_pagu: pagu?.id_pagu ?? null,
+      total_biaya: totalBiaya,
+    };
+
+    if (masukan.idRAB) {
+      // Edit draft/revisi: ganti rincian dulu selagi statusnya masih
+      // draft/revisi, baru perbarui pengajuannya.
+      const { data: lama, error: errorLama } = await supabase
+        .from("pengajuan_rab")
+        .select("id_rab, kode_rab, status")
+        .eq("id_rab", masukan.idRAB)
+        .maybeSingle();
+      if (errorLama || !lama) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
+      if (lama.status !== "draft" && lama.status !== "revisi") {
+        return {
+          berhasil: false,
+          pesan: `Pengajuan ${lama.kode_rab} berstatus ${lama.status} dan tidak bisa diubah lagi.`,
+        };
+      }
+      const { error: errorHapusDetail } = await supabase
+        .from("detail_rab")
+        .delete()
+        .eq("id_rab", masukan.idRAB);
+      if (errorHapusDetail) return { berhasil: false, pesan: pesanDariError(errorHapusDetail) };
+      const { error: errorDetail } = await supabase
+        .from("detail_rab")
+        .insert(barisDetail(masukan.idRAB));
+      if (errorDetail) return { berhasil: false, pesan: pesanDariError(errorDetail) };
+      const { error: errorUbah } = await supabase
+        .from("pengajuan_rab")
+        .update({ ...kolomPengajuan, status: masukan.status })
+        .eq("id_rab", masukan.idRAB);
+      if (errorUbah) return { berhasil: false, pesan: pesanDariError(errorUbah) };
+      return {
+        berhasil: true,
+        idRAB: masukan.idRAB,
+        kodeRAB: lama.kode_rab,
+        pesan:
+          masukan.status === "diajukan"
+            ? `Pengajuan ${lama.kode_rab} diajukan ke Waka ${masukan.bidang} dan tersimpan di database.`
+            : `Draft ${lama.kode_rab} tersimpan di database.`,
+      };
+    }
+
+    // Pengajuan baru: coba buat dengan kode unik, ulangi bila bentrok.
+    let terakhir: { message?: string; code?: string } | null = null;
+    for (let percobaan = 0; percobaan < 3; percobaan++) {
+      const kodeRAB = buatKodeRAB();
+      const { data: baru, error: errorBaru } = await supabase
+        .from("pengajuan_rab")
+        .insert({
+          ...kolomPengajuan,
+          kode_rab: kodeRAB,
+          id_pengguna: profil.id_pengguna,
+          status: "draft",
+        })
+        .select("id_rab, kode_rab")
+        .single();
+      if (errorBaru || !baru) {
+        terakhir = errorBaru;
+        if (errorBaru?.code === "23505") continue; // kode bentrok, coba kode lain
+        return { berhasil: false, pesan: pesanDariError(errorBaru) };
+      }
+      const { error: errorDetail } = await supabase
+        .from("detail_rab")
+        .insert(barisDetail(baru.id_rab));
+      if (errorDetail) {
+        // Batalkan pengajuan yang rincian itemnya gagal tersimpan.
+        await supabase.from("pengajuan_rab").delete().eq("id_rab", baru.id_rab);
+        return { berhasil: false, pesan: pesanDariError(errorDetail) };
+      }
+      if (masukan.status === "diajukan") {
+        const { error: errorAjukan } = await supabase
+          .from("pengajuan_rab")
+          .update({ status: "diajukan", tgl_pengajuan: new Date().toISOString() })
+          .eq("id_rab", baru.id_rab);
+        if (errorAjukan) {
+          return {
+            berhasil: false,
+            pesan:
+              `Draft ${baru.kode_rab} sudah tersimpan, tetapi belum berhasil diajukan. ` +
+              "Buka daftar Anggaran lalu edit dan ajukan ulang.",
+          };
+        }
+      }
+      return {
+        berhasil: true,
+        idRAB: baru.id_rab,
+        kodeRAB: baru.kode_rab,
+        pesan:
+          masukan.status === "diajukan"
+            ? `Pengajuan ${baru.kode_rab} diajukan ke Waka ${masukan.bidang} dan tersimpan di database.`
+            : `Draft ${baru.kode_rab} tersimpan di database.`,
+      };
+    }
+    return { berhasil: false, pesan: pesanDariError(terakhir) };
+  } catch {
+    return {
+      berhasil: false,
+      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
+    };
+  }
+}
+
+/** Hapus draft milik sendiri dari database. */
+export async function hapusDraftPengajuan(
+  idRAB: number,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
+  try {
+    const { error } = await supabase
+      .from("pengajuan_rab")
+      .delete()
+      .eq("id_rab", idRAB)
+      .eq("status", "draft");
+    if (error) return { berhasil: false, pesan: pesanDariError(error) };
+    return { berhasil: true, pesan: "Draft dihapus dari database." };
+  } catch {
+    return {
+      berhasil: false,
+      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
+    };
+  }
+}
+
+export type KeputusanDb = "terverifikasi" | "revisi" | "ditolak";
+
+const PESAN_VERIFIKASI_BELUM_SIAP =
+  "Keputusan verifikasi belum bisa disimpan ke database. Pastikan skrip " +
+  "Kebijakan_Verifikasi_MUTI-RAB.sql sudah dijalankan di SQL Editor " +
+  "Supabase dan tabel verifikasi sudah diekspos di Data API (5 of 6), " +
+  "lalu coba lagi.";
+
+/**
+ * Catat keputusan Waka ke tabel verifikasi lalu ubah status pengajuan.
+ * Urutannya insert verifikasi dulu (kebijakan RLS mensyaratkan status
+ * masih diajukan), baru update status; trigger database menyesuaikan
+ * total_terpakai pagu bila keputusannya Terverifikasi. Bila percobaan
+ * sebelumnya sudah mencatat keputusan yang sama tetapi statusnya belum
+ * berubah, baris verifikasi itu dipakai ulang agar tidak dobel.
+ */
+export async function putuskanVerifikasi(
+  idRAB: number,
+  keputusan: KeputusanDb,
+  catatan: string,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  if (!supabase) {
+    return {
+      berhasil: false,
+      pesan:
+        "Sambungan ke database belum terpasang. Periksa file .env.local " +
+        "(alamat Supabase dan publishable key), lalu muat ulang halaman ini.",
+    };
+  }
+  if (keputusan !== "terverifikasi" && !catatan.trim()) {
+    return {
+      berhasil: false,
+      pesan:
+        keputusan === "revisi"
+          ? "Catatan verifikasi wajib diisi untuk keputusan Revisi, supaya pengaju tahu yang harus diperbaiki."
+          : "Catatan verifikasi wajib diisi untuk keputusan Tolak, supaya pengaju tahu alasannya.",
+    };
+  }
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) {
+      return {
+        berhasil: false,
+        pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Waka.",
+      };
+    }
+    const { data: profil, error: errorProfil } = await supabase
+      .from("pengguna")
+      .select("id_pengguna, role, bidang, is_aktif")
+      .eq("auth_user_id", sesi.session.user.id)
+      .maybeSingle();
+    if (errorProfil || !profil) {
+      return { berhasil: false, pesan: PESAN_VERIFIKASI_BELUM_SIAP };
+    }
+    if (profil.role !== "waka" || !profil.is_aktif || !profil.bidang) {
+      return {
+        berhasil: false,
+        pesan: "Hanya akun Waka aktif yang bisa memverifikasi pengajuan bidangnya.",
+      };
+    }
+
+    const { data: rab, error: errorRab } = await supabase
+      .from("pengajuan_rab")
+      .select("id_rab, kode_rab, bidang, status, total_biaya, tahun_anggaran")
+      .eq("id_rab", idRAB)
+      .maybeSingle();
+    if (errorRab || !rab) {
+      return {
+        berhasil: false,
+        pesan: "Pengajuan tidak ditemukan atau bukan pengajuan bidang Anda.",
+      };
+    }
+    if (rab.bidang !== profil.bidang) {
+      return {
+        berhasil: false,
+        pesan: `Pengajuan ${rab.kode_rab} ditujukan ke bidang ${rab.bidang}, bukan bidang Anda (${profil.bidang}).`,
+      };
+    }
+    if (rab.status !== "diajukan") {
+      return {
+        berhasil: false,
+        pesan: `Pengajuan ${rab.kode_rab} berstatus ${rab.status} dan tidak bisa diverifikasi lagi.`,
+      };
+    }
+
+    // Persetujuan tidak boleh membuat pemakaian pagu melewati pagu
+    // ditetapkan; trigger database juga menolaknya sebagai pengaman.
+    if (keputusan === "terverifikasi") {
+      const { data: pagu } = await supabase
+        .from("pagu_anggaran")
+        .select("jumlah_pagu, total_terpakai, sisa_pagu")
+        .eq("tahun_anggaran", rab.tahun_anggaran)
+        .eq("bidang", rab.bidang)
+        .maybeSingle();
+      if (pagu && Number(rab.total_biaya) > Number(pagu.sisa_pagu)) {
+        return {
+          berhasil: false,
+          pesan:
+            `Pengajuan ${rab.kode_rab} belum bisa disetujui: total biayanya ` +
+            `melebihi sisa pagu bidang ${rab.bidang}. Kembalikan sebagai ` +
+            "Revisi atau Tolak dengan catatan.",
+        };
+      }
+    }
+
+    const { data: riwayat } = await supabase
+      .from("verifikasi")
+      .select("id_verifikasi, keputusan")
+      .eq("id_rab", idRAB)
+      .order("id_verifikasi", { ascending: false })
+      .limit(1);
+    const sudahTercatat = riwayat?.[0]?.keputusan === keputusan;
+
+    if (!sudahTercatat) {
+      const { error: errorInsert } = await supabase.from("verifikasi").insert({
+        id_rab: idRAB,
+        id_pengguna: profil.id_pengguna,
+        keputusan,
+        catatan: catatan.trim() || null,
+      });
+      if (errorInsert) {
+        return { berhasil: false, pesan: PESAN_VERIFIKASI_BELUM_SIAP };
+      }
+    }
+
+    const { data: berubah, error: errorUpdate } = await supabase
+      .from("pengajuan_rab")
+      .update({ status: keputusan })
+      .eq("id_rab", idRAB)
+      .eq("status", "diajukan")
+      .select("id_rab, kode_rab");
+    if (errorUpdate) {
+      const asli = (errorUpdate.message ?? "").toLowerCase();
+      if (asli.includes("melebihi sisa pagu")) {
+        return {
+          berhasil: false,
+          pesan:
+            `Pengajuan ${rab.kode_rab} belum bisa disetujui: total biayanya ` +
+            `melebihi sisa pagu bidang ${rab.bidang}. Kembalikan sebagai ` +
+            "Revisi atau Tolak dengan catatan.",
+        };
+      }
+      return { berhasil: false, pesan: PESAN_VERIFIKASI_BELUM_SIAP };
+    }
+    if (!berubah || berubah.length === 0) {
+      return {
+        berhasil: false,
+        pesan: `Status pengajuan ${rab.kode_rab} sudah berubah. Muat ulang halaman ini.`,
+      };
+    }
+
+    return {
+      berhasil: true,
+      pesan:
+        keputusan === "terverifikasi"
+          ? `Pengajuan ${rab.kode_rab} disetujui, berstatus Terverifikasi, dan tersimpan di database. Total terpakai pagu bidang ${rab.bidang} bertambah sesuai total pengajuan ini.`
+          : keputusan === "revisi"
+            ? `Pengajuan ${rab.kode_rab} dikembalikan ke Staf/Guru untuk diperbaiki dan diajukan ulang. Keputusan dan catatan tersimpan di database.`
+            : `Pengajuan ${rab.kode_rab} ditolak dan proses berakhir; pengaju harus membuat pengajuan baru. Keputusan dan catatan tersimpan di database.`,
+    };
+  } catch {
+    return {
+      berhasil: false,
+      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
+    };
+  }
+}
