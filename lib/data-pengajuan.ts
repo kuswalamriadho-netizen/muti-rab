@@ -12,6 +12,7 @@
 // sebagai data asli kosong, bukan diganti data contoh.
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "./data";
+import { validasiTotalBiaya } from "./validasi";
 import { supabase } from "./supabase";
 import type { Bidang, PengajuanRAB, StatusRAB } from "./types";
 
@@ -344,7 +345,28 @@ export async function simpanPengajuan(
   if (items.length === 0) {
     return { berhasil: false, pesan: "Rincian item masih kosong. Isi minimal satu item." };
   }
+  // Validasi lapisan simpan (bukan hanya form): setiap item wajib
+  // volume dan harga satuan lebih besar dari nol, total wajib > 0.
+  const itemTidakValid = items.find(
+    (i) =>
+      !Number.isFinite(i.volume) ||
+      !Number.isFinite(i.hargaSatuan) ||
+      i.volume <= 0 ||
+      i.hargaSatuan <= 0,
+  );
+  if (itemTidakValid) {
+    return {
+      berhasil: false,
+      pesan: `Item "${itemTidakValid.uraian.trim()}" tidak valid: volume dan harga satuan harus lebih besar dari nol.`,
+    };
+  }
   const totalBiaya = items.reduce((s, i) => s + i.volume * i.hargaSatuan, 0);
+  if (!Number.isFinite(totalBiaya) || totalBiaya <= 0) {
+    return {
+      berhasil: false,
+      pesan: "Total biaya masih kosong. Isi rincian item terlebih dahulu.",
+    };
+  }
 
   try {
     const { data: sesi } = await supabase.auth.getSession();
@@ -367,12 +389,39 @@ export async function simpanPengajuan(
       };
     }
 
-    const { data: pagu } = await supabase
+    const { data: pagu, error: errorPagu } = await supabase
       .from("pagu_anggaran")
-      .select("id_pagu")
+      .select("id_pagu, jumlah_pagu, sisa_pagu")
       .eq("tahun_anggaran", TAHUN_ANGGARAN)
       .eq("bidang", masukan.bidang)
       .maybeSingle();
+    if (errorPagu) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
+    // Pengajuan yang diajukan wajib terikat pagu bidang tujuan dan
+    // lolos validasi dua lapis terhadap pagu segar dari database:
+    // total <= pagu ditetapkan dan total <= sisa pagu. Draft boleh
+    // disimpan sebelum pagu ditetapkan Bendahara.
+    if (masukan.status === "diajukan") {
+      if (!pagu) {
+        return {
+          berhasil: false,
+          pesan:
+            `Pagu bidang ${masukan.bidang} tahun anggaran ${TAHUN_ANGGARAN} ` +
+            "belum ditetapkan Bendahara, pengajuan belum bisa diajukan. " +
+            "Simpan sebagai draft dulu atau hubungi Bendahara.",
+        };
+      }
+      const hasilValidasi = validasiTotalBiaya(
+        totalBiaya,
+        Number(pagu.jumlah_pagu),
+        Number(pagu.sisa_pagu),
+      );
+      if (!hasilValidasi.valid) {
+        return {
+          berhasil: false,
+          pesan: `${hasilValidasi.pesan} Periksa pagu bidang ${masukan.bidang} lalu sesuaikan rincian itemnya.`,
+        };
+      }
+    }
 
     const barisDetail = (idRAB: number) =>
       items.map((i) => ({
