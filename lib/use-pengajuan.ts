@@ -22,9 +22,7 @@ export function usePengajuan(dummy: PengajuanRAB[]): HasilPengajuan & {
 
   const muatUlang = useCallback(() => {
     ambilPengajuan(dummy).then(setHasil);
-    // dummy adalah konstanta modul, aman tidak dijadikan dependensi.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dummy]);
 
   useEffect(() => {
     let aktif = true;
@@ -34,8 +32,7 @@ export function usePengajuan(dummy: PengajuanRAB[]): HasilPengajuan & {
     return () => {
       aktif = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dummy]);
 
   const setDaftar = useCallback((daftar: PengajuanRAB[]) => {
     setHasil((h) => ({ ...h, daftar }));

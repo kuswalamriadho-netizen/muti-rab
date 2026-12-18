@@ -16,7 +16,8 @@ import {
   BadgeStatus, JudulKartu, Kartu, KartuRingkasan, PesanError, PesanSukses,
   Tabel, kelasInput,
 } from "@/components/ui";
-import { pengajuanHumas, pengajuanRAB } from "@/lib/data";
+import { pengajuanRAB } from "@/lib/data";
+import { ambilProfilLogin } from "@/lib/auth";
 import { paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import {
@@ -76,7 +77,9 @@ export default function VerifikasiWaka() {
         }
       });
     } else {
-      ambilPengajuan(pengajuanHumas).then((hasil) => {
+      const bidangProfil = ambilProfilLogin()?.bidang;
+      const dummyBidang = pengajuanRAB.filter((r) => r.bidang === bidangProfil);
+      ambilPengajuan(dummyBidang).then((hasil) => {
         const menunggu = hasil.daftar.find((r) => r.status === "Diajukan");
         tampilkan(menunggu ?? hasil.daftar[0] ?? CONTOH, hasil.sumber);
       });

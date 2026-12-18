@@ -1,30 +1,45 @@
+"use client";
+
+// Pagu Anggaran Waka: bidang mengikuti profil akun yang login,
+// pagu dan riwayat pemakaian bidang itu saja.
+
+import { useMemo } from "react";
 import AppShell from "@/components/AppShell";
-import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
-import { pengajuanHumas } from "@/lib/data";
-import { ambilPaguAnggaran, paguBidangDari } from "@/lib/data-pagu";
+import { BadgeStatus, BarisKosong, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
+import { pengajuanRAB } from "@/lib/data";
+import { paguBidangAtauKosong } from "@/lib/data-pagu";
+import { usePaguAnggaran } from "@/lib/use-pagu";
+import { usePengajuan } from "@/lib/use-pengajuan";
+import { useBidangWaka } from "@/lib/use-profil";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
-// Data pagu diambil dari Supabase saat halaman dibuka.
-export const dynamic = "force-dynamic";
-
-export default async function PaguWaka() {
-  const { daftar } = await ambilPaguAnggaran();
-  const pagu = paguBidangDari(daftar, "Humas");
-  const terverifikasi = pengajuanHumas.filter((r) => r.status === "Terverifikasi");
+export default function PaguWaka() {
+  const bidang = useBidangWaka();
+  const namaBidang = bidang ?? "Bidang Anda";
+  const { daftar } = usePaguAnggaran();
+  const pagu = paguBidangAtauKosong(daftar, bidang);
+  const dummyBidang = useMemo(
+    () => pengajuanRAB.filter((r) => r.bidang === bidang),
+    [bidang],
+  );
+  const { daftar: daftarBidang } = usePengajuan(dummyBidang);
+  const terverifikasi = daftarBidang.filter((r) => r.status === "Terverifikasi");
+  const persen = pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
   return (
-    <AppShell peran="Waka" judul="Pagu Anggaran Bidang Humas" breadcrumb="Beranda / Pagu Anggaran">
+    <AppShell peran="Waka" judul={`Pagu Anggaran Bidang ${namaBidang}`} breadcrumb="Beranda / Pagu Anggaran">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Ditetapkan" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Persentase Terpakai" nilai={`${Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100)}%`} ikon="monitor" indeksWarna={5} />
+        <KartuRingkasan label="Persentase Terpakai" nilai={`${persen}%`} ikon="monitor" indeksWarna={5} />
       </div>
 
       <Kartu>
         <JudulKartu judul="Riwayat Pemakaian Pagu"
-          keterangan="Daftar pengajuan RAB Bidang Humas berstatus Terverifikasi pada Tahun Anggaran 2026/2027"
+          keterangan={`Daftar pengajuan RAB Bidang ${namaBidang} berstatus Terverifikasi pada Tahun Anggaran 2026/2027`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Ditetapkan oleh Bendahara</span>} />
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal", "Total Biaya", "Status"]}>
+          {terverifikasi.length === 0 ? <BarisKosong kolom={6} /> : null}
           {terverifikasi.map((r) => (
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>

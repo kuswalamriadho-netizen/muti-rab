@@ -5,24 +5,31 @@ import { useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { BadgeStatus, BarisKosong, JudulKartu, Kartu, PilihFilter, Tabel } from "@/components/ui";
-import { DAFTAR_STATUS, pengajuanHumas } from "@/lib/data";
+import { DAFTAR_STATUS, pengajuanRAB } from "@/lib/data";
+import { useBidangWaka } from "@/lib/use-profil";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
 export default function AnggaranWaka() {
+  const bidang = useBidangWaka();
+  const namaBidang = bidang ?? "Bidang Anda";
   const [status, setStatus] = useState("Semua Status");
-  const { daftar, sumber } = usePengajuan(pengajuanHumas);
+  const dummyBidang = useMemo(
+    () => pengajuanRAB.filter((r) => r.bidang === bidang),
+    [bidang],
+  );
+  const { daftar, sumber } = usePengajuan(dummyBidang);
   const hasil = useMemo(
     () => daftar.filter((r) => status === "Semua Status" || r.status === status),
     [daftar, status],
   );
   return (
-    <AppShell peran="Waka" judul="Anggaran" breadcrumb="Beranda / Anggaran • Pengajuan RAB Bidang Humas">
+    <AppShell peran="Waka" judul="Anggaran" breadcrumb={`Beranda / Anggaran • Pengajuan RAB Bidang ${namaBidang}`}>
       <Kartu>
-        <JudulKartu judul="Pengajuan RAB Bidang Humas"
-          keterangan={`Pengajuan yang masuk ke bidang Humas dan menjadi tanggung jawab verifikasi Waka Humas. — ${labelSumberPengajuan(sumber)}`}
-          kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Khusus Bidang Humas</span>} />
+        <JudulKartu judul={`Pengajuan RAB Bidang ${namaBidang}`}
+          keterangan={`Pengajuan yang masuk ke bidang ${namaBidang} dan menjadi tanggung jawab verifikasi Waka ${namaBidang}. — ${labelSumberPengajuan(sumber)}`}
+          kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Khusus Bidang {namaBidang}</span>} />
         <div className="mb-5 flex max-w-xs">
           <PilihFilter label="Status" nilai={status} onChange={setStatus} opsi={["Semua Status", ...DAFTAR_STATUS]} />
         </div>

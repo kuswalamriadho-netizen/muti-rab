@@ -1,22 +1,34 @@
 "use client";
 
+// Dashboard Waka: bidang mengikuti profil akun yang login (bukan
+// hardcode satu bidang), pagu dan daftar pengajuan bidang itu saja.
+
 import Link from "next/link";
+import { useMemo } from "react";
 import AppShell from "@/components/AppShell";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, ProgressPagu, Tabel } from "@/components/ui";
-import { pengajuanHumas } from "@/lib/data";
-import { paguBidangDari } from "@/lib/data-pagu";
+import { pengajuanRAB } from "@/lib/data";
+import { paguBidangAtauKosong } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
+import { useBidangWaka } from "@/lib/use-profil";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
 export default function DashboardWaka() {
+  const bidang = useBidangWaka();
+  const namaBidang = bidang ?? "Bidang Anda";
   const { daftar } = usePaguAnggaran();
-  const pagu = paguBidangDari(daftar, "Humas");
-  const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan(pengajuanHumas);
+  const pagu = paguBidangAtauKosong(daftar, bidang);
+  const dummyBidang = useMemo(
+    () => pengajuanRAB.filter((r) => r.bidang === bidang),
+    [bidang],
+  );
+  const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan(dummyBidang);
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
+  const persen = pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
   return (
-    <AppShell peran="Waka" judul="Dashboard Waka Bidang Humas" breadcrumb="Beranda / Dashboard">
+    <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1} />
@@ -25,9 +37,9 @@ export default function DashboardWaka() {
       </div>
 
       <Kartu>
-        <JudulKartu judul="Pemakaian Pagu Bidang Humas"
+        <JudulKartu judul={`Pemakaian Pagu Bidang ${namaBidang}`}
           keterangan="Tahun Anggaran 2026/2027 — Status pemakaian dalam batas aman" />
-        <ProgressPagu persen={Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100)} />
+        <ProgressPagu persen={persen} />
         <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm text-[#5F7166]">
           <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.jumlahPagu)}</span>
           <span>Sisa Pagu: <strong className="text-[#0B6B4F]">{formatRupiah(pagu.sisaPagu)}</strong></span>
@@ -36,7 +48,7 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul="Pengajuan Menunggu Verifikasi"
-          keterangan={`Daftar pengajuan RAB Bidang Humas yang memerlukan pemeriksaan Waka Humas — ${labelSumberPengajuan(sumberPengajuan)}`} />
+          keterangan={`Daftar pengajuan RAB Bidang ${namaBidang} yang memerlukan pemeriksaan Waka ${namaBidang} — ${labelSumberPengajuan(sumberPengajuan)}`} />
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal Pengajuan", "Total Biaya", "Status", "Aksi"]}>
           {menunggu.map((r) => (
             <tr key={r.idRAB}>

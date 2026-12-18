@@ -68,6 +68,28 @@ export function paguBidangDari(daftar: PaguAnggaran[], bidang: Bidang): PaguAngg
   return daftar.find((p) => p.bidang === bidang) ?? paguDummy.find((p) => p.bidang === bidang) ?? paguDummy[4];
 }
 
+/**
+ * Pagu bidang Waka yang login; bila bidang profil belum terbaca,
+ * kembalikan pagu nol (bukan pagu bidang lain) supaya tidak ada
+ * angka bidang lain yang tampil walau sesaat.
+ */
+export function paguBidangAtauKosong(
+  daftar: PaguAnggaran[],
+  bidang: Bidang | null,
+): PaguAnggaran {
+  if (!bidang) {
+    return {
+      idPagu: 0,
+      tahunAnggaran: TAHUN_ANGGARAN,
+      bidang: "Humas",
+      jumlahPagu: 0,
+      totalTerpakai: 0,
+      sisaPagu: 0,
+    };
+  }
+  return paguBidangDari(daftar, bidang);
+}
+
 export function labelSumberPagu(sumber: SumberDataPagu): string {
   return sumber === "supabase"
     ? "Data pagu asli dari database Supabase"
