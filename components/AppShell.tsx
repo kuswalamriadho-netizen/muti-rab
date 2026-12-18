@@ -1,6 +1,9 @@
 "use client";
 
 // Kerangka halaman dalam: sidebar hijau tua + header putih.
+// Tombol memakai suppressHydrationWarning sempit karena ekstensi
+// browser menyuntikkan atribut fdprocessedid ke tombol sebelum
+// React memuat halaman; itu bukan error dari kode MUTI-RAB.
 // Dipakai sama persis oleh semua peran; yang berbeda hanya menu dan isinya.
 
 import Image from "next/image";
@@ -130,7 +133,7 @@ export default function AppShell({
           ))}
         </nav>
         <div className="px-4 pb-6">
-          <button type="button" onClick={() => void keluar()}
+          <button type="button" suppressHydrationWarning onClick={() => void keluar()}
             className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
             <Ikon nama="logout" /> Keluar
           </button>
@@ -142,7 +145,7 @@ export default function AppShell({
 
       {menuTerbuka && (
         <div className="no-print fixed inset-0 z-40 md:hidden">
-          <button type="button" aria-label="Tutup menu navigasi"
+          <button type="button" suppressHydrationWarning aria-label="Tutup menu navigasi"
             onClick={() => setMenuTerbuka(false)}
             className="absolute inset-0 bg-black/45" />
           <aside id="menu-mobile" aria-label="Navigasi utama"
@@ -158,7 +161,7 @@ export default function AppShell({
                   <span className="block text-[10px] leading-4 text-white/75">Menu {peran}</span>
                 </span>
               </div>
-              <button type="button" aria-label="Tutup menu"
+              <button type="button" suppressHydrationWarning aria-label="Tutup menu"
                 onClick={() => setMenuTerbuka(false)}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white">
                 <Ikon nama="x" />
@@ -178,7 +181,7 @@ export default function AppShell({
               ))}
             </nav>
             <div className="px-4 pb-6">
-              <button type="button" onClick={() => void keluar()}
+              <button type="button" suppressHydrationWarning onClick={() => void keluar()}
                 className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
                 <Ikon nama="logout" /> Keluar
               </button>
@@ -194,7 +197,7 @@ export default function AppShell({
       <div className="md:pl-[268px] print:pl-0">
         <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" aria-label="Buka menu navigasi"
+            <button type="button" suppressHydrationWarning aria-label="Buka menu navigasi"
               aria-expanded={menuTerbuka} aria-controls="menu-mobile"
               onClick={() => setMenuTerbuka(true)}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE8DF] text-[#0B6B4F] hover:bg-[#EEF5F0] md:hidden">
@@ -213,7 +216,7 @@ export default function AppShell({
               <input placeholder="Cari..." aria-label="Cari"
                 className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F]" />
             </span>
-            <button type="button" aria-label="Notifikasi"
+            <button type="button" suppressHydrationWarning aria-label="Notifikasi"
               className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
               <Ikon nama="bell" />
               <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#22C55E]" />

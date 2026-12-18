@@ -14,7 +14,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="id">
-      <body>{children}</body>
+      {/* suppressHydrationWarning sempit di body: ekstensi browser
+          menyuntikkan atribut (mis. fdprocessedid) sebelum React
+          memuat halaman. Peringatan hydration asli di komponen
+          anak tetap muncul. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }
