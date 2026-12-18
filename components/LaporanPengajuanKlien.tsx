@@ -10,6 +10,8 @@
 // dari sana.
 
 import { Fragment, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { periksaSesiLogin, type ProfilLogin } from "@/lib/auth";
 import { ToolbarLaporanPengajuan } from "./CetakPengajuan";
 import KopSekolah from "./KopSekolah";
 import {
@@ -47,6 +49,24 @@ function kelompokkan(detail: DetailRAB[]) {
 }
 
 export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: string }) {
+  const router = useRouter();
+  // Route guard: laporan per pengajuan hanya untuk sesi login yang
+  // valid dan aktif; tanpa sesi diarahkan ke halaman login.
+  const [profil, setProfil] = useState<ProfilLogin | null>(null);
+  const [memeriksaSesi, setMemeriksaSesi] = useState(true);
+  useEffect(() => {
+    let aktif = true;
+    periksaSesiLogin().then((hasil) => {
+      if (!aktif) return;
+      if (hasil) {
+        setProfil(hasil);
+        setMemeriksaSesi(false);
+      } else {
+        router.replace("/");
+      }
+    });
+    return () => { aktif = false; };
+  }, [router]);
   const [rab, setRab] = useState<PengajuanRAB | null>(null);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
@@ -67,8 +87,19 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     return () => { aktif = false; };
   }, [id]);
 
-  const bolehCetak = !dari.startsWith("kepala-sekolah");
+  // Boleh cetak ditentukan role sesi login, bukan parameter URL:
+  // Kepala Sekolah hanya memantau dan tidak bisa memunculkan tombol
+  // cetak dengan mengubah parameter "dari".
+  const bolehCetak = profil !== null && profil.role !== "kepala_sekolah";
   const hrefKembali = TUJUAN_KEMBALI[dari] ?? "/bendahara/laporan";
+
+  if (memeriksaSesi) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#E8F0EA] px-4 py-8">
+        <p className="text-sm font-semibold text-[#5F7166]">Memeriksa sesi login…</p>
+      </main>
+    );
+  }
 
   if (!rab) {
     return (

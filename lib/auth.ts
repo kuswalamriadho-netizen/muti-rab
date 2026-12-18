@@ -8,17 +8,20 @@
 //
 // Profil yang lolos disimpan di localStorage supaya header/AppShell
 // menampilkan nama dan peran pengguna yang benar-benar login.
-// Tahap ini belum memasang route guard: membuka halaman langsung
-// tanpa profil tersimpan tetap menampilkan tampilan lama (fallback).
+// Route guard di AppShell memeriksa ulang sesi Supabase + profil
+// aktif + kecocokan role dengan rute pada setiap halaman peran;
+// profil localStorage saja tidak pernah cukup untuk membuka halaman.
 
 import {
   emailDariUsername,
   labelPeranProfil,
+  peranDariRoleDb,
   roleDbValid,
   tujuanDariRoleDb,
   type ProfilLogin,
 } from "./auth-logika";
 import { supabase } from "./supabase";
+import type { Role } from "./types";
 
 export type { ProfilLogin, RoleDb } from "./auth-logika";
 export { inisialDariNama, labelPeranProfil } from "./auth-logika";
@@ -193,4 +196,53 @@ export async function masuk(
 
   simpanProfilLogin(profil);
   return { berhasil: true, profil, tujuan: tujuanDariRoleDb(profil.role) };
+}
+
+/**
+ * Periksa sesi yang sedang berjalan untuk route guard: pengguna harus
+ * benar-benar terautentikasi di Supabase Auth (getUser memvalidasi
+ * token ke server), profilnya ada di tabel pengguna, dan akunnya
+ * aktif. Mengembalikan profil segar dari database (sekaligus
+ * menyegarkan salinan localStorage), atau null bila tidak lolos.
+ */
+export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
+  if (!supabase) return null;
+  try {
+    const { data: penggunaAuth, error: errorAuth } =
+      await supabase.auth.getUser();
+    if (errorAuth || !penggunaAuth.user) return null;
+    const { data: baris, error: errorProfil } = await supabase
+      .from("pengguna")
+      .select("nama, username, role, bidang, nbm, is_aktif")
+      .eq("auth_user_id", penggunaAuth.user.id)
+      .maybeSingle();
+    if (errorProfil || !baris) return null;
+    const pengguna = baris as BarisPengguna;
+    if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) return null;
+    const profil: ProfilLogin = {
+      nama: pengguna.nama,
+      username: pengguna.username,
+      role: pengguna.role,
+      bidang: pengguna.bidang,
+      nbm: pengguna.nbm,
+    };
+    simpanProfilLogin(profil);
+    return profil;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Route guard halaman peran: sesi harus lolos periksaSesiLogin dan
+ * role profil harus cocok dengan peran rute yang dibuka (mis. akun
+ * Staf/Guru tidak bisa membuka /bendahara). Null berarti pemanggil
+ * harus mengarahkan kembali ke halaman login.
+ */
+export async function periksaSesiPeran(
+  peran: Role,
+): Promise<ProfilLogin | null> {
+  const profil = await periksaSesiLogin();
+  if (!profil) return null;
+  return peranDariRoleDb(profil.role) === peran ? profil : null;
 }

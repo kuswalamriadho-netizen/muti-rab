@@ -12,10 +12,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Ikon, type NamaIkon } from "./icons";
 import {
-  ambilProfilLogin,
   inisialDariNama,
   keluar as keluarSupabase,
   labelPeranProfil,
+  periksaSesiPeran,
   type ProfilLogin,
 } from "@/lib/auth";
 import type { Role } from "@/lib/types";
@@ -48,13 +48,6 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
 };
 
-const PENGGUNA_DEMO: Record<Role, { nama: string; inisial: string; labelPeran: string }> = {
-  Bendahara: { nama: "Isdarita, S.M.", inisial: "IS", labelPeran: "Bendahara" },
-  Waka: { nama: "Drs. Ahmad Hidayat, M.Pd.", inisial: "AH", labelPeran: "Waka Humas" },
-  "Staf/Guru": { nama: "Rina Marlina, S.Kom.", inisial: "RM", labelPeran: "Staf/Guru" },
-  "Kepala Sekolah": { nama: "Muswardi, M.T.", inisial: "MT", labelPeran: "Kepala Sekolah" },
-};
-
 export default function AppShell({
   peran, judul, breadcrumb, children,
 }: {
@@ -64,15 +57,30 @@ export default function AppShell({
   const router = useRouter();
   const menu = MENU_PERAN[peran];
 
-  // Header menampilkan pengguna yang benar-benar login (profil dari
-  // tabel pengguna, disimpan saat login). Bila tidak ada profil
-  // tersimpan, misalnya halaman dibuka langsung, tampilan lama
-  // (nama contoh per peran) tetap dipakai sebagai cadangan.
+  // Route guard: halaman peran hanya tampil bila sesi Supabase
+  // valid, profil aktif, dan role cocok dengan rute ini. Selama
+  // pemeriksaan berjalan tampil layar memuat yang tenang (isi
+  // halaman dan data contoh tidak ditampilkan); bila tidak lolos,
+  // pengguna diarahkan kembali ke halaman login. Tidak ada lagi
+  // nama contoh cadangan di header.
   const [profil, setProfil] = useState<ProfilLogin | null>(null);
+  const [memeriksaSesi, setMemeriksaSesi] = useState(true);
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   useEffect(() => {
-    setProfil(ambilProfilLogin());
-  }, []);
+    let aktif = true;
+    periksaSesiPeran(peran).then((hasil) => {
+      if (!aktif) return;
+      if (hasil) {
+        setProfil(hasil);
+        setMemeriksaSesi(false);
+      } else {
+        router.replace("/");
+      }
+    });
+    return () => {
+      aktif = false;
+    };
+  }, [peran, router]);
   useEffect(() => {
     if (!menuTerbuka) return;
 
@@ -93,7 +101,7 @@ export default function AppShell({
         inisial: inisialDariNama(profil.nama),
         labelPeran: labelPeranProfil(profil),
       }
-    : PENGGUNA_DEMO[peran];
+    : { nama: "Memuat…", inisial: "…", labelPeran: peran };
 
   const keluar = async () => {
     await keluarSupabase();
@@ -102,6 +110,22 @@ export default function AppShell({
 
   const menuAktif = (href: string) =>
     href === menu[0].href ? pathname === href : pathname.startsWith(href);
+
+  if (memeriksaSesi) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F2F8F4] px-6">
+        <div className="text-center">
+          <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm">
+            <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
+              width={52} height={52} className="h-full w-full object-contain" loading="eager" />
+          </span>
+          <p className="mt-4 text-sm font-semibold text-[#5F7166]">
+            Memeriksa sesi login…
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F2F8F4]">
