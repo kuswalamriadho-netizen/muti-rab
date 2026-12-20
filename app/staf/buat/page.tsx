@@ -21,14 +21,14 @@ interface ItemForm { id: number; kelompok: string; kelompokKustom: string; modeK
 const namaKelompokEfektif = (i: ItemForm) =>
   i.modeKetikKelompok ? i.kelompokKustom.trim() || "Dan Lain-Lain" : i.kelompok;
 
+// Form pengajuan baru mulai kosong: satu item kosong, tanpa judul
+// atau rincian contoh yang bisa tidak sengaja diajukan ke database.
 const ITEM_AWAL: ItemForm[] = [
-  { id: 1, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "Cetak Spanduk PPDB (3x1 m)", volume: 6, satuan: "Lembar", hargaSatuan: 125000 },
-  { id: 2, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "Cetak Brosur Lipat Full Color", volume: 500, satuan: "Eksemplar", hargaSatuan: 1000 },
-  { id: 3, kelompok: "Jasa", kelompokKustom: "", modeKetikKelompok: false, uraian: "Iklan Media Sosial Lokal Pekanbaru", volume: 1, satuan: "Paket", hargaSatuan: 100000 },
+  { id: 1, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "", volume: 1, satuan: "Paket", hargaSatuan: 0 },
 ];
 
 export default function BuatPengajuan() {
-  const [judul, setJudul] = useState("Publikasi & Dokumentasi PPDB Gelombang 1");
+  const [judul, setJudul] = useState("");
   const [bidang, setBidang] = useState<Bidang>("Humas");
   const [unitJurusan, setUnitJurusan] = useState(DAFTAR_UNIT_JURUSAN[6]);
   const [kategori, setKategori] = useState(DAFTAR_KATEGORI[1]);
@@ -105,7 +105,7 @@ export default function BuatPengajuan() {
   };
 
   const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
-  const pagu = paguBidangDari(daftarPagu, bidang);
+  const pagu = paguBidangDari(daftarPagu, bidang, sumberPagu);
   const total = useMemo(
     () => items.reduce((s, i) => s + hitungSubtotal(i.volume || 0, i.hargaSatuan || 0), 0),
     [items],
@@ -166,14 +166,12 @@ export default function BuatPengajuan() {
           <label className="block md:col-span-1">
             <span className={kelasLabel}>Judul Kegiatan</span>
             <input className={kelasInput} value={judul} onChange={(e) => setJudul(e.target.value)}
-              placeholder="Contoh: Publikasi PPDB Gelombang 1" />
+              placeholder="Tulis judul kegiatan yang diajukan" />
           </label>
           <label className="block">
             <span className={kelasLabel}>Tahun Anggaran</span>
-            <select className={kelasInput} defaultValue={TAHUN_ANGGARAN}>
-              <option>{TAHUN_ANGGARAN}</option>
-              <option>2025/2026</option>
-            </select>
+            <input className={kelasInput} value={TAHUN_ANGGARAN} readOnly
+              aria-label="Tahun anggaran berjalan" />
           </label>
           <label className="block">
             <span className={kelasLabel}>Bidang / Waka Tujuan</span>
@@ -199,6 +197,9 @@ export default function BuatPengajuan() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Informasi Pagu Bidang {bidang}</p>
             <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
+            {sumberPagu === "supabase" && pagu.idPagu === 0 ? (
+              <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum ditetapkan Bendahara, pengajuan ke bidang ini belum bisa diajukan.</p>
+            ) : null}
           </div>
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Pagu Anggaran Ditetapkan</p>
