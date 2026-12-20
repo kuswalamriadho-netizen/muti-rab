@@ -2,8 +2,9 @@
 //
 // Daftar pengguna dibaca dari tabel pengguna (RLS: Bendahara membaca
 // semua). Mengubah data profil dan aktif/nonaktif langsung ke tabel
-// itu (kebijakan pengguna_bendahara_ubah). Menambah pengguna baru dan
-// reset kata sandi lewat API route server-side /api/pengguna, karena
+// itu (kebijakan pengguna_bendahara_ubah). Menambah pengguna baru,
+// reset kata sandi, dan ganti username lewat API route server-side
+// /api/pengguna, karena
 // membuat akun Supabase Auth butuh secret key yang tidak boleh ada
 // di browser; secret key dibaca server dari .env.local laptop
 // pemilik sistem (SUPABASE_SERVICE_ROLE_KEY, tanpa NEXT_PUBLIC_).
@@ -101,8 +102,8 @@ export interface MasukanProfilPengguna {
   bidang: Bidang | null; // hanya terisi untuk Waka
 }
 
-/** Perbarui data profil pengguna (username tidak diubah agar tetap
- *  sama dengan email internal akun Auth-nya). */
+/** Perbarui data profil pengguna. Username diganti terpisah lewat
+ *  gantiUsernamePengguna agar email internal akun Auth ikut berubah. */
 export async function ubahProfilPengguna(
   idPengguna: number,
   masukan: MasukanProfilPengguna,
@@ -256,5 +257,19 @@ export function resetKataSandiPengguna(
     aksi: "reset",
     idPengguna,
     kataSandiBaru,
+  });
+}
+
+/** Ganti username pengguna lewat API route server-side: email akun
+ *  Auth dan kolom username tabel pengguna diubah sekaligus, kata
+ *  sandi dan riwayat tetap karena akunnya sama. */
+export function gantiUsernamePengguna(
+  idPengguna: number,
+  usernameBaru: string,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  return panggilApiPengguna({
+    aksi: "ganti-username",
+    idPengguna,
+    usernameBaru,
   });
 }

@@ -32,8 +32,10 @@ tabel `pagu_anggaran`, dengan pengaman jumlah pagu tidak boleh di
 bawah total terpakai dan total terpakai tidak tertimpa edit pagu.
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
-kata sandi awal dari form), mengedit data pengguna, mereset kata
-sandi, dan mengaktifkan/menonaktifkan akun; pengguna nonaktif ditolak
+kata sandi awal dari form), mengedit data pengguna termasuk
+mengganti username (email login ikut berubah, kata sandi dan
+riwayat tetap), mereset kata sandi, dan
+mengaktifkan/menonaktifkan akun; pengguna nonaktif ditolak
 login. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
 tabel `laporan` setiap tombol Cetak dipakai; Kepala Sekolah tetap
 hanya memantau tanpa tombol cetak.

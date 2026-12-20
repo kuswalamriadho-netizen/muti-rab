@@ -10,7 +10,7 @@ import {
 import { DAFTAR_BIDANG, pengguna as penggunaAwal } from "@/lib/data";
 import { ambilProfilLogin } from "@/lib/auth";
 import {
-  ambilPengguna, labelSumberPengguna, resetKataSandiPengguna,
+  ambilPengguna, gantiUsernamePengguna, labelSumberPengguna, resetKataSandiPengguna,
   tambahPenggunaBaru, ubahAktifPengguna, ubahProfilPengguna,
   type SumberDataPengguna,
 } from "@/lib/data-pengguna";
@@ -29,6 +29,7 @@ export default function KelolaPengguna() {
   const [sumber, setSumber] = useState<SumberDataPengguna>("memuat");
   const [menyimpan, setMenyimpan] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
+  const [usernameAwal, setUsernameAwal] = useState("");
   const [usernameSaya, setUsernameSaya] = useState<string | null>(null);
 
   const muatUlangDaftar = async () => {
@@ -59,6 +60,7 @@ export default function KelolaPengguna() {
   const kosongkanForm = () => {
     setForm({ nama: "", nip: "", nbm: "", username: "", role: "Staf/Guru", bidang: "Humas", sandi: "", konfirmasi: "" });
     setEditId(null);
+    setUsernameAwal("");
     setTampilForm(false);
   };
 
@@ -66,6 +68,7 @@ export default function KelolaPengguna() {
     setPesan(null);
     setPesanError(null);
     setEditId(u.idPengguna);
+    setUsernameAwal(u.username);
     setForm({
       nama: u.nama, nip: u.nip === "-" ? "" : u.nip, nbm: u.nbm === "-" ? "" : u.nbm,
       username: u.username, role: u.role, bidang: u.bidang ?? "Humas",
@@ -81,6 +84,15 @@ export default function KelolaPengguna() {
     setPesan(null);
     setPesanError(null);
     if (!form.nama.trim() || !form.username.trim()) { setPesanError("Nama dan username wajib diisi."); return; }
+    const usernameBaru = form.username.trim().toLowerCase().replace(/@muti-rab\.local$/, "");
+    if (!/^[a-z0-9][a-z0-9._-]*$/.test(usernameBaru)) {
+      setPesanError("Username hanya boleh huruf kecil, angka, titik, garis bawah, dan tanda hubung, tanpa spasi. Contoh: rina.guru");
+      return;
+    }
+    if (daftar.some((u) => u.username.toLowerCase() === usernameBaru && u.idPengguna !== editId)) {
+      setPesanError("Username sudah dipakai pengguna lain.");
+      return;
+    }
     const sandiDiisi = form.sandi.length > 0 || form.konfirmasi.length > 0;
     if (editId === null || sandiDiisi) {
       if (form.sandi.length < 6) { setPesanError("Kata sandi minimal 6 karakter."); return; }
@@ -93,22 +105,35 @@ export default function KelolaPengguna() {
     setMenyimpan(true);
     try {
       if (editId !== null) {
+        const pesanBagian: string[] = [];
+        if (usernameBaru !== usernameAwal.toLowerCase()) {
+          const hasilUsername = await gantiUsernamePengguna(editId, usernameBaru);
+          if (!hasilUsername.berhasil) { setPesanError(hasilUsername.pesan); return; }
+          pesanBagian.push(hasilUsername.pesan);
+          if (usernameAwal === usernameSaya) setUsernameSaya(usernameBaru);
+        }
         const hasilProfil = await ubahProfilPengguna(editId, {
           nama: form.nama, nip: form.nip, nbm: form.nbm,
           role: form.role, bidang: form.role === "Waka" ? form.bidang : null,
         });
-        if (!hasilProfil.berhasil) { setPesanError(hasilProfil.pesan); return; }
+        if (!hasilProfil.berhasil) {
+          setPesanError([...pesanBagian, hasilProfil.pesan].join(" "));
+          return;
+        }
+        pesanBagian.push(hasilProfil.pesan);
         if (sandiDiisi) {
           const hasilReset = await resetKataSandiPengguna(editId, form.sandi);
-          if (!hasilReset.berhasil) { setPesanError(hasilReset.pesan); return; }
-          setPesan(`${hasilProfil.pesan} ${hasilReset.pesan}`);
-        } else {
-          setPesan(hasilProfil.pesan);
+          if (!hasilReset.berhasil) {
+            setPesanError([...pesanBagian, hasilReset.pesan].join(" "));
+            return;
+          }
+          pesanBagian.push(hasilReset.pesan);
         }
+        setPesan(pesanBagian.join(" "));
       } else {
         const hasil = await tambahPenggunaBaru({
           nama: form.nama, nip: form.nip, nbm: form.nbm,
-          username: form.username.trim().toLowerCase(),
+          username: usernameBaru,
           role: form.role, bidang: form.role === "Waka" ? form.bidang : null,
           kataSandiAwal: form.sandi,
         });
@@ -143,7 +168,7 @@ export default function KelolaPengguna() {
 
   return (
     <AppShell peran="Bendahara" judul="Kelola Pengguna" breadcrumb="Beranda / Pengguna">
-      <p className="-mt-2 text-sm text-[#5F7166]">{labelSumberPengguna(sumber)}; tambah, edit, reset kata sandi, dan aktif/nonaktif pengguna tersimpan ke database.</p>
+      <p className="-mt-2 text-sm text-[#5F7166]">{labelSumberPengguna(sumber)}; tambah, edit termasuk ganti username, reset kata sandi, dan aktif/nonaktif pengguna tersimpan ke database.</p>
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       <Kartu>
@@ -169,11 +194,10 @@ export default function KelolaPengguna() {
                   onChange={(e) => setForm({ ...form, nbm: e.target.value })} /></label>
               <label className="block"><span className={kelasLabel}>Username</span>
                 <input className={kelasInput} value={form.username} placeholder="Contoh: rina.guru"
-                  disabled={editId !== null}
                   onChange={(e) => setForm({ ...form, username: e.target.value })} />
                 {editId !== null ? (
-                  <span className="mt-1.5 block text-xs leading-relaxed text-[#5F7166]">
-                    Username tidak bisa diubah karena terikat ke akun login pengguna ini.
+                  <span className="mt-1.5 block text-xs leading-relaxed text-[#0B6B4F]">
+                    Pengguna login memakai username baru setelah disimpan. Kata sandi dan riwayatnya tetap.
                   </span>
                 ) : null}</label>
               <label className="block"><span className={kelasLabel}>Role</span>

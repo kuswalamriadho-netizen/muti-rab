@@ -40,6 +40,7 @@ const PESAN_SECRET_BELUM_DIPASANG =
 
 interface KlienSiap {
   admin: SupabaseClient;
+  idPenggunaPemanggil: number;
 }
 
 async function siapkanKlienBendahara(
@@ -94,7 +95,7 @@ async function siapkanKlienBendahara(
   const admin = createClient(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  return { admin };
+  return { admin, idPenggunaPemanggil: profil.id_pengguna };
 }
 
 function teksBersih(nilai: unknown): string {
@@ -105,11 +106,20 @@ function kosongJadiNull(nilai: string): string | null {
   return nilai && nilai !== "-" ? nilai : null;
 }
 
+function normalisasiUsername(nilai: unknown): string {
+  let bersih = teksBersih(nilai).toLowerCase();
+  const akhiranInternal = "@muti-rab.local";
+  if (bersih.endsWith(akhiranInternal)) {
+    bersih = bersih.slice(0, -akhiranInternal.length);
+  }
+  return bersih;
+}
+
 async function buatPengguna(admin: SupabaseClient, isi: Record<string, unknown>) {
   const nama = teksBersih(isi.nama);
   const nip = kosongJadiNull(teksBersih(isi.nip));
   const nbm = kosongJadiNull(teksBersih(isi.nbm));
-  const username = teksBersih(isi.username).toLowerCase();
+  const username = normalisasiUsername(isi.username);
   const role = teksBersih(isi.role);
   const bidang = teksBersih(isi.bidang) || null;
   const kataSandiAwal =
@@ -213,6 +223,105 @@ async function resetKataSandi(admin: SupabaseClient, isi: Record<string, unknown
   });
 }
 
+async function gantiUsername(
+  admin: SupabaseClient,
+  idPenggunaPemanggil: number,
+  isi: Record<string, unknown>,
+) {
+  const idPengguna = Number(isi.idPengguna);
+  const usernameBaru = normalisasiUsername(isi.usernameBaru);
+  if (!Number.isInteger(idPengguna) || idPengguna <= 0) {
+    return gagal(400, "Pengguna yang username-nya diganti tidak dikenal.");
+  }
+  if (!usernameBaru) return gagal(400, "Username wajib diisi.");
+  if (!/^[a-z0-9][a-z0-9._-]*$/.test(usernameBaru)) {
+    return gagal(
+      400,
+      "Username hanya boleh huruf kecil, angka, titik, garis bawah, dan tanda hubung, tanpa spasi. Contoh: rina.guru",
+    );
+  }
+  const { data: baris, error: errorBaris } = await admin
+    .from("pengguna")
+    .select("nama, username, auth_user_id")
+    .eq("id_pengguna", idPengguna)
+    .maybeSingle();
+  if (errorBaris || !baris) return gagal(404, "Pengguna tidak ditemukan di database.");
+  const usernameLama = String(baris.username).toLowerCase();
+  if (usernameBaru === usernameLama) {
+    // Tidak berubah: simpan biasa, tanpa panggilan Auth.
+    return NextResponse.json({
+      pesan: `Username ${baris.nama} tetap ${usernameLama}, tidak ada yang diganti.`,
+      username: usernameLama,
+      berubah: false,
+    });
+  }
+  if (!baris.auth_user_id) {
+    return gagal(409, `Pengguna ${baris.nama} belum terhubung ke akun login, username-nya belum bisa diganti.`);
+  }
+  const { data: sudahAda } = await admin
+    .from("pengguna")
+    .select("id_pengguna")
+    .eq("username", usernameBaru)
+    .neq("id_pengguna", idPengguna)
+    .maybeSingle();
+  if (sudahAda) {
+    return gagal(409, "Username sudah dipakai pengguna lain.");
+  }
+
+  // Urutan aman: email akun Auth dulu; bila gagal, tabel tidak diubah.
+  const { error: errorAuth } = await admin.auth.admin.updateUserById(
+    baris.auth_user_id,
+    { email: `${usernameBaru}@muti-rab.local`, email_confirm: true },
+  );
+  if (errorAuth) {
+    const asli = errorAuth.message.toLowerCase();
+    if (asli.includes("already") || asli.includes("exists") || asli.includes("registered")) {
+      return gagal(409, "Username sudah dipakai pengguna lain.");
+    }
+    return gagal(502, "Username gagal diganti di Supabase Auth, data pengguna tidak diubah. Periksa koneksi, lalu coba lagi.");
+  }
+
+  const { data: berubah, error: errorTabel } = await admin
+    .from("pengguna")
+    .update({ username: usernameBaru })
+    .eq("id_pengguna", idPengguna)
+    .eq("username", baris.username)
+    .select("id_pengguna, username");
+  if (errorTabel || !berubah || berubah.length === 0) {
+    // Kembalikan email Auth lama supaya login lama tetap bisa dipakai.
+    const { error: errorRollback } = await admin.auth.admin.updateUserById(
+      baris.auth_user_id,
+      { email: `${usernameLama}@muti-rab.local`, email_confirm: true },
+    );
+    if (errorRollback) {
+      return gagal(
+        502,
+        `Username di tabel gagal disimpan dan email login gagal dikembalikan. ` +
+          `Akun ${baris.nama} sekarang login dengan username ${usernameBaru}; ` +
+          `periksa tabel pengguna di Supabase lalu samakan username-nya.`,
+      );
+    }
+    const asli = (errorTabel?.message ?? "").toLowerCase();
+    if (asli.includes("duplicate") || asli.includes("unique")) {
+      return gagal(409, "Username sudah dipakai pengguna lain.");
+    }
+    return gagal(502, "Username gagal disimpan ke database, email login dikembalikan seperti semula. Coba lagi sebentar lagi.");
+  }
+
+  const diriSendiri = idPengguna === idPenggunaPemanggil;
+  return NextResponse.json({
+    pesan: diriSendiri
+      ? `Username Anda diganti dari ${usernameLama} menjadi ${usernameBaru}. ` +
+        `Sesi ini tetap berjalan; login berikutnya pakai username baru ${usernameBaru} ` +
+        `dengan kata sandi yang sama.`
+      : `Username ${baris.nama} diganti dari ${usernameLama} menjadi ${usernameBaru}. ` +
+        `Login berikutnya ia memakai username baru itu dengan kata sandi yang sama, ` +
+        `riwayat pengajuannya tetap.`,
+    username: usernameBaru,
+    berubah: true,
+  });
+}
+
 export async function POST(request: Request) {
   const siap = await siapkanKlienBendahara(request);
   if (siap instanceof NextResponse) return siap;
@@ -226,5 +335,8 @@ export async function POST(request: Request) {
 
   if (isi.aksi === "buat") return buatPengguna(siap.admin, isi);
   if (isi.aksi === "reset") return resetKataSandi(siap.admin, isi);
+  if (isi.aksi === "ganti-username") {
+    return gantiUsername(siap.admin, siap.idPenggunaPemanggil, isi);
+  }
   return gagal(400, "Permintaan tidak dikenal.");
 }
