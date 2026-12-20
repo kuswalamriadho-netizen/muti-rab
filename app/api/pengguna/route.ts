@@ -56,8 +56,6 @@ async function siapkanKlienBendahara(
         "lalu mulai ulang npm run dev.",
     );
   }
-  if (!secretKey) return gagal(501, PESAN_SECRET_BELUM_DIPASANG);
-
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) {
     return gagal(401, "Sesi login tidak ditemukan. Keluar lalu masuk lagi sebagai Bendahara.");
@@ -89,6 +87,9 @@ async function siapkanKlienBendahara(
   if (profil.role !== "bendahara" || !profil.is_aktif) {
     return gagal(403, "Hanya akun Bendahara aktif yang bisa mengelola pengguna.");
   }
+  // Secret key baru diperiksa setelah pemanggil terbukti Bendahara
+  // aktif, supaya status konfigurasi server tidak bocor ke siapa pun.
+  if (!secretKey) return gagal(501, PESAN_SECRET_BELUM_DIPASANG);
 
   const admin = createClient(url, secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },

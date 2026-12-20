@@ -76,6 +76,18 @@ export async function ambilPengguna(): Promise<HasilPengguna> {
   }
 }
 
+async function idPenggunaLoginSendiri(): Promise<number | null> {
+  if (!supabase) return null;
+  const { data: sesi } = await supabase.auth.getSession();
+  if (!sesi.session) return null;
+  const { data } = await supabase
+    .from("pengguna")
+    .select("id_pengguna")
+    .eq("auth_user_id", sesi.session.user.id)
+    .maybeSingle();
+  return data?.id_pengguna ?? null;
+}
+
 const PESAN_BELUM_SIAP =
   "Perubahan pengguna belum bisa disimpan ke database. Pastikan skrip " +
   "Kebijakan_Penyelesaian_MUTI-RAB.sql sudah dijalankan di SQL Editor " +
@@ -97,6 +109,16 @@ export async function ubahProfilPengguna(
 ): Promise<{ berhasil: boolean; pesan: string }> {
   if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
   try {
+    // Bendahara tidak boleh menurunkan role akunnya sendiri, supaya
+    // tidak terkunci dari akses pengelolaan pengguna.
+    if (masukan.role !== "Bendahara" && idPengguna === (await idPenggunaLoginSendiri())) {
+      return {
+        berhasil: false,
+        pesan:
+          "Role akun Anda sendiri tidak bisa diturunkan dari Bendahara. " +
+          "Minta Bendahara lain mengubahnya bila memang diperlukan.",
+      };
+    }
     const { data: berubah, error } = await supabase
       .from("pengguna")
       .update({
@@ -130,6 +152,12 @@ export async function ubahAktifPengguna(
 ): Promise<{ berhasil: boolean; pesan: string }> {
   if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
   try {
+    if (pengguna.isAktif && pengguna.idPengguna === (await idPenggunaLoginSendiri())) {
+      return {
+        berhasil: false,
+        pesan: "Akun Anda sendiri tidak bisa dinonaktifkan. Minta Bendahara lain melakukannya bila memang diperlukan.",
+      };
+    }
     const { data: berubah, error } = await supabase
       .from("pengguna")
       .update({ is_aktif: !pengguna.isAktif })
