@@ -11,7 +11,9 @@ import {
 } from "@/components/ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, pengajuanSaya } from "@/lib/data";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
-import { hapusDraftPengajuan, labelSumberPengajuan } from "@/lib/data-pengajuan";
+import {
+  hapusDraftPengajuan, labelSumberPengajuan, tarikPengajuan,
+} from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
 import type { PengajuanRAB } from "@/lib/types";
@@ -30,6 +32,9 @@ export default function AnggaranStaf() {
   const [status, setStatus] = useState("Semua Status");
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
+  const [tarik, setTarik] = useState<PengajuanRAB | null>(null);
+  const [alasanTarik, setAlasanTarik] = useState("");
+  const [menarik, setMenarik] = useState(false);
 
   const hasil = useMemo(
     () =>
@@ -55,6 +60,42 @@ export default function AnggaranStaf() {
       setDaftar(daftar.filter((x) => x.idRAB !== r.idRAB));
       setPesan(`Draft ${r.kodeRAB} dihapus (data contoh).`);
     }
+  };
+
+  const konfirmasiTarik = async () => {
+    if (!tarik) return;
+    if (!alasanTarik.trim()) {
+      setPesanError("Alasan penarikan wajib diisi, supaya Waka tahu pengajuan ini ditarik karena apa.");
+      return;
+    }
+    setPesan(null);
+    setPesanError(null);
+    if (sumber === "supabase") {
+      setMenarik(true);
+      const hasilTarik = await tarikPengajuan(tarik.idRAB, alasanTarik);
+      setMenarik(false);
+      if (!hasilTarik.berhasil) {
+        setPesanError(hasilTarik.pesan);
+        return;
+      }
+      setPesan(hasilTarik.pesan);
+    } else {
+      setPesan(`Pengajuan ${tarik.kodeRAB} ditarik dan berstatus Ditarik Pengaju (data contoh).`);
+    }
+    setDaftar(
+      daftar.map((x) =>
+        x.idRAB === tarik.idRAB
+          ? {
+              ...x,
+              status: "Ditarik Pengaju" as const,
+              alasanPenarikan: alasanTarik.trim(),
+              catatanWaka: alasanTarik.trim(),
+            }
+          : x,
+      ),
+    );
+    setTarik(null);
+    setAlasanTarik("");
   };
 
   return (
@@ -86,7 +127,11 @@ export default function AnggaranStaf() {
               <td className="whitespace-nowrap">{formatTanggalSingkat(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
               <td><BadgeStatus status={r.status} /></td>
-              <td className="min-w-[170px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td>
+              <td className="min-w-[170px] text-[13px] text-[#5F7166]">
+                {r.status === "Ditarik Pengaju"
+                  ? (r.alasanPenarikan ?? r.catatanWaka)
+                  : r.catatanWaka}
+              </td>
               <td>
                 <span className="flex flex-wrap gap-1.5">
                   <button type="button" onClick={() => setPesan(`Detail ${r.kodeRAB} — ${r.judulKegiatan}, total ${formatRupiah(r.totalBiaya)}, status ${r.status}.`)}
@@ -101,6 +146,13 @@ export default function AnggaranStaf() {
                     <button type="button" onClick={() => hapus(r)}
                       className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">Hapus</button>
                   ) : null}
+                  {r.status === "Diajukan" || r.status === "Revisi" ? (
+                    <button type="button"
+                      onClick={() => { setTarik(r); setAlasanTarik(""); setPesanError(null); }}
+                      className="rounded-lg border border-[#EA580C] bg-white px-2.5 py-1.5 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]">
+                      Tarik Pengajuan
+                    </button>
+                  ) : null}
                   <LinkCetakPengajuan idRAB={r.idRAB} dari="staf-anggaran" />
                   {r.status === "Ditolak" ? (
                     <span className="px-1 py-1.5 text-xs font-semibold text-[#5F7166]">Buat pengajuan baru</span>
@@ -111,6 +163,43 @@ export default function AnggaranStaf() {
           ))}
         </Tabel>
       </Kartu>
+      {tarik ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="judul-tarik" className="text-lg font-extrabold text-[#0F2E24]">
+              Tarik Pengajuan ini?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#5F7166]">
+              Pengajuan <strong className="text-[#0F2E24]">{tarik.kodeRAB}</strong> —{" "}
+              {tarik.judulKegiatan} ke Waka {tarik.bidang} akan ditarik dari
+              daftar tunggu Waka dan berstatus <strong>Ditarik Pengaju</strong>.
+              Riwayatnya tetap tercatat dan pagu tidak berubah. Bila masih
+              perlu diajukan, buat pengajuan baru yang benar.
+            </p>
+            <label className="mt-4 block text-sm font-bold text-[#0F2E24]"
+              htmlFor="alasan-penarikan">
+              Alasan Penarikan <span className="text-[#B91C1C]">*</span>
+            </label>
+            <textarea id="alasan-penarikan" value={alasanTarik}
+              onChange={(e) => setAlasanTarik(e.target.value)} rows={3}
+              placeholder="Contoh: Salah pilih Waka tujuan"
+              className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={menarik}
+                onClick={() => { setTarik(null); setAlasanTarik(""); }}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-60">
+                Batal
+              </button>
+              <button type="button" disabled={menarik || !alasanTarik.trim()}
+                onClick={konfirmasiTarik}
+                className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
+                {menarik ? "Menarik…" : "Ya, Tarik Pengajuan"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

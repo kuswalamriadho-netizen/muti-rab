@@ -19,6 +19,7 @@ export const DAFTAR_STATUS: StatusRAB[] = [
   "Terverifikasi",
   "Revisi",
   "Ditolak",
+  "Ditarik Pengaju",
 ];
 
 export const DAFTAR_UNIT_JURUSAN = [

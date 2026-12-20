@@ -43,7 +43,11 @@ export default function AnggaranWaka() {
               <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
               <td><BadgeStatus status={r.status} /></td>
-              <td className="min-w-[170px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td>
+              <td className="min-w-[170px] text-[13px] text-[#5F7166]">
+              {r.status === "Ditarik Pengaju"
+                ? (r.alasanPenarikan ?? r.catatanWaka)
+                : r.catatanWaka}
+            </td>
               <td>
                 <span className="flex flex-wrap gap-1.5">
                 <Link href={`/waka/verifikasi?id=${r.idRAB}`}

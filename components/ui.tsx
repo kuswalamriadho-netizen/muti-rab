@@ -60,6 +60,9 @@ const gayaStatus: Record<StatusRAB, string> = {
   Terverifikasi: "bg-[#DCFCE7] text-[#15803D]",
   Revisi: "bg-[#FEF3C7] text-[#B45309]",
   Ditolak: "bg-[#FEE2E2] text-[#B91C1C]",
+  // Abu-abu kebiruan: jelas beda dari Ditolak (merah, keputusan Waka)
+  // dan Terverifikasi (hijau); ini pengaju menarik sendiri.
+  "Ditarik Pengaju": "bg-[#E2E8F0] text-[#334E68]",
 };
 
 export function BadgeStatus({ status }: { status: StatusRAB }) {

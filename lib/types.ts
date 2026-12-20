@@ -10,7 +10,13 @@ export type Bidang =
   | "Kurikulum"
   | "Humas";
 
-export type StatusRAB = "Draft" | "Diajukan" | "Terverifikasi" | "Revisi" | "Ditolak";
+export type StatusRAB =
+  | "Draft"
+  | "Diajukan"
+  | "Terverifikasi"
+  | "Revisi"
+  | "Ditolak"
+  | "Ditarik Pengaju";
 
 export type KeputusanVerifikasi = "Setujui" | "Revisi" | "Tolak";
 
@@ -59,6 +65,8 @@ export interface PengajuanRAB {
   status: StatusRAB;
   totalBiaya: number;
   catatanWaka: string;
+  // Alasan penarikan oleh pengaju (status Ditarik Pengaju, data database).
+  alasanPenarikan?: string | null;
   // Keputusan verifikasi terakhir dari tabel verifikasi (data database);
   // kosong untuk data contoh / pengajuan yang belum diverifikasi.
   verifikasiTerakhir?: {

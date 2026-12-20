@@ -13,6 +13,7 @@
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "./data";
 import { validasiTotalBiaya } from "./validasi";
+import { bersihCachePagu } from "./data-pagu";
 import { supabase } from "./supabase";
 import type { Bidang, PengajuanRAB, StatusRAB } from "./types";
 
@@ -62,6 +63,7 @@ const STATUS_DARI_DB: Record<string, StatusRAB> = {
   terverifikasi: "Terverifikasi",
   revisi: "Revisi",
   ditolak: "Ditolak",
+  ditarik: "Ditarik Pengaju",
 };
 
 const PILIH_PENGAJUAN =
@@ -102,7 +104,9 @@ function petakanBaris(b: BarisPengajuan): PengajuanRAB | null {
     catatanWaka:
       status === "Diajukan"
         ? `Menunggu pemeriksaan Waka ${b.bidang}`
-        : "-",
+        : status === "Ditarik Pengaju"
+          ? "Ditarik oleh pengaju"
+          : "-",
     verifikasiTerakhir: null,
     detail,
   };
@@ -156,13 +160,53 @@ async function tempelVerifikasiTerakhir(
             : "Ditolak, proses berakhir. Buat pengajuan baru bila perlu.");
       return {
         ...r,
-        catatanWaka: catatan,
+        // Status Ditarik Pengaju menampilkan alasan penarikan pengaju,
+        // bukan catatan verifikasi terakhir (mis. Revisi sebelumnya).
+        catatanWaka: r.status === "Ditarik Pengaju" ? r.catatanWaka : catatan,
         verifikasiTerakhir: {
           keputusan,
           catatan,
           tanggalVerifikasi: v.tgl_verifikasi.slice(0, 10),
           namaWaka: v.pengguna?.nama ?? `Waka ${r.bidang}`,
         },
+      };
+    });
+  } catch {
+    return daftar;
+  }
+}
+
+/**
+ * Tempelkan alasan penarikan ke pengajuan berstatus Ditarik Pengaju.
+ * Query-nya terpisah dan kolom alasan_penarikan sengaja tidak masuk
+ * PILIH_PENGAJUAN: sebelum skrip Fitur_Tarik_Pengajuan_MUTI-RAB.sql
+ * dijalankan kolom itu belum ada, dan halaman harus tetap jalan
+ * (alasannya cukup tampil "Ditarik oleh pengaju").
+ */
+async function tempelAlasanPenarikan(
+  daftar: PengajuanRAB[],
+): Promise<PengajuanRAB[]> {
+  if (!supabase) return daftar;
+  const ditarik = daftar.filter((r) => r.status === "Ditarik Pengaju");
+  if (ditarik.length === 0) return daftar;
+  try {
+    const { data, error } = await supabase
+      .from("pengajuan_rab")
+      .select("id_rab, alasan_penarikan")
+      .in("id_rab", ditarik.map((r) => r.idRAB));
+    if (error || !data) return daftar;
+    const alasan = new Map<number, string | null>(
+      (data as { id_rab: number; alasan_penarikan: string | null }[]).map(
+        (b) => [b.id_rab, b.alasan_penarikan],
+      ),
+    );
+    return daftar.map((r) => {
+      if (r.status !== "Ditarik Pengaju") return r;
+      const teks = alasan.get(r.idRAB)?.trim();
+      return {
+        ...r,
+        alasanPenarikan: teks || null,
+        catatanWaka: teks || "Ditarik oleh pengaju",
       };
     });
   } catch {
@@ -193,7 +237,10 @@ export async function ambilPengajuan(
     const daftar = (data as unknown as BarisPengajuan[])
       .map(petakanBaris)
       .filter((r): r is PengajuanRAB => r !== null);
-    return { daftar: await tempelVerifikasiTerakhir(daftar), sumber: "supabase" };
+    return {
+      daftar: await tempelAlasanPenarikan(await tempelVerifikasiTerakhir(daftar)),
+      sumber: "supabase",
+    };
   } catch {
     return cadangan;
   }
@@ -216,7 +263,8 @@ export async function ambilSatuPengajuan(
     const rab = petakanBaris(data as unknown as BarisPengajuan);
     if (!rab) return null;
     const [denganVerifikasi] = await tempelVerifikasiTerakhir([rab]);
-    return denganVerifikasi;
+    const [lengkap] = await tempelAlasanPenarikan([denganVerifikasi]);
+    return lengkap;
   } catch {
     return null;
   }
@@ -645,6 +693,119 @@ export async function hapusDraftPengajuan(
   }
 }
 
+const PESAN_TARIK_BELUM_SIAP =
+  "Pengajuan belum bisa ditarik dari database. Pastikan skrip " +
+  "Fitur_Tarik_Pengajuan_MUTI-RAB.sql sudah dijalankan di SQL Editor " +
+  "Supabase, lalu coba lagi.";
+
+/**
+ * Tarik pengajuan milik sendiri yang berstatus Diajukan atau Revisi
+ * (mis. salah ketik atau salah pilih Waka tujuan). Statusnya menjadi
+ * Ditarik Pengaju beserta alasannya; barisnya tidak dihapus supaya
+ * riwayatnya tetap tercatat dan Waka bisa membedakannya dari
+ * Ditolak. Pagu tidak berubah karena pengajuan belum terverifikasi.
+ * Update-nya bersyarat status lama dan kepemilikan, lalu diperiksa
+ * barisnya benar berubah.
+ */
+export async function tarikPengajuan(
+  idRAB: number,
+  alasan: string,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
+  if (!alasan.trim()) {
+    return {
+      berhasil: false,
+      pesan: "Alasan penarikan wajib diisi, supaya Waka tahu pengajuan ini ditarik karena apa.",
+    };
+  }
+  try {
+    const { data: sesi } = await supabase.auth.getSession();
+    if (!sesi.session) {
+      return {
+        berhasil: false,
+        pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Staf/Guru.",
+      };
+    }
+    const { data: profil, error: errorProfil } = await supabase
+      .from("pengguna")
+      .select("id_pengguna, role, is_aktif")
+      .eq("auth_user_id", sesi.session.user.id)
+      .maybeSingle();
+    if (errorProfil || !profil) return { berhasil: false, pesan: PESAN_TARIK_BELUM_SIAP };
+    if (profil.role !== "staf_guru" || !profil.is_aktif) {
+      return {
+        berhasil: false,
+        pesan: "Hanya akun Staf/Guru aktif yang bisa menarik pengajuannya sendiri.",
+      };
+    }
+
+    const { data: rab, error: errorRab } = await supabase
+      .from("pengajuan_rab")
+      .select("id_rab, kode_rab, id_pengguna, status")
+      .eq("id_rab", idRAB)
+      .maybeSingle();
+    if (errorRab || !rab) {
+      return { berhasil: false, pesan: "Pengajuan tidak ditemukan." };
+    }
+    if (rab.id_pengguna !== profil.id_pengguna) {
+      return {
+        berhasil: false,
+        pesan: `Pengajuan ${rab.kode_rab} bukan milik Anda, jadi tidak bisa ditarik.`,
+      };
+    }
+    if (rab.status !== "diajukan" && rab.status !== "revisi") {
+      return {
+        berhasil: false,
+        pesan:
+          rab.status === "terverifikasi"
+            ? `Pengajuan ${rab.kode_rab} sudah Terverifikasi dan pagunya sudah terpakai, jadi tidak bisa ditarik lagi. Hubungi Waka bidang tujuan dan Bendahara bila kegiatannya tidak jadi.`
+            : `Pengajuan ${rab.kode_rab} berstatus ${rab.status} dan tidak bisa ditarik lagi. Muat ulang halaman ini untuk melihat status terbarunya.`,
+      };
+    }
+
+    const { data: berubah, error } = await supabase
+      .from("pengajuan_rab")
+      .update({ status: "ditarik", alasan_penarikan: alasan.trim() })
+      .eq("id_rab", idRAB)
+      .eq("id_pengguna", profil.id_pengguna)
+      .in("status", ["diajukan", "revisi"])
+      .select("id_rab, kode_rab");
+    if (error) {
+      const asli = (error.message ?? "").toLowerCase();
+      if (
+        asli.includes("alasan_penarikan") ||
+        asli.includes("check") ||
+        error.code === "42703" ||
+        error.code === "23514"
+      ) {
+        return { berhasil: false, pesan: PESAN_TARIK_BELUM_SIAP };
+      }
+      return { berhasil: false, pesan: pesanDariError(error) };
+    }
+    if (!berubah || berubah.length === 0) {
+      return {
+        berhasil: false,
+        pesan:
+          `Pengajuan ${rab.kode_rab} tidak jadi ditarik karena statusnya ` +
+          "sudah berubah lebih dulu, mungkin baru saja diverifikasi Waka. " +
+          "Muat ulang halaman ini untuk melihat status terbarunya.",
+      };
+    }
+    return {
+      berhasil: true,
+      pesan:
+        `Pengajuan ${rab.kode_rab} ditarik dan berstatus Ditarik Pengaju. ` +
+        "Pengajuan hilang dari daftar tunggu Waka, riwayat dan alasannya " +
+        "tetap tercatat, dan pagu bidang tujuan tidak berubah.",
+    };
+  } catch {
+    return {
+      berhasil: false,
+      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
+    };
+  }
+}
+
 export type KeputusanDb = "terverifikasi" | "revisi" | "ditolak";
 
 const PESAN_VERIFIKASI_BELUM_SIAP =
@@ -808,6 +969,10 @@ export async function putuskanVerifikasi(
       };
     }
 
+    // Angka pagu berubah di database (trigger total_terpakai);
+    // kosongkan cache supaya halaman berikutnya membaca angka segar,
+    // bukan angka lama sampai muat ulang manual.
+    bersihCachePagu();
     return {
       berhasil: true,
       pesan:

@@ -17,6 +17,14 @@ verifikasi Waka (Setujui/Revisi/Tolak) beserta catatannya tersimpan asli**
 di tabel `verifikasi` sambil mengubah status pengajuan. Pengajuan
 berstatus Revisi kembali ke Staf/Guru untuk diperbaiki dan diajukan
 ulang; yang Ditolak berakhir dan pengaju membuat pengajuan baru.
+Pengajuan berstatus Diajukan atau Revisi dapat **ditarik kembali oleh
+pengajunya sendiri** (tombol Tarik Pengajuan di Anggaran Staf/Guru,
+alasan penarikan wajib diisi) menjadi status **Ditarik Pengaju**:
+hilang dari daftar tunggu Waka, riwayat dan alasannya tetap tercatat,
+pagu tidak berubah, dan yang sudah Terverifikasi tidak bisa ditarik.
+Fitur ini membutuhkan skrip `Fitur_Tarik_Pengajuan_MUTI-RAB.sql`
+dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
+status `ditarik`, dan kebijakan RLS penarikan).
 Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
 laporan, dan cetak per pengajuan. **Perubahan pagu oleh Bendahara
 (tambah/edit/hapus per bidang dan tahun anggaran) tersimpan asli** di
