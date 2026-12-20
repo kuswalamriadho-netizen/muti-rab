@@ -621,12 +621,21 @@ export async function hapusDraftPengajuan(
 ): Promise<{ berhasil: boolean; pesan: string }> {
   if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
   try {
-    const { error } = await supabase
+    const { data: terhapus, error } = await supabase
       .from("pengajuan_rab")
       .delete()
       .eq("id_rab", idRAB)
-      .eq("status", "draft");
+      .eq("status", "draft")
+      .select("id_rab");
     if (error) return { berhasil: false, pesan: pesanDariError(error) };
+    if (!terhapus || terhapus.length === 0) {
+      return {
+        berhasil: false,
+        pesan:
+          "Draft tidak terhapus. Draft mungkin bukan milik Anda, " +
+          "statusnya sudah berubah, atau sudah terhapus. Muat ulang halaman ini.",
+      };
+    }
     return { berhasil: true, pesan: "Draft dihapus dari database." };
   } catch {
     return {
