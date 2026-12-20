@@ -42,7 +42,8 @@ const KEPUTUSAN_DB: Record<KeputusanVerifikasi, KeputusanDb> = {
 const CONTOH = pengajuanRAB.find((r) => r.kodeRAB === "RAB-2026-014") ?? pengajuanRAB[0];
 
 export default function VerifikasiWaka() {
-  const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
+  const { daftar: daftarPagu, sumber: sumberPagu, segarkan: segarkanPagu } =
+    usePaguAnggaran();
   const [rab, setRab] = useState<PengajuanRAB>(CONTOH);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
   const [status, setStatus] = useState<StatusRAB>(CONTOH.status);
@@ -113,6 +114,7 @@ export default function VerifikasiWaka() {
     }
     setStatus(STATUS_HASIL[keputusan]);
     setPesan(hasil.pesan);
+    segarkanPagu();
   };
 
   const info: [string, string][] = [
@@ -196,6 +198,9 @@ export default function VerifikasiWaka() {
             Pengajuan ini berstatus {status} dan tidak bisa diverifikasi lagi.
             {status === "Revisi" ? " Pengaju memperbaikinya lalu mengajukan ulang." : null}
             {status === "Ditolak" ? " Pengaju harus membuat pengajuan baru." : null}
+          {status === "Ditarik Pengaju"
+            ? " Pengaju menarik sendiri pengajuan ini sebelum diverifikasi; alasannya tercatat di daftar Anggaran."
+            : null}
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-3">
