@@ -16,8 +16,8 @@ import { formatRupiah, formatTanggal } from "@/lib/format";
 export default function PaguWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
-  const { daftar } = usePaguAnggaran();
-  const pagu = paguBidangAtauKosong(daftar, bidang);
+  const { daftar, sumber } = usePaguAnggaran();
+  const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
   const dummyBidang = useMemo(
     () => pengajuanRAB.filter((r) => r.bidang === bidang),
     [bidang],

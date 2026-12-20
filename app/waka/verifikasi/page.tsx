@@ -42,7 +42,7 @@ const KEPUTUSAN_DB: Record<KeputusanVerifikasi, KeputusanDb> = {
 const CONTOH = pengajuanRAB.find((r) => r.kodeRAB === "RAB-2026-014") ?? pengajuanRAB[0];
 
 export default function VerifikasiWaka() {
-  const { daftar: daftarPagu } = usePaguAnggaran();
+  const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
   const [rab, setRab] = useState<PengajuanRAB>(CONTOH);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
   const [status, setStatus] = useState<StatusRAB>(CONTOH.status);
@@ -87,7 +87,7 @@ export default function VerifikasiWaka() {
     return () => { aktif = false; };
   }, []);
 
-  const pagu = paguBidangDari(daftarPagu, rab.bidang);
+  const pagu = paguBidangDari(daftarPagu, rab.bidang, sumberPagu);
   const bisaPutuskan = status === "Diajukan" && !menyimpan;
 
   const putuskan = async (keputusan: KeputusanVerifikasi) => {

@@ -20,6 +20,7 @@ import {
   tujuanDariRoleDb,
   type ProfilLogin,
 } from "./auth-logika";
+import { bersihCachePagu } from "./data-pagu";
 import { supabase } from "./supabase";
 import type { Role } from "./types";
 
@@ -93,6 +94,7 @@ export function hapusProfilLogin(): void {
 /** Tutup sesi Supabase dan bersihkan profil tersimpan. */
 export async function keluar(): Promise<void> {
   hapusProfilLogin();
+  bersihCachePagu();
   if (!supabase) return;
   try {
     await supabase.auth.signOut();

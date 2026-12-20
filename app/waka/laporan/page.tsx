@@ -12,7 +12,7 @@ import { useBidangWaka } from "@/lib/use-profil";
 export default function LaporanWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
-  const { daftar } = usePaguAnggaran();
+  const { daftar, sumber } = usePaguAnggaran();
   const dummyBidang = useMemo(
     () => pengajuanRAB.filter((r) => r.bidang === bidang),
     [bidang],
@@ -26,7 +26,7 @@ export default function LaporanWaka() {
       data={dummyBidang}
       tampilkanBidang={false}
       tampilkanCatatan
-      sisaPagu={paguBidangAtauKosong(daftar, bidang).sisaPagu}
+      sisaPagu={paguBidangAtauKosong(daftar, bidang, sumber).sisaPagu}
       bolehCetak
       bolehExport
     />

@@ -128,6 +128,11 @@ export default function PaguBendahara() {
           keterangan={`Daftar pagu anggaran aktif tahun ajaran ${TAHUN_ANGGARAN} untuk seluruh bidang Waka`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Total Pagu: {formatRupiah(total)}</span>} />
         <Tabel kolom={["Tahun Anggaran", "Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai", "Aksi"]}>
+          {daftar.length === 0 ? (
+            <tr><td colSpan={7} className="py-6 text-center text-sm text-[#5F7166]">
+              Belum ada pagu yang ditetapkan di database untuk tahun anggaran {TAHUN_ANGGARAN}. Tetapkan pagu bidang pertama lewat formulir di atas.
+            </td></tr>
+          ) : null}
           {daftar.map((p) => (
             <tr key={p.idPagu}>
               <td>{p.tahunAnggaran}</td>

@@ -1,7 +1,8 @@
 // Data pagu anggaran asli dari Supabase (tahap backend pertama).
-// Mengambil tabel pagu_anggaran tahun anggaran berjalan; bila Supabase
-// belum terhubung, kebijakan RLS belum mengizinkan, atau datanya kosong,
-// memakai data contoh dari lib/data.ts sebagai cadangan.
+// Mengambil tabel pagu_anggaran tahun anggaran berjalan. Query yang
+// berhasil tetapi kosong adalah keadaan asli (pagu belum ditetapkan)
+// dan ditampilkan apa adanya berlabel database; data contoh dari
+// lib/data.ts hanya cadangan bila Supabase belum terhubung/error.
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN, paguAnggaran as paguDummy } from "./data";
 import { supabase } from "./supabase";
@@ -37,7 +38,7 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
         .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu")
         .eq("tahun_anggaran", TAHUN_ANGGARAN)
         .order("id_pagu", { ascending: true });
-      if (error || !data || data.length === 0) return CADANGAN;
+      if (error || !data) return CADANGAN;
       const daftar = (data as BarisPagu[])
         .filter((b) => (DAFTAR_BIDANG as string[]).includes(b.bidang))
         .map((b) => ({
@@ -48,7 +49,7 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
           totalTerpakai: Number(b.total_terpakai),
           sisaPagu: Number(b.sisa_pagu),
         }));
-      return daftar.length > 0 ? { daftar, sumber: "supabase" as const } : CADANGAN;
+      return { daftar, sumber: "supabase" as const };
     } catch {
       return CADANGAN;
     }
@@ -64,8 +65,30 @@ export function totalDari(daftar: PaguAnggaran[]) {
   };
 }
 
-export function paguBidangDari(daftar: PaguAnggaran[], bidang: Bidang): PaguAnggaran {
-  return daftar.find((p) => p.bidang === bidang) ?? paguDummy.find((p) => p.bidang === bidang) ?? paguDummy[4];
+export function paguBidangDari(
+  daftar: PaguAnggaran[],
+  bidang: Bidang,
+  sumber: SumberDataPagu = "dummy",
+): PaguAnggaran {
+  const ada = daftar.find((p) => p.bidang === bidang);
+  if (ada) return ada;
+  if (sumber === "supabase") {
+    // Bidang ini belum ditetapkan pagunya di database: tampil nol
+    // (idPagu 0), bukan angka contoh bidang itu.
+    return {
+      idPagu: 0,
+      tahunAnggaran: TAHUN_ANGGARAN,
+      bidang,
+      jumlahPagu: 0,
+      totalTerpakai: 0,
+      sisaPagu: 0,
+    };
+  }
+  return paguDummy.find((p) => p.bidang === bidang) ?? paguDummy[4];
+}
+
+export function bersihCachePagu(): void {
+  janjiPagu = null;
 }
 
 /**
@@ -76,6 +99,7 @@ export function paguBidangDari(daftar: PaguAnggaran[], bidang: Bidang): PaguAngg
 export function paguBidangAtauKosong(
   daftar: PaguAnggaran[],
   bidang: Bidang | null,
+  sumber: SumberDataPagu = "dummy",
 ): PaguAnggaran {
   if (!bidang) {
     return {
@@ -87,12 +111,12 @@ export function paguBidangAtauKosong(
       sisaPagu: 0,
     };
   }
-  return paguBidangDari(daftar, bidang);
+  return paguBidangDari(daftar, bidang, sumber);
 }
 
 export function labelSumberPagu(sumber: SumberDataPagu): string {
   return sumber === "supabase"
-    ? "Data pagu asli dari database Supabase"
+    ? "Data pagu asli dari database Supabase (bidang yang belum tampil berarti pagunya belum ditetapkan)"
     : "Data pagu contoh (database Supabase belum terhubung)";
 }
 
