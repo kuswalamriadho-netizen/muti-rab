@@ -67,6 +67,17 @@ export default function AppShell({
 
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
+  const [kataCari, setKataCari] = useState("");
+  // Pencarian header menyaring baris tabel halaman aktif secara
+  // langsung; dikosongkan berarti semua baris tampil lagi.
+  useEffect(() => {
+    const kata = kataCari.trim().toLowerCase();
+    const baris = document.querySelectorAll<HTMLTableRowElement>("main tbody tr");
+    baris.forEach((tr) => {
+      tr.style.display = !kata || (tr.textContent ?? "").toLowerCase().includes(kata) ? "" : "none";
+    });
+    return () => baris.forEach((tr) => { tr.style.display = ""; });
+  }, [kataCari, pathname]);
   useEffect(() => {
     let aktif = true;
     periksaSesiLogin().then((hasil) => {
@@ -264,7 +275,8 @@ export default function AppShell({
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                 <Ikon nama="search" className="h-[18px] w-[18px]" />
               </span>
-              <input placeholder="Cari..." aria-label="Cari"
+              <input placeholder="Cari di halaman ini..." aria-label="Cari di halaman ini"
+                value={kataCari} onChange={(e) => setKataCari(e.target.value)}
                 className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F]" />
             </span>
             <button type="button" suppressHydrationWarning aria-label="Notifikasi"

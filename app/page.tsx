@@ -28,6 +28,7 @@ export default function HalamanLogin() {
   const [kataSandi, setKataSandi] = useState("");
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [sedangMasuk, setSedangMasuk] = useState(false);
+  const [pesanInfoSandi, setPesanInfoSandi] = useState<string | null>(null);
 
   const masuk = async () => {
     if (sedangMasuk) return;
@@ -129,10 +130,18 @@ export default function HalamanLogin() {
               <label className="flex cursor-pointer items-center gap-2 text-[#5F7166]">
                 <input type="checkbox" className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya
               </label>
-              <a href="#" onClick={(e) => e.preventDefault()} className="font-bold text-[#0F766E] hover:underline">
+              <button type="button"
+                onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Bendahara sekolah untuk mereset kata sandi akun Anda, lalu login dengan kata sandi baru dari Bendahara.")}
+                className="cursor-pointer font-bold text-[#0F766E] hover:underline">
                 Lupa kata sandi?
-              </a>
+              </button>
             </div>
+            {pesanInfoSandi && (
+              <div role="status"
+                className="rounded-xl border border-[#BFE6D2] bg-[#E6F4EC] px-4 py-3 text-sm font-semibold leading-6 text-[#0B6B4F]">
+                {pesanInfoSandi}
+              </div>
+            )}
             {pesanError && (
               <div role="alert"
                 className="rounded-xl border border-[#FECACA] bg-[#FEE2E2] px-4 py-3 text-sm font-semibold leading-6 text-[#B91C1C]">
