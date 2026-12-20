@@ -33,6 +33,7 @@ export default function LaporanPage({
   tampilkanCatatan?: boolean; bolehCetak?: boolean; bolehExport?: boolean; sisaPagu: number;
 }) {
   const [periode, setPeriode] = useState("Semua Periode");
+  const [tahunAnggaran, setTahunAnggaran] = useState("Semua Tahun Anggaran");
   const [bidang, setBidang] = useState("Semua Bidang");
   const [status, setStatus] = useState("Semua Status");
   const [tanggalCetak, setTanggalCetak] = useState("");
@@ -48,19 +49,37 @@ export default function LaporanPage({
     if (profil?.bidang) setBidangProfil(profil.bidang);
   }, []);
 
+  // Pilihan tahun anggaran dan periode diturunkan dari data nyata,
+  // bukan daftar terkunci, supaya filter tidak menyesatkan.
+  const daftarTahun = useMemo(
+    () => [...new Set(dataDb.map((r) => r.tahunAnggaran).filter(Boolean))].sort().reverse(),
+    [dataDb],
+  );
+  const daftarPeriode = useMemo(() => {
+    const bulan = [...new Set(dataDb.map((r) => r.tanggalPengajuan.slice(0, 7)).filter((b) => /^\d{4}-\d{2}$/.test(b)))].sort().reverse();
+    return bulan.map((b) => ({
+      nilai: b,
+      label: new Date(`${b}-01T00:00:00`).toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
+    }));
+  }, [dataDb]);
+
   const hasil = useMemo(
     () =>
       dataDb.filter(
         (r) =>
           (bidang === "Semua Bidang" || r.bidang === bidang) &&
           (status === "Semua Status" || r.status === status) &&
-          (periode === "Semua Periode" ||
-            (periode === "Desember 2026" && r.tanggalPengajuan.startsWith("2026-12")) ||
-            (periode === "November 2026" && r.tanggalPengajuan.startsWith("2026-11")) ||
-            (periode.startsWith("Triwulan") && r.tanggalPengajuan >= "2026-10-01")),
+          (tahunAnggaran === "Semua Tahun Anggaran" || r.tahunAnggaran === tahunAnggaran) &&
+          (periode === "Semua Periode" || r.tanggalPengajuan.startsWith(periode)),
       ),
-    [dataDb, bidang, status, periode],
+    [dataDb, bidang, status, periode, tahunAnggaran],
   );
+  const labelPeriode = periode === "Semua Periode"
+    ? periode
+    : daftarPeriode.find((p) => p.nilai === periode)?.label ?? periode;
+  const tahunTampil = tahunAnggaran === "Semua Tahun Anggaran"
+    ? (daftarTahun[0] ?? TAHUN_ANGGARAN)
+    : tahunAnggaran;
 
   const totalTerverifikasi = hasil
     .filter((r) => r.status === "Terverifikasi")
@@ -80,7 +99,7 @@ export default function LaporanPage({
     const akhiranStatus = status === "Semua Status" ? "" : `_${status}`;
     await unduhExcelLaporan(
       hasil,
-      `Laporan_RAB_${cakupan}_${TAHUN_ANGGARAN.replace("/", "-")}${akhiranStatus}.xlsx`,
+      `Laporan_RAB_${cakupan}_${tahunTampil.replace("/", "-")}${akhiranStatus}.xlsx`,
     );
   };
 
@@ -124,7 +143,7 @@ export default function LaporanPage({
             { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? BENDAHARA.nama, nbm: pejabat?.bendahara?.nbm ?? BENDAHARA.nbm },
           ];
   const metaCetak: [string, string][] = [
-    ["Periode", periode],
+    ["Periode", labelPeriode],
     ["Jumlah Pengajuan", `${hasil.length} pengajuan`],
     ["Status", status],
     ["Total Biaya Terverifikasi", formatRupiah(totalTerverifikasi)],
@@ -137,7 +156,7 @@ export default function LaporanPage({
     void catatCetakLaporan({
       idRAB: null,
       jenisLaporan: "Laporan Rekapitulasi Pengajuan RAB",
-      periode: `${periode} — ${cakupan} — Tahun Anggaran ${TAHUN_ANGGARAN}`,
+      periode: `${labelPeriode} — ${cakupan} — Tahun Anggaran ${tahunTampil}`,
     });
     window.print();
   };
@@ -152,7 +171,7 @@ export default function LaporanPage({
               Laporan Rekapitulasi Pengajuan RAB
             </h2>
             <p className="mt-1.5 text-[13.5px] font-bold text-[#333]">
-              {cakupan} — Tahun Anggaran {TAHUN_ANGGARAN}
+              {cakupan} — Tahun Anggaran {tahunTampil}
             </p>
           </div>
           <dl className="mt-6 grid grid-cols-2 gap-x-12 gap-y-2 text-[13.5px]">
@@ -217,10 +236,16 @@ export default function LaporanPage({
       <Kartu className="no-print">
         <JudulKartu judul="Filter Laporan" keterangan="Saring laporan berdasarkan periode, tahun anggaran, bidang, dan status." />
         <div className="flex flex-wrap items-end gap-4">
-          <PilihFilter label="Periode" nilai={periode} onChange={setPeriode}
-            opsi={["Semua Periode", "Desember 2026", "November 2026", "Triwulan IV (Okt–Des 2026)"]} />
-          <PilihFilter label="Tahun Anggaran" nilai={TAHUN_ANGGARAN} onChange={() => {}}
-            opsi={[TAHUN_ANGGARAN, "2025/2026"]} />
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-semibold text-[#0F2E24]">Periode</span>
+            <select value={periode} onChange={(e) => setPeriode(e.target.value)}
+              className="h-[42px] rounded-xl border border-[#DCE8DF] bg-white px-3 text-sm outline-none focus:border-[#0B6B4F]">
+              <option value="Semua Periode">Semua Periode</option>
+              {daftarPeriode.map((p) => <option key={p.nilai} value={p.nilai}>{p.label}</option>)}
+            </select>
+          </label>
+          <PilihFilter label="Tahun Anggaran" nilai={tahunAnggaran} onChange={setTahunAnggaran}
+            opsi={["Semua Tahun Anggaran", ...daftarTahun]} />
           {tampilkanBidang ? (
             <PilihFilter label={kolomBidang} nilai={bidang} onChange={setBidang}
               opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
@@ -238,7 +263,7 @@ export default function LaporanPage({
 
       <Kartu className="print:border-0 print:p-0 print:shadow-none">
         <JudulKartu judul="Daftar Laporan Pengajuan RAB"
-          keterangan={`Tahun Anggaran ${TAHUN_ANGGARAN} — SMK Muhammadiyah 3 Terpadu Pekanbaru`}
+          keterangan={`Tahun Anggaran ${tahunTampil} — SMK Muhammadiyah 3 Terpadu Pekanbaru`}
           kanan={
             bolehCetak || bolehExport ? (
               <div className="no-print flex gap-2">
