@@ -13,18 +13,18 @@ import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatusPagu, JudulKartu, Kartu, KartuRingkasan, PesanError,
-  PesanSukses, ProgressPagu, Tabel, kelasInput, kelasLabel,
+  PesanSukses, Tabel, kelasInput, kelasLabel,
   kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
-import { pengajuanRAB } from "@/lib/data";
+import { TAHUN_ANGGARAN } from "@/lib/data";
 import {
-  alihkanAnggaranKegiatan, ambilKegiatanAlokasi, paguBidangAtauKosong,
+  alihkanAnggaranKegiatan, ambilKegiatanAlokasiHasil, paguBidangAtauKosong,
   simpanAlokasiWaka, subtotalKegiatan, tarikPengajuanPagu,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import {
-  ambilTambahanPagu, hapusTambahanPagu, simpanTambahanPagu,
+  ambilTambahanPaguHasil, hapusTambahanPagu, simpanTambahanPagu,
   tarikTambahanPagu, type IsianTambahanPagu,
 } from "@/lib/data-tambahan";
 import { useBidangWaka } from "@/lib/use-profil";
@@ -48,7 +48,11 @@ export default function AlokasiWaka() {
   const namaBidang = bidang ?? "Bidang Anda";
   const { daftar, sumber, segarkan } = usePaguAnggaran();
   const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
-  const bisaEdit = pagu.statusPagu === "Draft" || pagu.statusPagu === "Revisi";
+  const [errorKegiatan, setErrorKegiatan] = useState<string | null>(null);
+  const [errorTambahan, setErrorTambahan] = useState<string | null>(null);
+  const bisaEdit = sumber === "supabase" && Boolean(bidang)
+    && !errorKegiatan
+    && (pagu.statusPagu === "Draft" || pagu.statusPagu === "Revisi");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   const [sudahDimuat, setSudahDimuat] = useState(0);
   const [pesan, setPesan] = useState<string | null>(null);
@@ -98,11 +102,15 @@ export default function AlokasiWaka() {
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
     setSudahDimuat(pagu.idPagu);
-    ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
+    ambilKegiatanAlokasiHasil(pagu.idPagu).then((hasil) => {
+      setKegiatan(hasil.kegiatan); setErrorKegiatan(hasil.error);
+    });
   }, [pagu.idPagu, sudahDimuat]);
 
   const muatTambahan = () => {
-    if (bidang) ambilTambahanPagu(bidang).then(setTambahan);
+    if (bidang) ambilTambahanPaguHasil(bidang).then((hasil) => {
+      setTambahan(hasil.daftar); setErrorTambahan(hasil.error);
+    });
   };
   useEffect(muatTambahan, [bidang, pagu.statusPagu]);
 
@@ -142,16 +150,18 @@ export default function AlokasiWaka() {
       : k)));
 
   const simpan = async (ajukan: boolean) => {
-    if (!bidang) return;
+    if (!bidang || !bisaEdit || menyimpan) return;
     setPesan(null); setPesanError(null); setMenyimpan(true);
     const hasil = await simpanAlokasiWaka(bidang, kegiatan, ajukan);
     setMenyimpan(false);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setPesan(hasil.pesan);
+    setSudahDimuat(0);
     segarkan();
   };
 
   const alihkan = async () => {
+    if (mengalihkan || sumber !== "supabase") return;
     setPesan(null); setPesanError(null); setMengalihkan(true);
     const hasil = await alihkanAnggaranKegiatan({
       idKegiatanAsal: asalAlih,
@@ -207,7 +217,7 @@ export default function AlokasiWaka() {
     });
   };
   const simpanTambahan = async (ajukan: boolean) => {
-    if (!formTambahan) return;
+    if (!formTambahan || menyimpanTambahan || sumber !== "supabase" || errorTambahan) return;
     setPesan(null); setPesanError(null); setMenyimpanTambahan(true);
     const hasil = await simpanTambahanPagu(formTambahan, ajukan);
     setMenyimpanTambahan(false);
@@ -217,6 +227,7 @@ export default function AlokasiWaka() {
     muatTambahan();
   };
   const hapusDraftTambahan = async (t: PengajuanTambahanPagu) => {
+    if (!window.confirm(`Hapus draft tambahan ${t.namaKegiatan}?`)) return;
     setPesan(null); setPesanError(null);
     const hasil = await hapusTambahanPagu(t.idTambahan);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
@@ -257,24 +268,25 @@ export default function AlokasiWaka() {
       rincianAsal.jumlahAnggaran, kegiatanAsal.sisaAnggaranKegiatan))
     : 0;
 
-  const dummyBidang = pengajuanRAB.filter((r) => r.bidang === bidang);
-  const { daftar: daftarBidang } = usePengajuan(dummyBidang);
+    const { daftar: daftarBidang } = usePengajuan();
   const terverifikasi = daftarBidang.filter((r) => r.status === "Terverifikasi");
 
   return (
     <AppShell peran="Waka" judul={`Perencanaan Anggaran Bidang ${namaBidang}`}
       breadcrumb="Beranda / Perencanaan Anggaran • Susun kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1}
           keterangan={pagu.jumlahPagu === 0 && pagu.totalTerpakai > 0
             ? "Riwayat pengajuan terverifikasi; pagu belum disusun" : undefined} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Total Pagu Diajukan" nilai={formatRupiah(total)} ikon="file" indeksWarna={3} />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} />
+        <KartuRingkasan label={pagu.statusPagu === "Disetujui" ? "Total Rincian Kegiatan" : "Total Pagu Diajukan"} nilai={formatRupiah(total)} ikon="file" indeksWarna={3} />
       </div>
 
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
+      {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
+      {errorTambahan ? <PesanError pesan={errorTambahan} /> : null}
 
       <Kartu>
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang} (${kegiatan.length} kegiatan)`}
@@ -341,13 +353,18 @@ export default function AlokasiWaka() {
                     onChange={(e) => ubahKegiatan(i, {
                       semester: e.target.value as KegiatanAlokasiPagu["semester"],
                     })}>
-                    <option value="Ganjil">Ganjil 2026/2027</option>
-                    <option value="Genap">Genap 2026/2027</option>
+                    <option value="Ganjil">Ganjil {TAHUN_ANGGARAN}</option>
+                    <option value="Genap">Genap {TAHUN_ANGGARAN}</option>
                   </select>
                 </label>
                 {bisaEdit ? (
                   <button type="button"
-                    onClick={() => setKegiatan((lama) => lama.filter((_, j) => j !== i))}
+                    disabled={k.totalTerpakaiKegiatan > 0}
+                    title={k.totalTerpakaiKegiatan > 0 ? "Kegiatan yang sudah terpakai tidak bisa dihapus" : undefined}
+                    onClick={() => {
+                      if (window.confirm(`Hapus kegiatan ${k.namaKegiatan || "ini"} dari susunan?`))
+                        setKegiatan((lama) => lama.filter((_, j) => j !== i));
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">
                     <Ikon nama="trash" className="h-3.5 w-3.5" /> Hapus Kegiatan
                   </button>
@@ -373,7 +390,7 @@ export default function AlokasiWaka() {
                     </td>
                     <td className="w-56">
                       <input className={`${kelasInput} text-right tabular-nums`}
-                        type="number" min="0" disabled={!bisaEdit}
+                        type="number" min="1" step="1" disabled={!bisaEdit}
                         value={r.jumlahAnggaran || ""} placeholder="0"
                         onChange={(e) => ubahRincian(i, j, {
                           jumlahAnggaran: Number(e.target.value),
@@ -495,7 +512,7 @@ export default function AlokasiWaka() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
-                      {t.jenis} — Semester {t.semester} 2026/2027
+                      {t.jenis} — Semester {t.semester} {TAHUN_ANGGARAN}
                     </p>
                     <h3 className="text-base font-extrabold text-[#0F2E24]">
                       {t.namaKegiatan}
@@ -588,8 +605,8 @@ export default function AlokasiWaka() {
                       ...formTambahan,
                       semester: e.target.value as IsianTambahanPagu["semester"],
                     })}>
-                    <option value="Ganjil">Ganjil 2026/2027</option>
-                    <option value="Genap">Genap 2026/2027</option>
+                    <option value="Ganjil">Ganjil {TAHUN_ANGGARAN}</option>
+                    <option value="Genap">Genap {TAHUN_ANGGARAN}</option>
                   </select>
                 </label>
               </div>
@@ -609,7 +626,7 @@ export default function AlokasiWaka() {
                     <label className="w-56">
                       <span className={kelasLabel}>Jumlah Anggaran</span>
                       <input className={`${kelasInput} text-right tabular-nums`}
-                        type="number" min="0" value={r.jumlahAnggaran || ""}
+                        type="number" min="1" step="1" value={r.jumlahAnggaran || ""}
                         placeholder="0"
                         onChange={(e) => setFormTambahan({
                           ...formTambahan,
@@ -725,7 +742,7 @@ export default function AlokasiWaka() {
             </label>
             <label className="block">
               <span className={kelasLabel}>Jumlah Dialihkan</span>
-              <input className={kelasInput} type="number" min="0"
+              <input className={kelasInput} type="number" min="1" step="1"
                 max={maksAlih || undefined}
                 value={jumlahAlih || ""} placeholder="Contoh: 500000"
                 onChange={(e) => setJumlahAlih(Number(e.target.value))} />
@@ -871,7 +888,7 @@ export default function AlokasiWaka() {
 
       <Kartu>
         <JudulKartu judul="Riwayat Pemakaian Pagu"
-          keterangan={`Pengajuan RAB Bidang ${namaBidang} berstatus Terverifikasi pada Tahun Anggaran 2026/2027`} />
+          keterangan={`Pengajuan RAB Bidang ${namaBidang} berstatus Terverifikasi pada Tahun Anggaran ${TAHUN_ANGGARAN}`} />
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Kegiatan Sumber", "Pengaju", "Tanggal", "Total Biaya"]}>
           {terverifikasi.length === 0 ? (
             <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">

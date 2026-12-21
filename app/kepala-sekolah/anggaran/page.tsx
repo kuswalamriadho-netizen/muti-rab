@@ -5,7 +5,7 @@ import AppShell from "@/components/AppShell";
 import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, PesanSukses, PilihFilter, Tabel,
 } from "@/components/ui";
-import { DAFTAR_BIDANG, DAFTAR_STATUS, pengajuanRAB } from "@/lib/data";
+import { DAFTAR_BIDANG, DAFTAR_STATUS, TAHUN_ANGGARAN } from "@/lib/data";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -17,7 +17,7 @@ export default function AnggaranKepalaSekolah() {
   const [status, setStatus] = useState("Semua Status");
   const [pesan, setPesan] = useState<string | null>(null);
 
-  const { daftar, sumber } = usePengajuan(pengajuanRAB);
+  const { daftar, sumber } = usePengajuan();
   const hasil = useMemo(
     () =>
       daftar.filter(
@@ -35,7 +35,7 @@ export default function AnggaranKepalaSekolah() {
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       <Kartu>
         <JudulKartu judul="Daftar Pengajuan RAB"
-          keterangan={`Seluruh pengajuan RAB lintas bidang pada Tahun Anggaran 2026/2027; Kepala Sekolah dapat melihat dan mencetak laporan — ${labelSumberPengajuan(sumber)}`}
+          keterangan={`Seluruh pengajuan RAB lintas bidang pada Tahun Anggaran ${TAHUN_ANGGARAN}; Kepala Sekolah dapat melihat dan mencetak laporan — ${labelSumberPengajuan(sumber)}`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Semua Bidang</span>} />
         <div className="mb-5 flex flex-wrap items-end gap-4">
           <CariFilter label="Cari Judul Kegiatan" nilai={cari} onChange={setCari} placeholder="Cari judul kegiatan" />

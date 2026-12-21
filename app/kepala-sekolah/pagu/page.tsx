@@ -14,13 +14,13 @@ import {
   PesanSukses, ProgressPagu, Tabel, kelasInput, kelasLabel,
   kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
-import { DAFTAR_BIDANG } from "@/lib/data";
+import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "@/lib/data";
 import {
-  ambilKegiatanAlokasi, labelSumberPagu, paguBidangDari,
+  ambilKegiatanAlokasiHasil, labelSumberPagu, paguBidangDari,
   subtotalKegiatan, totalDari, verifikasiPaguKepalaSekolah,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
-import { ambilTambahanPagu, putuskanTambahanPagu } from "@/lib/data-tambahan";
+import { ambilTambahanPaguHasil, putuskanTambahanPagu } from "@/lib/data-tambahan";
 import { formatRupiah } from "@/lib/format";
 import type {
   Bidang, KegiatanAlokasiPagu, PengajuanTambahanPagu,
@@ -38,14 +38,26 @@ export default function VerifikasiPaguKepalaSekolah() {
   const pagu = paguBidangDari(daftar, bidangTerpilih, sumber);
   const menunggu = daftar.filter((p) => p.statusPagu === "Diajukan").length;
   const [tambahan, setTambahan] = useState<PengajuanTambahanPagu[]>([]);
+  const [errorTambahan, setErrorTambahan] = useState<string | null>(null);
+  const [memuatDetail, setMemuatDetail] = useState(false);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+  const nomorDetail = useRef(0);
   const [catatanTambahan, setCatatanTambahan] = useState<Record<number, string>>({});
   const [memutuskanTambahan, setMemutuskanTambahan] = useState(0);
-  const muatTambahan = () => { ambilTambahanPagu().then(setTambahan); };
+  const muatTambahan = () => {
+    ambilTambahanPaguHasil().then((hasil) => {
+      setTambahan(hasil.daftar); setErrorTambahan(hasil.error);
+    });
+  };
   useEffect(muatTambahan, []);
   const tambahanMenunggu = tambahan.filter((t) => t.status === "Diajukan");
   const putuskanTambahan = async (
     t: PengajuanTambahanPagu, keputusan: "setujui" | "revisi",
   ) => {
+    if (keputusan === "revisi" && !(catatanTambahan[t.idTambahan] ?? "").trim()) {
+      setPesanError("Catatan wajib diisi bila meminta revisi tambahan.");
+      return;
+    }
     setPesan(null); setPesanError(null); setMemutuskanTambahan(t.idTambahan);
     const hasil = await putuskanTambahanPagu(
       t.idTambahan, keputusan, catatanTambahan[t.idTambahan] ?? "");
@@ -62,16 +74,35 @@ export default function VerifikasiPaguKepalaSekolah() {
   // detail supaya Kepala Sekolah memeriksa rincian sebelum memutuskan.
   const lihatRincian = (b: Bidang) => {
     setBidangTerpilih(b);
+    setCatatan("");
+    setKegiatan([]);
+    setErrorDetail(null);
     requestAnimationFrame(() => {
       refDetail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
   useEffect(() => {
-    ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
-  }, [pagu.idPagu]);
+    const nomor = ++nomorDetail.current;
+    if (!pagu.idPagu) { setKegiatan([]); setMemuatDetail(false); return; }
+    setMemuatDetail(true); setErrorDetail(null);
+    ambilKegiatanAlokasiHasil(pagu.idPagu).then((hasil) => {
+      if (nomorDetail.current !== nomor) return;
+      setKegiatan(hasil.kegiatan);
+      setErrorDetail(hasil.error);
+      setMemuatDetail(false);
+    });
+  }, [pagu.idPagu, bidangTerpilih]);
 
   const putuskan = async (keputusan: "setujui" | "revisi") => {
+    if (sumber !== "supabase" || memuatDetail || errorDetail) {
+      setPesanError("Detail pagu belum terbaca dari database; keputusan dinonaktifkan.");
+      return;
+    }
+    if (keputusan === "revisi" && !catatan.trim()) {
+      setPesanError("Catatan wajib diisi bila meminta revisi.");
+      return;
+    }
     setPesan(null); setPesanError(null); setMenyimpan(true);
     const hasil = await verifikasiPaguKepalaSekolah(
       pagu.idPagu, bidangTerpilih, keputusan, catatan,
@@ -136,7 +167,13 @@ export default function VerifikasiPaguKepalaSekolah() {
             Pagu kembali Draft dan akan diajukan ulang setelah diperbaiki Waka.
           </p>
         ) : null}
-        {kegiatan.length === 0 ? (
+        {memuatDetail ? (
+          <p className="mb-4 rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
+            Memuat detail rincian bidang {bidangTerpilih}…
+          </p>
+        ) : null}
+        {errorDetail ? <PesanError pesan={errorDetail} /> : null}
+        {!memuatDetail && !errorDetail && kegiatan.length === 0 ? (
           <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
             Belum ada kegiatan alokasi tersimpan untuk bidang ini. Pagu dimulai
             dari kosong sampai Waka menyusun kegiatan dan rinciannya.
@@ -156,7 +193,7 @@ export default function VerifikasiPaguKepalaSekolah() {
                   </p>
                   <h3 className="text-base font-extrabold text-[#0F2E24]">{k.namaKegiatan}</h3>
                   <p className="text-[13px] text-[#5F7166]">
-                    Semester {k.semester} 2026/2027 — anggaran {formatRupiah(k.anggaranKegiatan)},
+                    Semester {k.semester} {TAHUN_ANGGARAN} — anggaran {formatRupiah(k.anggaranKegiatan)},
                     terpakai {formatRupiah(k.totalTerpakaiKegiatan)},
                     sisa {formatRupiah(k.sisaAnggaranKegiatan)}
                   </p>
@@ -201,13 +238,13 @@ export default function VerifikasiPaguKepalaSekolah() {
           </label>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={kelasTombolUtama}
-              disabled={menyimpan || pagu.statusPagu !== "Diajukan"}
+              disabled={menyimpan || sumber !== "supabase" || memuatDetail || Boolean(errorDetail) || pagu.statusPagu !== "Diajukan"}
               onClick={() => putuskan("setujui")}>
               <Ikon nama="check" className="h-[18px] w-[18px]" />
               {menyimpan ? "Menyimpan…" : "Setujui Pagu"}
             </button>
             <button type="button" className={kelasTombolKedua}
-              disabled={menyimpan || (pagu.statusPagu !== "Diajukan" && pagu.statusPagu !== "Disetujui")}
+              disabled={menyimpan || sumber !== "supabase" || memuatDetail || Boolean(errorDetail) || (pagu.statusPagu !== "Diajukan" && pagu.statusPagu !== "Disetujui")}
               onClick={() => putuskan("revisi")}>
               Minta Revisi
             </button>
@@ -224,13 +261,14 @@ export default function VerifikasiPaguKepalaSekolah() {
       <Kartu>
         <JudulKartu judul="Verifikasi Tambahan Pagu"
           keterangan="Tambahan pagu sesudah pagu awal disetujui: kegiatan baru atau tambahan anggaran kegiatan yang sudah ada. Periksa detail tambahannya saja terlebih dahulu, baru Setujui Tambahan atau Minta Revisi. Kegiatan lama tidak berubah dan tidak perlu disetujui ulang." />
-        {tambahan.length === 0 ? (
+        {errorTambahan ? <PesanError pesan={errorTambahan} /> : null}
+        {tambahanMenunggu.length === 0 ? (
           <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
             Belum ada pengajuan tambahan pagu dari Waka.
           </p>
         ) : null}
         <div className="grid gap-5">
-          {tambahan.map((t) => {
+          {tambahanMenunggu.map((t) => {
             const paguBidang = paguBidangDari(daftar, t.bidang, sumber);
             return (
               <section key={t.idTambahan}
@@ -238,7 +276,7 @@ export default function VerifikasiPaguKepalaSekolah() {
                 <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
-                      {t.jenis} — Bidang {t.bidang} — Semester {t.semester} 2026/2027
+                      {t.jenis} — Bidang {t.bidang} — Semester {t.semester} {TAHUN_ANGGARAN}
                     </p>
                     <h3 className="text-base font-extrabold text-[#0F2E24]">
                       {t.namaKegiatan}
@@ -295,14 +333,14 @@ export default function VerifikasiPaguKepalaSekolah() {
                     </label>
                     <div className="mt-4 flex flex-wrap gap-3">
                       <button type="button" className={kelasTombolUtama}
-                        disabled={memutuskanTambahan === t.idTambahan}
+                        disabled={memutuskanTambahan !== 0 || sumber !== "supabase"}
                         onClick={() => void putuskanTambahan(t, "setujui")}>
                         <Ikon nama="check" className="h-[18px] w-[18px]" />
                         {memutuskanTambahan === t.idTambahan
                           ? "Menyimpan…" : "Setujui Tambahan"}
                       </button>
                       <button type="button" className={kelasTombolKedua}
-                        disabled={memutuskanTambahan === t.idTambahan}
+                        disabled={memutuskanTambahan !== 0 || sumber !== "supabase"}
                         onClick={() => void putuskanTambahan(t, "revisi")}>
                         Minta Revisi
                       </button>

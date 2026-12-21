@@ -4,10 +4,10 @@
 // hardcode satu bidang), pagu dan daftar pengajuan bidang itu saja.
 
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, ProgressPagu, Tabel } from "@/components/ui";
-import { pengajuanRAB } from "@/lib/data";
+import { TAHUN_ANGGARAN } from "@/lib/data";
 import { ambilKegiatanAlokasi, ambilPembukuanKegiatan, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
 import type { KegiatanAlokasiPagu, PembukuanKegiatan } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
@@ -22,11 +22,7 @@ export default function DashboardWaka() {
   const namaBidang = bidang ?? "Bidang Anda";
   const { daftar, sumber } = usePaguAnggaran();
   const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
-  const dummyBidang = useMemo(
-    () => pengajuanRAB.filter((r) => r.bidang === bidang),
-    [bidang],
-  );
-  const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan(dummyBidang);
+  const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan();
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   // Beberapa rincian kegiatan bisa terbuka bersamaan: klik baris hanya
@@ -45,7 +41,7 @@ export default function DashboardWaka() {
   }, [pagu.idPagu]);
   useEffect(() => {
     if (bidang && kegiatan.length > 0)
-      ambilPembukuanKegiatan(bidang, kegiatan).then(setPembukuan);
+      ambilPembukuanKegiatan(bidang, kegiatan).then(setPembukuan).catch(() => setPembukuan(new Map()));
   }, [bidang, kegiatan]);
   const totalAwal = kegiatan.reduce(
     (s, k) => s + (k.anggaranAwalKegiatan ?? k.anggaranKegiatan), 0);
@@ -54,13 +50,13 @@ export default function DashboardWaka() {
     (s, k) => s + k.totalTerpakaiKegiatan, 0);
   const totalSisaKegiatan = kegiatan.reduce(
     (s, k) => s + k.sisaAnggaranKegiatan, 0);
-  const persen = pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
+  const persen = pagu.statusPagu === "Disetujui" && pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
+        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0)} ikon="chart" indeksWarna={1} />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} />
       </div>
 
@@ -69,11 +65,11 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul={`Pemakaian Pagu Bidang ${namaBidang}`}
-          keterangan={`Tahun Anggaran 2026/2027 — Status pagu: ${pagu.statusPagu}. Perencanaan disusun di menu Perencanaan Anggaran dan disetujui Kepala Sekolah.`} />
+          keterangan={`Tahun Anggaran ${TAHUN_ANGGARAN} — Status pagu: ${pagu.statusPagu}. Perencanaan disusun di menu Perencanaan Anggaran dan disetujui Kepala Sekolah.`} />
         <ProgressPagu persen={persen} />
         <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm text-[#5F7166]">
-          <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.jumlahPagu)}</span>
-          <span>Sisa Pagu: <strong className="text-[#0B6B4F]">{formatRupiah(pagu.sisaPagu)}</strong></span>
+          <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)}</span>
+          <span>Sisa Pagu: <strong className="text-[#0B6B4F]">{formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)}</strong></span>
         </div>
       </Kartu>
 
@@ -116,7 +112,7 @@ export default function DashboardWaka() {
                     </span>
                     {k.namaKegiatan}
                   </td>
-                  <td className="whitespace-nowrap">{k.semester} 2026/2027</td>
+                  <td className="whitespace-nowrap">{k.semester} {TAHUN_ANGGARAN}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(awal)}</td>
                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
@@ -127,7 +123,7 @@ export default function DashboardWaka() {
                     <td colSpan={6} className="bg-[#F2F8F4]">
                       <div className="px-2 py-2">
                         <p className="mb-2 text-sm font-extrabold text-[#0F2E24]">
-                          Rincian {k.namaKegiatan} — Semester {k.semester} 2026/2027
+                          Rincian {k.namaKegiatan} — Semester {k.semester} {TAHUN_ANGGARAN}
                         </p>
                         {k.rincian.length === 0 ? (
                           <p className="text-sm text-[#5F7166]">Belum ada rincian kebutuhan untuk kegiatan ini.</p>
@@ -141,7 +137,7 @@ export default function DashboardWaka() {
                                 </tr>
                               ))}
                               <tr>
-                                <td className="py-1.5 text-right font-extrabold">Subtotal Rincian Awal</td>
+                                <td className="py-1.5 text-right font-extrabold">Subtotal Rincian Sekarang</td>
                                 <td className="py-1.5 text-right font-extrabold tabular-nums">{formatRupiah(subtotalKegiatan(k))}</td>
                               </tr>
                             </tbody>

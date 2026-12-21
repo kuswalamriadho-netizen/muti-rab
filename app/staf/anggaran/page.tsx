@@ -9,7 +9,7 @@ import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, PesanError, PesanSukses,
   PilihFilter, Tabel, kelasTombolUtama,
 } from "@/components/ui";
-import { DAFTAR_BIDANG, DAFTAR_STATUS, pengajuanSaya } from "@/lib/data";
+import { DAFTAR_BIDANG, DAFTAR_STATUS, TAHUN_ANGGARAN } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalSingkat } from "@/lib/format";
 import {
   hapusDraftPengajuan, labelSumberPengajuan, tarikPengajuan,
@@ -19,13 +19,16 @@ import { ambilProfilLogin } from "@/lib/auth";
 import type { PengajuanRAB } from "@/lib/types";
 
 export default function AnggaranStaf() {
-  const { daftar, sumber, setDaftar } = usePengajuan(pengajuanSaya);
-  const [namaSaya, setNamaSaya] = useState("Rina Marlina, S.Kom.");
+  const { daftar, sumber, setDaftar } = usePengajuan();
+  const [namaSaya, setNamaSaya] = useState("Anda");
   useEffect(() => {
     const profil = ambilProfilLogin();
     if (profil) setNamaSaya(profil.nama);
     const tersimpan = new URLSearchParams(window.location.search).get("tersimpan");
-    if (tersimpan) setPesan(tersimpan);
+    if (tersimpan) {
+      setPesan("Pengajuan berhasil disimpan ke database.");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
   }, []);
   const [cari, setCari] = useState("");
   const [bidang, setBidang] = useState("Semua Bidang Tujuan");
@@ -48,55 +51,38 @@ export default function AnggaranStaf() {
     [daftar, cari, bidang, status],
   );
 
+  const [sibukId, setSibukId] = useState(0);
   const hapus = async (r: PengajuanRAB) => {
-    if (sumber === "supabase") {
-      const hasil = await hapusDraftPengajuan(r.idRAB);
-      if (!hasil.berhasil) {
-        setPesanError(hasil.pesan);
-        return;
-      }
-      setDaftar(daftar.filter((x) => x.idRAB !== r.idRAB));
-      setPesan(`Draft ${r.kodeRAB} dihapus dari database.`);
-    } else {
-      setDaftar(daftar.filter((x) => x.idRAB !== r.idRAB));
-      setPesan(`Draft ${r.kodeRAB} dihapus (data contoh).`);
-    }
+    if (sumber !== "supabase" || sibukId) return;
+    if (!window.confirm(`Hapus permanen draft ${r.kodeRAB}?`)) return;
+    setSibukId(r.idRAB);
+    const hasil = await hapusDraftPengajuan(r.idRAB);
+    setSibukId(0);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setDaftar(daftar.filter((x) => x.idRAB !== r.idRAB));
+    setPesan(hasil.pesan);
   };
 
   const konfirmasiTarik = async () => {
-    if (!tarik) return;
+    if (!tarik || menarik) return;
     if (!alasanTarik.trim()) {
       setPesanError("Alasan penarikan wajib diisi, supaya Waka tahu pengajuan ini ditarik karena apa.");
       return;
     }
-    setPesan(null);
-    setPesanError(null);
-    if (sumber === "supabase") {
-      setMenarik(true);
-      const hasilTarik = await tarikPengajuan(tarik.idRAB, alasanTarik);
-      setMenarik(false);
-      if (!hasilTarik.berhasil) {
-        setPesanError(hasilTarik.pesan);
-        return;
-      }
-      setPesan(hasilTarik.pesan);
-    } else {
-      setPesan(`Pengajuan ${tarik.kodeRAB} ditarik dan berstatus Ditarik Pengaju (data contoh).`);
+    if (sumber !== "supabase") {
+      setPesanError("Data database belum terbaca; penarikan dinonaktifkan.");
+      return;
     }
-    setDaftar(
-      daftar.map((x) =>
-        x.idRAB === tarik.idRAB
-          ? {
-              ...x,
-              status: "Ditarik Pengaju" as const,
-              alasanPenarikan: alasanTarik.trim(),
-              catatanWaka: alasanTarik.trim(),
-            }
-          : x,
-      ),
-    );
-    setTarik(null);
-    setAlasanTarik("");
+    setPesan(null); setPesanError(null); setMenarik(true);
+    const hasilTarik = await tarikPengajuan(tarik.idRAB, alasanTarik);
+    setMenarik(false);
+    if (!hasilTarik.berhasil) { setPesanError(hasilTarik.pesan); return; }
+    setPesan(hasilTarik.pesan);
+    setDaftar(daftar.map((x) => x.idRAB === tarik.idRAB
+      ? { ...x, status: "Ditarik Pengaju" as const,
+          alasanPenarikan: alasanTarik.trim(), catatanWaka: alasanTarik.trim() }
+      : x));
+    setTarik(null); setAlasanTarik("");
   };
 
   return (
@@ -105,7 +91,7 @@ export default function AnggaranStaf() {
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       <Kartu>
         <JudulKartu judul="Pengajuan RAB Saya"
-          keterangan={`Menampilkan seluruh pengajuan milik ${namaSaya} pada Tahun Anggaran 2026/2027 — ${labelSumberPengajuan(sumber)}`}
+          keterangan={`Menampilkan seluruh pengajuan milik ${namaSaya} pada Tahun Anggaran ${TAHUN_ANGGARAN} — ${labelSumberPengajuan(sumber)}`}
           kanan={
             <Link href="/staf/buat" className={kelasTombolUtama}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Buat RAB Baru
@@ -144,7 +130,7 @@ export default function AnggaranStaf() {
                     </Link>
                   ) : null}
                   {r.status === "Draft" ? (
-                    <button type="button" onClick={() => hapus(r)}
+                    <button type="button" disabled={sumber !== "supabase" || sibukId === r.idRAB} onClick={() => void hapus(r)}
                       className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">Hapus</button>
                   ) : null}
                   {r.status === "Diajukan" || r.status === "Revisi" ? (

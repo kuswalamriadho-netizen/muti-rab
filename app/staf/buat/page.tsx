@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
@@ -38,13 +38,20 @@ export default function BuatPengajuan() {
   const [menyimpan, setMenyimpan] = useState(false);
   const [idEdit, setIdEdit] = useState<number | undefined>(undefined);
   const [kodeEdit, setKodeEdit] = useState<string | null>(null);
+  const [siapForm, setSiapForm] = useState(false);
+  const simpanRef = useRef(false);
   const router = useRouter();
 
   // Mode edit: dibuka dari tombol Edit draft/revisi di daftar Pengajuan RAB
   // (/staf/buat?id=<id_rab>), isi form dimuat dari database.
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get("id"));
-    if (!id) return;
+    const mentah = new URLSearchParams(window.location.search).get("id");
+    if (!mentah) { setSiapForm(true); return; }
+    const id = Number(mentah);
+    if (!Number.isInteger(id) || id <= 0) {
+      setPesanError("ID pengajuan tidak sah.");
+      return;
+    }
     ambilSatuPengajuan(id).then((rab) => {
       if (!rab) {
         setPesanError("Pengajuan yang mau diedit tidak ditemukan di database atau bukan milik Anda.");
@@ -67,6 +74,7 @@ export default function BuatPengajuan() {
       setBidang(rab.bidang);
       setUnitJurusan(rab.unitJurusan);
       setKategori(rab.kategori);
+      setSiapForm(true);
       setItems(rab.detail.map((d, i) => ({
         id: i + 1,
         kelompok: DAFTAR_KELOMPOK_ITEM.includes(d.kelompok) ? d.kelompok : "Dan Lain-Lain",
@@ -78,6 +86,19 @@ export default function BuatPengajuan() {
   }, []);
 
   const simpan = async (status: "draft" | "diajukan") => {
+    if (!siapForm || simpanRef.current) return;
+    if (!judul.trim() || judul.trim().length > 255) {
+      setPesanError("Judul kegiatan wajib diisi (maksimal 255 karakter)."); return;
+    }
+    if (items.length === 0 || items.some((i) => !i.uraian.trim()
+        || !i.satuan.trim()
+        || (i.modeKetikKelompok && !i.kelompokKustom.trim())
+        || !Number.isSafeInteger(i.volume) || i.volume <= 0
+        || !Number.isSafeInteger(i.hargaSatuan) || i.hargaSatuan <= 0)) {
+      setPesanError("Setiap item wajib berisi kelompok, uraian, satuan, volume bilangan bulat positif, dan harga satuan rupiah bulat positif.");
+      return;
+    }
+    simpanRef.current = true;
     setMenyimpan(true);
     setPesan(null);
     setPesanError(null);
@@ -97,6 +118,7 @@ export default function BuatPengajuan() {
       })),
     });
     setMenyimpan(false);
+    simpanRef.current = false;
     if (hasil.berhasil) {
       router.push(`/staf/anggaran?tersimpan=${encodeURIComponent(hasil.pesan)}`);
     } else {
@@ -163,6 +185,7 @@ export default function BuatPengajuan() {
     <AppShell peran="Staf/Guru" judul="Buat Pengajuan RAB" breadcrumb="Beranda / Pengajuan RAB / Buat Pengajuan">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
+      {!siapForm ? <p className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">Memuat pengajuan yang diedit… form dikunci sampai data selesai dimuat.</p> : null}
 
       <Kartu>
         <JudulKartu judul="Informasi Pengajuan RAB"
@@ -208,11 +231,11 @@ export default function BuatPengajuan() {
           </div>
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Pagu Disetujui Kepala Sekolah</p>
-            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(pagu.jumlahPagu)}</p>
+            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(paguDisetujui ? pagu.jumlahPagu : 0)}</p>
           </div>
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Sisa Pagu Anggaran</p>
-            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#0B6B4F]">{formatRupiah(pagu.sisaPagu)}</p>
+            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#0B6B4F]">{formatRupiah(paguDisetujui ? pagu.sisaPagu : 0)}</p>
           </div>
         </div>
       </Kartu>
@@ -254,7 +277,7 @@ export default function BuatPengajuan() {
                   onChange={(e) => ubahItem(item.id, "uraian", e.target.value)} />
               </td>
               <td className="w-28">
-                <input type="number" min={0} className={`${kelasInput} text-right`} value={item.volume}
+                <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.volume}
                   onChange={(e) => ubahItem(item.id, "volume", e.target.value)} />
               </td>
               <td className="w-32">
@@ -262,7 +285,7 @@ export default function BuatPengajuan() {
                   onChange={(e) => ubahItem(item.id, "satuan", e.target.value)} />
               </td>
               <td className="w-40">
-                <input type="number" min={0} className={`${kelasInput} text-right`} value={item.hargaSatuan}
+                <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.hargaSatuan}
                   onChange={(e) => ubahItem(item.id, "hargaSatuan", e.target.value)} />
               </td>
               <td className="whitespace-nowrap text-right font-bold tabular-nums">
@@ -312,11 +335,11 @@ export default function BuatPengajuan() {
         ) : null}
 
         <div className="mt-6 flex flex-wrap justify-end gap-3">
-          <button type="button" disabled={menyimpan} className={kelasTombolKedua}
+          <button type="button" disabled={menyimpan || !siapForm} className={kelasTombolKedua}
             onClick={() => simpan("draft")}>
             {menyimpan ? "Menyimpan…" : "Simpan Draft"}
           </button>
-          <button type="button" disabled={!validasi.valid || menyimpan} className={kelasTombolUtama}
+          <button type="button" disabled={!validasi.valid || menyimpan || !siapForm} className={kelasTombolUtama}
             onClick={() => simpan("diajukan")}>
             {menyimpan ? "Menyimpan…" : "Ajukan RAB"}
           </button>

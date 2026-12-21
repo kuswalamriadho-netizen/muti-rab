@@ -16,7 +16,6 @@ import {
   BadgeStatus, JudulKartu, Kartu, KartuRingkasan, PesanError, PesanSukses,
   ProgressPagu, Tabel, kelasInput, kelasLabel,
 } from "@/components/ui";
-import { pengajuanRAB } from "@/lib/data";
 import { ambilProfilLogin } from "@/lib/auth";
 import { ambilKegiatanSumberBidang, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
@@ -39,14 +38,13 @@ const KEPUTUSAN_DB: Record<KeputusanVerifikasi, KeputusanDb> = {
   Tolak: "ditolak",
 };
 
-const CONTOH = pengajuanRAB.find((r) => r.kodeRAB === "RAB-2026-014") ?? pengajuanRAB[0];
 
 export default function VerifikasiWaka() {
   const { daftar: daftarPagu, sumber: sumberPagu, segarkan: segarkanPagu } =
     usePaguAnggaran();
-  const [rab, setRab] = useState<PengajuanRAB>(CONTOH);
+  const [rab, setRab] = useState<PengajuanRAB | null>(null);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
-  const [status, setStatus] = useState<StatusRAB>(CONTOH.status);
+  const [status, setStatus] = useState<StatusRAB>("Diajukan");
   const [catatan, setCatatan] = useState("");
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
@@ -65,41 +63,37 @@ export default function VerifikasiWaka() {
       setRab(r);
       setStatus(r.status);
       setSumber(s);
-      if (r.verifikasiTerakhir) setCatatan(r.verifikasiTerakhir.catatan);
+      setCatatan("");
     };
     if (id) {
       ambilSatuPengajuan(id).then((dariDb) => {
         if (dariDb) tampilkan(dariDb, "supabase");
-        else {
-          const contoh = pengajuanRAB.find((r) => r.idRAB === id) ?? CONTOH;
-          tampilkan(contoh, "dummy");
-          if (aktif) {
-            setPesanError(
-              "Pengajuan ini belum terbaca dari database, yang tampil data contoh. " +
-                "Pastikan Anda login sebagai Waka bidang tujuan dan tabel verifikasi " +
-                "sudah diekspos di Data API (5 of 6).",
-            );
-          }
+        else if (aktif) {
+          setSumber("dummy");
+          setPesanError("Pengajuan tidak ditemukan atau Anda tidak berhak melihatnya.");
         }
       });
     } else {
-      const bidangProfil = ambilProfilLogin()?.bidang;
-      const dummyBidang = pengajuanRAB.filter((r) => r.bidang === bidangProfil);
-      ambilPengajuan(dummyBidang).then((hasil) => {
+      ambilPengajuan([]).then((hasil) => {
         const menunggu = hasil.daftar.find((r) => r.status === "Diajukan");
-        tampilkan(menunggu ?? hasil.daftar[0] ?? CONTOH, hasil.sumber);
+        const dipilih = menunggu ?? hasil.daftar[0];
+        if (dipilih) tampilkan(dipilih, hasil.sumber);
+        else {
+          setSumber(hasil.sumber);
+          setPesanError("Belum ada pengajuan RAB yang masuk ke bidang Anda.");
+        }
       });
     }
     return () => { aktif = false; };
   }, []);
 
-  const pagu = paguBidangDari(daftarPagu, rab.bidang, sumberPagu);
+  const pagu = paguBidangDari(daftarPagu, rab?.bidang ?? (ambilProfilLogin()?.bidang as PengajuanRAB["bidang"] | undefined) ?? "Humas", sumberPagu);
   // Kegiatan sumber dibaca segar per bidang pengajuan setelah
   // pengajuan asli termuat, bukan dari id pagu daftar contoh/cache:
   // cara lama bisa membaca sebelum pagu asli tiba dan dropdown
   // tetap kosong padahal pagu disetujui dan kegiatannya ada.
   useEffect(() => {
-    if (sumber !== "supabase") return;
+    if (sumber !== "supabase" || !rab) return;
     let aktif = true;
     setMemuatKegiatan(true);
     ambilKegiatanSumberBidang(rab.bidang).then((hasil) => {
@@ -109,22 +103,22 @@ export default function VerifikasiWaka() {
       setMemuatKegiatan(false);
     });
     return () => { aktif = false; };
-  }, [rab.bidang, sumber, muatUlangKegiatan]);
+  }, [rab, sumber, muatUlangKegiatan]);
   const sumberTerpilih = kegiatanSumber.find((k) => k.idKegiatan === idSumber);
-  const bisaPutuskan = status === "Diajukan" && !menyimpan;
+  const bisaPutuskan = Boolean(rab) && sumber === "supabase"
+    && status === "Diajukan" && !menyimpan;
+  const bisaSetujui = bisaPutuskan && Boolean(sumberTerpilih)
+    && rab !== null && rab.totalBiaya <= (sumberTerpilih?.sisaAnggaranKegiatan ?? 0);
 
   const putuskan = async (keputusan: KeputusanVerifikasi) => {
-    setPesan(null);
-    setPesanError(null);
-    if (sumber !== "supabase") {
-      setStatus(STATUS_HASIL[keputusan]);
-      setPesan(
-        keputusan === "Setujui"
-          ? "Pengajuan disetujui dan berstatus Terverifikasi (data contoh)."
-          : keputusan === "Revisi"
-            ? "Pengajuan dikembalikan ke Staf/Guru untuk diperbaiki dan diajukan ulang (data contoh)."
-            : "Pengajuan ditolak dan proses berakhir. Pengaju harus membuat pengajuan baru (data contoh).",
-      );
+    if (!rab || !bisaPutuskan) return;
+    setPesan(null); setPesanError(null);
+    if (keputusan === "Setujui" && !bisaSetujui) {
+      setPesanError("Pilih kegiatan sumber yang sisa anggarannya mencukupi total RAB.");
+      return;
+    }
+    if (keputusan !== "Setujui" && !catatan.trim()) {
+      setPesanError("Catatan wajib diisi untuk keputusan Revisi atau Tolak.");
       return;
     }
     setMenyimpan(true);
@@ -132,16 +126,23 @@ export default function VerifikasiWaka() {
       rab.idRAB, KEPUTUSAN_DB[keputusan], catatan,
       keputusan === "Setujui" ? idSumber : null);
     setMenyimpan(false);
-    if (!hasil.berhasil) {
-      setPesanError(hasil.pesan);
-      return;
-    }
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setStatus(STATUS_HASIL[keputusan]);
     setPesan(hasil.pesan);
     segarkanPagu();
     setMuatUlangKegiatan((n) => n + 1);
   };
 
+  if (!rab) {
+    return (
+      <AppShell peran="Waka" judul="Detail Pengajuan RAB" breadcrumb="Beranda / Verifikasi RAB / Detail Pengajuan">
+        {pesanError ? <PesanError pesan={pesanError} /> : null}
+        <Kartu><p className="text-sm text-[#5F7166]">
+          {sumber === "memuat" ? "Memuat pengajuan dari database…" : "Pengajuan tidak tersedia."}
+        </p></Kartu>
+      </AppShell>
+    );
+  }
   const info: [string, string][] = [
     ["Kode RAB", rab.kodeRAB],
     ["Judul Kegiatan", rab.judulKegiatan],
@@ -183,8 +184,8 @@ export default function VerifikasiWaka() {
       </Kartu>
 
       <div className="grid gap-5 sm:grid-cols-3">
-        <KartuRingkasan label="Pagu Ditetapkan" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
+        <KartuRingkasan label="Pagu Disetujui Kepala Sekolah" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Total Biaya" nilai={formatRupiah(rab.totalBiaya)} ikon="file" indeksWarna={1} />
       </div>
 
@@ -287,7 +288,7 @@ export default function VerifikasiWaka() {
           </p>
         ) : null}
         <div className="mt-5 flex flex-wrap gap-3">
-          <button type="button" onClick={() => putuskan("Setujui")} disabled={!bisaPutuskan}
+          <button type="button" onClick={() => putuskan("Setujui")} disabled={!bisaSetujui}
             className="inline-flex items-center gap-2 rounded-xl bg-[#0B6B4F] px-6 py-3 text-sm font-bold text-white hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50">
             <Ikon nama="check" className="h-[18px] w-[18px]" /> Setujui
           </button>

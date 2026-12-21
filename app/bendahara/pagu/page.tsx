@@ -12,22 +12,25 @@ import KopSekolah from "@/components/KopSekolah";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, BadgeStatusPagu, JudulKartu, Kartu, KartuRingkasan,
-  PilihFilter, ProgressPagu, Tabel, kelasTombolKedua, kelasTombolUtama,
+  PesanError, PilihFilter, ProgressPagu, Tabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
-import { DAFTAR_BIDANG, pengajuanRAB } from "@/lib/data";
-import { ambilSemuaKegiatan, labelSumberPagu } from "@/lib/data-pagu";
-import { ambilNotifikasiSaya } from "@/lib/data-notifikasi";
+import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "@/lib/data";
+import { ambilSemuaKegiatanHasil, labelSumberPagu } from "@/lib/data-pagu";
+import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { KegiatanAlokasiPagu, NotifikasiUmum } from "@/lib/types";
+import type { KegiatanAlokasiPagu } from "@/lib/types";
 
 export default function RincianTerpakaiBendahara() {
   const { daftar, sumber } = usePaguAnggaran();
-  const { daftar: daftarPengajuan } = usePengajuan(pengajuanRAB);
+  const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan();
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
-  const [notifikasi, setNotifikasi] = useState<NotifikasiUmum[]>([]);
+  const [belumDibaca, setBelumDibaca] = useState(0);
+  const [errorKegiatan, setErrorKegiatan] = useState<string | null>(null);
+  const [sibuk, setSibuk] = useState(false);
+  const [pesanError, setPesanError] = useState<string | null>(null);
   const [filterBidang, setFilterBidang] = useState("Semua Bidang");
   const [filterSemester, setFilterSemester] = useState("Semua Semester");
   const [filterKegiatan, setFilterKegiatan] = useState("Semua Kegiatan");
@@ -35,22 +38,28 @@ export default function RincianTerpakaiBendahara() {
   const [tanggalCetak, setTanggalCetak] = useState("");
 
   useEffect(() => {
-    setTanggalCetak(formatTanggal(new Date().toISOString().slice(0, 10)));
-    ambilNotifikasiSaya("Bendahara").then(setNotifikasi);
+    setTanggalCetak(formatTanggal(new Date().toISOString()));
+    ambilNotifikasiSayaHasil("Bendahara", 1, 0).then((h) => setBelumDibaca(h.totalBelumDibaca));
   }, []);
   useEffect(() => {
-    if (daftar.length > 0) ambilSemuaKegiatan(daftar).then(setKegiatan);
+    if (daftar.length > 0) ambilSemuaKegiatanHasil(daftar).then((hasil) => {
+      setKegiatan(hasil.kegiatan); setErrorKegiatan(hasil.error);
+    });
   }, [daftar]);
 
-  const namaKegiatan = useMemo(
-    () => [...new Set(kegiatan.map((k) => k.namaKegiatan))].sort(), [kegiatan]);
-  const hasil = kegiatan.filter((k) =>
+  const kegiatanDisetujui = useMemo(
+    () => kegiatan.filter((k) => k.statusPagu === "Disetujui"), [kegiatan]);
+  const hasil = kegiatanDisetujui.filter((k) =>
     (filterBidang === "Semua Bidang" || k.bidang === filterBidang)
     && (filterSemester === "Semua Semester" || k.semester === filterSemester)
-    && (filterKegiatan === "Semua Kegiatan" || k.namaKegiatan === filterKegiatan));
+    && (filterKegiatan === "Semua Kegiatan"
+      || String(k.idKegiatan) === filterKegiatan));
   const terverifikasi = daftarPengajuan.filter((r) => r.status === "Terverifikasi");
   const pengajuanHasil = terverifikasi.filter((r) =>
-    hasil.some((k) => k.idKegiatan && k.idKegiatan === r.idKegiatanSumber));
+    hasil.some((k) => k.idKegiatan && k.idKegiatan === r.idKegiatanSumber)
+    || (!r.idKegiatanSumber
+      && (filterBidang === "Semua Bidang" || r.bidang === filterBidang)
+      && filterKegiatan === "Semua Kegiatan"));
   const kegiatanRincian = kegiatan.find((k) => k.idKegiatan === idRincian);
   const rincianRAB = kegiatanRincian
     ? terverifikasi.filter((r) => r.idKegiatanSumber === kegiatanRincian.idKegiatan)
@@ -59,16 +68,32 @@ export default function RincianTerpakaiBendahara() {
   const totalTerpakai = hasil.reduce((s, k) => s + k.totalTerpakaiKegiatan, 0);
   const totalSisa = hasil.reduce((s, k) => s + k.sisaAnggaranKegiatan, 0);
 
-  const cetakPDF = () => {
-    void catatCetakLaporan({ idRAB: null,
-      jenisLaporan: "Rekap Rincian Terpakai per Kegiatan",
+  const siapAksi = sumber === "supabase" && sumberPengajuan === "supabase"
+    && !errorKegiatan && !sibuk;
+  const catatDulu = async (jenis: string) => {
+    if (!siapAksi) { setPesanError("Data database belum terbaca; aksi dinonaktifkan."); return false; }
+    setSibuk(true); setPesanError(null);
+    const tercatat = await catatCetakLaporan({ idRAB: null, jenisLaporan: jenis,
       periode: `${filterBidang} — ${filterSemester} — ${filterKegiatan}` });
-    window.print();
+    if (!tercatat) {
+      setSibuk(false);
+      setPesanError("Riwayat laporan gagal dicatat, aksi dibatalkan. Periksa SQL 20.");
+      return false;
+    }
+    return true;
+  };
+  const cetakPDF = async () => {
+    if (!(await catatDulu("Rekap Rincian Terpakai per Kegiatan"))) return;
+    setSibuk(false); window.print();
   };
   const exportExcel = async () => {
-    const { unduhExcelRekapKegiatan } = await import("@/lib/export-excel");
-    await unduhExcelRekapKegiatan(hasil, pengajuanHasil,
-      `Rekap_Terpakai_per_Kegiatan_${filterBidang.replaceAll(" ", "_")}.xlsx`);
+    if (!(await catatDulu("Export Excel Rekap Terpakai per Kegiatan"))) return;
+    try {
+      const { unduhExcelRekapKegiatan } = await import("@/lib/export-excel");
+      await unduhExcelRekapKegiatan(hasil, pengajuanHasil,
+        `Rekap_Terpakai_per_Kegiatan_${filterBidang.replaceAll(" ", "_")}.xlsx`);
+    } catch { setPesanError("Export Excel gagal dibuat."); }
+    finally { setSibuk(false); }
   };
 
   return (
@@ -81,7 +106,7 @@ export default function RincianTerpakaiBendahara() {
             Rekap Rincian Anggaran Terpakai per Kegiatan
           </h2>
           <p className="mt-1.5 text-[13.5px] font-bold text-[#333]">
-            {filterBidang} — {filterSemester} — Tahun Anggaran 2026/2027
+            {filterBidang} — {filterSemester} — Tahun Anggaran {TAHUN_ANGGARAN}
           </p>
           <p className="text-[13px]">Dicetak {tanggalCetak} oleh Bendahara</p>
         </div>
@@ -119,22 +144,24 @@ export default function RincianTerpakaiBendahara() {
           mengelola pengguna, merekap anggaran, dan mencetak laporan.
           Pagu disusun Waka dan disetujui Kepala Sekolah. {labelSumberPagu(sumber)}.
         </p>
-        {notifikasi.some((n) => !n.dibacaPada) ? (
+        {belumDibaca > 0 ? (
           <Link href="/bendahara/notifikasi"
             className="block rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-5 py-3.5 text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7]">
-            {notifikasi.filter((n) => !n.dibacaPada).length} notifikasi
+            {belumDibaca} notifikasi
             belum dibaca — Lihat Notifikasi →
           </Link>
         ) : null}
+        {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
+        {pesanError ? <PesanError pesan={pesanError} /> : null}
         <Kartu>
           <JudulKartu judul="Filter Rekap"
             keterangan="Rekap, cetak PDF, dan Export Excel mengikuti filter ini."
             kanan={(
               <div className="flex gap-2">
-                <button type="button" onClick={() => void exportExcel()} className={kelasTombolKedua}>
+                <button type="button" onClick={() => void exportExcel()} disabled={!siapAksi} className={kelasTombolKedua}>
                   <Ikon nama="download" className="h-[18px] w-[18px]" /> Export Excel
                 </button>
-                <button type="button" onClick={cetakPDF} className={kelasTombolUtama}>
+                <button type="button" onClick={() => void cetakPDF()} disabled={!siapAksi} className={kelasTombolUtama}>
                   <Ikon nama="printer" className="h-[18px] w-[18px]" /> Cetak PDF
                 </button>
               </div>
@@ -144,8 +171,18 @@ export default function RincianTerpakaiBendahara() {
               onChange={setFilterBidang} opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
             <PilihFilter label="Semester" nilai={filterSemester}
               onChange={setFilterSemester} opsi={["Semua Semester", "Ganjil", "Genap"]} />
-            <PilihFilter label="Kegiatan" nilai={filterKegiatan}
-              onChange={setFilterKegiatan} opsi={["Semua Kegiatan", ...namaKegiatan]} />
+            <label className="block">
+              <span className="mb-1.5 block text-[13px] font-semibold text-[#0F2E24]">Kegiatan</span>
+              <select value={filterKegiatan} onChange={(e) => setFilterKegiatan(e.target.value)}
+                className="h-[42px] rounded-xl border border-[#DCE8DF] bg-white px-3 text-sm outline-none focus:border-[#0B6B4F]">
+                <option value="Semua Kegiatan">Semua Kegiatan</option>
+                {kegiatanDisetujui.map((k) => (
+                  <option key={k.idKegiatan} value={String(k.idKegiatan)}>
+                    {k.namaKegiatan} — {k.bidang} — {k.semester}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </Kartu>
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -156,7 +193,7 @@ export default function RincianTerpakaiBendahara() {
         </div>
         <Kartu>
           <JudulKartu judul="Rekap Terpakai per Waka dan Kegiatan"
-            keterangan="Anggaran, pemakaian, dan sisa tiap kegiatan Tahun Anggaran 2026/2027" />
+            keterangan={`Anggaran, pemakaian, dan sisa tiap kegiatan Tahun Anggaran ${TAHUN_ANGGARAN}`} />
           <Tabel kolom={["Bidang / Waka", "Kegiatan", "Semester", "Anggaran", "Terpakai", "Sisa", "Persentase", "Status Pagu", "Aksi"]}>
             {hasil.length === 0 ? (
               <tr><td colSpan={9} className="py-6 text-center text-sm text-[#5F7166]">

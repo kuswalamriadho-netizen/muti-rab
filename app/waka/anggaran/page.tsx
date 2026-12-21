@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { BadgeStatus, BarisKosong, JudulKartu, Kartu, PilihFilter, Tabel } from "@/components/ui";
-import { DAFTAR_STATUS, pengajuanRAB } from "@/lib/data";
+import { DAFTAR_STATUS } from "@/lib/data";
 import { useBidangWaka } from "@/lib/use-profil";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -15,11 +15,7 @@ export default function VerifikasiRABWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
   const [status, setStatus] = useState("Semua Status");
-  const dummyBidang = useMemo(
-    () => pengajuanRAB.filter((r) => r.bidang === bidang),
-    [bidang],
-  );
-  const { daftar, sumber } = usePengajuan(dummyBidang);
+  const { daftar, sumber } = usePengajuan();
   const hasil = useMemo(
     () => daftar.filter((r) => status === "Semua Status" || r.status === status),
     [daftar, status],

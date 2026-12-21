@@ -3,7 +3,6 @@
 import AppShell from "@/components/AppShell";
 import { GrafikPagu, TabelRekapPagu } from "@/components/grafik";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
-import { JUMLAH_PENGAJUAN, pengajuanRAB } from "@/lib/data";
 import { labelSumberPagu, totalDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
@@ -14,14 +13,14 @@ import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
 export default function DashboardBendahara() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(pagu);
-  const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan(pengajuanRAB);
+  const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan();
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Jumlah Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
+        <KartuRingkasan label="Jumlah Pengajuan" nilai={String(daftarPengajuan.length)} ikon="file" indeksWarna={3} />
       </div>
 
       <KartuNotifikasiTerbaru peran="Bendahara"
