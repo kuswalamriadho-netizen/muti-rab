@@ -20,8 +20,11 @@ import {
   subtotalKegiatan, totalDari, verifikasiPaguKepalaSekolah,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
+import { ambilTambahanPagu, putuskanTambahanPagu } from "@/lib/data-tambahan";
 import { formatRupiah } from "@/lib/format";
-import type { Bidang, KegiatanAlokasiPagu } from "@/lib/types";
+import type {
+  Bidang, KegiatanAlokasiPagu, PengajuanTambahanPagu,
+} from "@/lib/types";
 
 export default function VerifikasiPaguKepalaSekolah() {
   const { daftar, sumber, segarkan } = usePaguAnggaran();
@@ -34,6 +37,24 @@ export default function VerifikasiPaguKepalaSekolah() {
   const [menyimpan, setMenyimpan] = useState(false);
   const pagu = paguBidangDari(daftar, bidangTerpilih, sumber);
   const menunggu = daftar.filter((p) => p.statusPagu === "Diajukan").length;
+  const [tambahan, setTambahan] = useState<PengajuanTambahanPagu[]>([]);
+  const [catatanTambahan, setCatatanTambahan] = useState<Record<number, string>>({});
+  const [memutuskanTambahan, setMemutuskanTambahan] = useState(0);
+  const muatTambahan = () => { ambilTambahanPagu().then(setTambahan); };
+  useEffect(muatTambahan, []);
+  const tambahanMenunggu = tambahan.filter((t) => t.status === "Diajukan");
+  const putuskanTambahan = async (
+    t: PengajuanTambahanPagu, keputusan: "setujui" | "revisi",
+  ) => {
+    setPesan(null); setPesanError(null); setMemutuskanTambahan(t.idTambahan);
+    const hasil = await putuskanTambahanPagu(
+      t.idTambahan, keputusan, catatanTambahan[t.idTambahan] ?? "");
+    setMemutuskanTambahan(0);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setPesan(hasil.pesan);
+    muatTambahan();
+    segarkan();
+  };
   const refDetail = useRef<HTMLDivElement>(null);
 
   // Lihat Rincian aktif di semua baris, termasuk bidang yang sedang
@@ -199,6 +220,105 @@ export default function VerifikasiPaguKepalaSekolah() {
         </div>
       </Kartu>
       </div>
+
+      <Kartu>
+        <JudulKartu judul="Verifikasi Tambahan Pagu"
+          keterangan="Tambahan pagu sesudah pagu awal disetujui: kegiatan baru atau tambahan anggaran kegiatan yang sudah ada. Periksa detail tambahannya saja terlebih dahulu, baru Setujui Tambahan atau Minta Revisi. Kegiatan lama tidak berubah dan tidak perlu disetujui ulang." />
+        {tambahan.length === 0 ? (
+          <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
+            Belum ada pengajuan tambahan pagu dari Waka.
+          </p>
+        ) : null}
+        <div className="grid gap-5">
+          {tambahan.map((t) => {
+            const paguBidang = paguBidangDari(daftar, t.bidang, sumber);
+            return (
+              <section key={t.idTambahan}
+                className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
+                      {t.jenis} — Bidang {t.bidang} — Semester {t.semester} 2026/2027
+                    </p>
+                    <h3 className="text-base font-extrabold text-[#0F2E24]">
+                      {t.namaKegiatan}
+                    </h3>
+                    <p className="text-sm text-[#5F7166]">
+                      Total tambahan {formatRupiah(t.totalTambahan)}
+                      {t.alasan ? ` — Alasan Waka: ${t.alasan}` : ""}
+                    </p>
+                  </div>
+                  <BadgeStatusPagu status={t.status} />
+                </div>
+                <Tabel kolom={["Nama Kebutuhan Tambahan", "Jumlah Anggaran"]}>
+                  {t.rincian.map((r, j) => (
+                    <tr key={r.idRincianTambahan ?? j}>
+                      <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                        {formatRupiah(r.jumlahAnggaran)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td className="text-right font-extrabold">Total Tambahan</td>
+                    <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                      {formatRupiah(t.totalTambahan)}
+                    </td>
+                  </tr>
+                </Tabel>
+                <p className="mt-3 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm text-[#0F2E24]">
+                  Total pagu bidang {t.bidang} berubah dari{" "}
+                  <strong>{formatRupiah(paguBidang.jumlahPagu)}</strong> menjadi{" "}
+                  <strong>{formatRupiah(paguBidang.jumlahPagu + t.totalTambahan)}</strong>{" "}
+                  sesudah tambahan ini disetujui.
+                </p>
+                {t.catatanVerifikasi && t.status === "Revisi" ? (
+                  <p className="mt-3 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+                    Catatan revisi: {t.catatanVerifikasi}
+                  </p>
+                ) : null}
+                {t.alasanPenarikan && t.status === "Draft" ? (
+                  <p className="mt-3 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
+                    Tambahan pagu ditarik Waka: {t.alasanPenarikan}.
+                  </p>
+                ) : null}
+                {t.status === "Diajukan" ? (
+                  <div className="mt-4">
+                    <label className="block">
+                      <span className={kelasLabel}>Catatan Verifikasi Tambahan</span>
+                      <input className={kelasInput}
+                        value={catatanTambahan[t.idTambahan] ?? ""}
+                        placeholder="Wajib diisi bila meminta revisi tambahan"
+                        onChange={(e) => setCatatanTambahan({
+                          ...catatanTambahan, [t.idTambahan]: e.target.value,
+                        })} />
+                    </label>
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button type="button" className={kelasTombolUtama}
+                        disabled={memutuskanTambahan === t.idTambahan}
+                        onClick={() => void putuskanTambahan(t, "setujui")}>
+                        <Ikon nama="check" className="h-[18px] w-[18px]" />
+                        {memutuskanTambahan === t.idTambahan
+                          ? "Menyimpan…" : "Setujui Tambahan"}
+                      </button>
+                      <button type="button" className={kelasTombolKedua}
+                        disabled={memutuskanTambahan === t.idTambahan}
+                        onClick={() => void putuskanTambahan(t, "revisi")}>
+                        Minta Revisi
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+        {tambahanMenunggu.length > 0 ? (
+          <p className="mt-4 text-[13px] text-[#5F7166]">
+            {tambahanMenunggu.length} tambahan pagu menunggu persetujuan Kepala Sekolah.
+          </p>
+        ) : null}
+      </Kartu>
     </AppShell>
   );
 }

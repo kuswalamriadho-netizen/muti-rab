@@ -23,9 +23,16 @@ import {
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
+import {
+  ambilTambahanPagu, hapusTambahanPagu, simpanTambahanPagu,
+  tarikTambahanPagu, type IsianTambahanPagu,
+} from "@/lib/data-tambahan";
 import { useBidangWaka } from "@/lib/use-profil";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { DetailAlokasiPagu, KegiatanAlokasiPagu } from "@/lib/types";
+import type {
+  DetailAlokasiPagu, KegiatanAlokasiPagu, PengajuanTambahanPagu,
+  RincianTambahanPagu,
+} from "@/lib/types";
 
 const rincianKosong = (): DetailAlokasiPagu => ({
   kebutuhan: "", jumlahAnggaran: 0,
@@ -55,12 +62,42 @@ export default function AlokasiWaka() {
   const [modalTarik, setModalTarik] = useState(false);
   const [alasanTarik, setAlasanTarik] = useState("");
   const [menarik, setMenarik] = useState(false);
+  const [tambahan, setTambahan] = useState<PengajuanTambahanPagu[]>([]);
+  const [formTambahan, setFormTambahan] = useState<IsianTambahanPagu | null>(null);
+  const [menyimpanTambahan, setMenyimpanTambahan] = useState(false);
+  const [modalTarikTambahan, setModalTarikTambahan] =
+    useState<PengajuanTambahanPagu | null>(null);
+  const [alasanTarikTambahan, setAlasanTarikTambahan] = useState("");
 
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
     setSudahDimuat(pagu.idPagu);
     ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
   }, [pagu.idPagu, sudahDimuat]);
+
+  const muatTambahan = () => {
+    if (bidang) ambilTambahanPagu(bidang).then(setTambahan);
+  };
+  useEffect(muatTambahan, [bidang, pagu.statusPagu]);
+
+  // Tombol Ajukan Tambahan Anggaran di rekap dashboard mengarah ke
+  // halaman ini dengan ?tambahan=<idKegiatan>: form tambahan
+  // kegiatan itu langsung dibuka.
+  useEffect(() => {
+    if (pagu.statusPagu !== "Disetujui" || kegiatan.length === 0 || formTambahan)
+      return;
+    const id = Number(new URLSearchParams(window.location.search)
+      .get("tambahan"));
+    const k = kegiatan.find((x) => x.idKegiatan === id);
+    if (k && bidang) {
+      setFormTambahan({
+        bidang, jenis: "Tambahan Kegiatan", idKegiatan: k.idKegiatan,
+        namaKegiatan: k.namaKegiatan, semester: k.semester, alasan: "",
+        rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagu.statusPagu, kegiatan.length, bidang]);
 
   const total = kegiatan.reduce((s, k) => s + subtotalKegiatan(k), 0);
 
@@ -102,6 +139,68 @@ export default function AlokasiWaka() {
     setPesan(hasil.pesan);
     segarkan();
   };
+  const bukaTambahanBaru = () => {
+    if (!bidang) return;
+    setFormTambahan({
+      bidang, jenis: "Kegiatan Baru", idKegiatan: null,
+      namaKegiatan: "", semester: "Genap", alasan: "",
+      rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
+    });
+  };
+  const bukaTambahanKegiatan = (k: KegiatanAlokasiPagu) => {
+    if (!bidang) return;
+    setFormTambahan({
+      bidang, jenis: "Tambahan Kegiatan", idKegiatan: k.idKegiatan,
+      namaKegiatan: k.namaKegiatan, semester: k.semester, alasan: "",
+      rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
+    });
+  };
+  const editTambahan = (t: PengajuanTambahanPagu) => {
+    setFormTambahan({
+      idTambahan: t.idTambahan, bidang: t.bidang, jenis: t.jenis,
+      idKegiatan: t.idKegiatan, namaKegiatan: t.namaKegiatan,
+      semester: t.semester, alasan: t.alasan,
+      rincian: t.rincian.length > 0 ? t.rincian
+        : [{ kebutuhan: "", jumlahAnggaran: 0 }],
+    });
+  };
+  const simpanTambahan = async (ajukan: boolean) => {
+    if (!formTambahan) return;
+    setPesan(null); setPesanError(null); setMenyimpanTambahan(true);
+    const hasil = await simpanTambahanPagu(formTambahan, ajukan);
+    setMenyimpanTambahan(false);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setPesan(hasil.pesan);
+    setFormTambahan(null);
+    muatTambahan();
+  };
+  const hapusDraftTambahan = async (t: PengajuanTambahanPagu) => {
+    setPesan(null); setPesanError(null);
+    const hasil = await hapusTambahanPagu(t.idTambahan);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setPesan(hasil.pesan);
+    if (formTambahan?.idTambahan === t.idTambahan) setFormTambahan(null);
+    muatTambahan();
+  };
+  const tarikTambahan = async () => {
+    if (!modalTarikTambahan) return;
+    setPesan(null); setPesanError(null); setMenarik(true);
+    const hasil = await tarikTambahanPagu(
+      modalTarikTambahan.idTambahan, alasanTarikTambahan);
+    setMenarik(false);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setModalTarikTambahan(null); setAlasanTarikTambahan("");
+    setPesan(hasil.pesan);
+    muatTambahan();
+  };
+  const totalFormTambahan = formTambahan
+    ? formTambahan.rincian.reduce(
+        (s, r) => s + (Number(r.jumlahAnggaran) || 0), 0)
+    : 0;
+  const kegiatanFormTambahan = formTambahan?.idKegiatan
+    ? kegiatan.find((k) => k.idKegiatan === formTambahan.idKegiatan)
+    : undefined;
+
   const kegiatanAsal = kegiatan.find((k) => k.idKegiatan === asalAlih);
   const kegiatanTujuan = kegiatan.find((k) => k.idKegiatan === tujuanAlih);
 
@@ -142,7 +241,7 @@ export default function AlokasiWaka() {
         {!bisaEdit ? (
           <p className="mb-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">
             {pagu.statusPagu === "Disetujui"
-              ? "Pagu bidang ini sudah disetujui Kepala Sekolah dan terkunci. Perubahan alokasi baru bisa disusun setelah Kepala Sekolah meminta revisi."
+              ? "Pagu bidang ini sudah disetujui Kepala Sekolah dan terkunci. Kegiatan baru atau tambahan anggaran kegiatan diajukan sebagai tambahan pagu ke Kepala Sekolah di bawah; perubahan alokasi awal baru bisa disusun setelah Kepala Sekolah meminta revisi."
               : "Pagu bidang ini sedang menunggu persetujuan Kepala Sekolah, kegiatan dan rincian belum bisa diubah."}
           </p>
         ) : null}
@@ -256,6 +355,13 @@ export default function AlokasiWaka() {
                   <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Rincian
                 </button>
               ) : null}
+              {pagu.statusPagu === "Disetujui" && k.idKegiatan ? (
+                <button type="button" className={`${kelasTombolKedua} mt-4`}
+                  onClick={() => bukaTambahanKegiatan(k)}>
+                  <Ikon nama="plus" className="h-[18px] w-[18px]" />
+                  Ajukan Tambahan Anggaran
+                </button>
+              ) : null}
             </section>
           ))}
         </div>
@@ -310,6 +416,223 @@ export default function AlokasiWaka() {
           </div>
         ) : null}
       </Kartu>
+
+
+      {pagu.statusPagu === "Disetujui" ? (
+        <Kartu>
+          <JudulKartu judul="Tambahan Pagu"
+            keterangan="Kegiatan yang muncul kemudian atau penambahan anggaran kegiatan yang sudah disetujui diajukan sebagai tambahan pagu ke Kepala Sekolah. Sesudah disetujui total pagu bertambah; edit langsung hanya saat draft/revisi tambahan."
+            kanan={(
+              <button type="button" className={kelasTombolUtama}
+                onClick={bukaTambahanBaru}>
+                <Ikon nama="plus" className="h-[18px] w-[18px]" />
+                Tambah Kegiatan Baru
+              </button>
+            )} />
+          {tambahan.length === 0 && !formTambahan ? (
+            <p className="rounded-xl bg-[#F2F8F4] px-4 py-5 text-center text-sm text-[#5F7166]">
+              Belum ada pengajuan tambahan pagu. Klik Tambah Kegiatan Baru,
+              atau Ajukan Tambahan Anggaran pada kegiatan yang sudah ada.
+            </p>
+          ) : null}
+          <div className="grid gap-4">
+            {tambahan.map((t) => (
+              <section key={t.idTambahan}
+                className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
+                      {t.jenis} — Semester {t.semester} 2026/2027
+                    </p>
+                    <h3 className="text-base font-extrabold text-[#0F2E24]">
+                      {t.namaKegiatan}
+                    </h3>
+                    <p className="text-sm text-[#5F7166]">
+                      Total tambahan {formatRupiah(t.totalTambahan)}
+                      {t.alasan ? ` — ${t.alasan}` : ""}
+                    </p>
+                  </div>
+                  <BadgeStatusPagu status={t.status} />
+                </div>
+                <Tabel kolom={["Nama Kebutuhan", "Jumlah Anggaran"]}>
+                  {t.rincian.map((r, j) => (
+                    <tr key={r.idRincianTambahan ?? j}>
+                      <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                        {formatRupiah(r.jumlahAnggaran)}
+                      </td>
+                    </tr>
+                  ))}
+                </Tabel>
+                {t.catatanVerifikasi && t.status === "Revisi" ? (
+                  <p className="mt-3 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+                    Catatan Kepala Sekolah: {t.catatanVerifikasi}
+                  </p>
+                ) : null}
+                {t.alasanPenarikan && t.status === "Draft" ? (
+                  <p className="mt-3 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
+                    Tambahan pagu ditarik Waka: {t.alasanPenarikan}. Rinciannya
+                    bisa diedit lagi, lalu diajukan ulang.
+                  </p>
+                ) : null}
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  {t.status === "Draft" || t.status === "Revisi" ? (
+                    <>
+                      <button type="button" className={kelasTombolKedua}
+                        onClick={() => editTambahan(t)}>
+                        Edit Tambahan
+                      </button>
+                      <button type="button"
+                        className="rounded-xl bg-[#FEE2E2] px-4 py-2.5 text-sm font-bold text-[#B91C1C] hover:bg-[#FECACA]"
+                        onClick={() => void hapusDraftTambahan(t)}>
+                        Hapus Draft
+                      </button>
+                    </>
+                  ) : null}
+                  {t.status === "Diajukan" ? (
+                    <button type="button"
+                      className="rounded-xl border border-[#EA580C] bg-white px-4 py-2.5 text-sm font-bold text-[#C2410C] hover:bg-[#FFF7ED]"
+                      onClick={() => {
+                        setModalTarikTambahan(t);
+                        setAlasanTarikTambahan("");
+                        setPesanError(null);
+                      }}>
+                      Tarik Tambahan Pagu
+                    </button>
+                  ) : null}
+                </div>
+              </section>
+            ))}
+          </div>
+
+          {formTambahan ? (
+            <section className="mt-5 rounded-2xl border-2 border-[#0B6B4F] bg-[#F2F8F4] p-5">
+              <h3 className="text-base font-extrabold text-[#0F2E24]">
+                {formTambahan.jenis === "Kegiatan Baru"
+                  ? "Tambah Kegiatan Baru"
+                  : `Ajukan Tambahan Anggaran — ${formTambahan.namaKegiatan}`}
+              </h3>
+              <p className="mt-1 text-sm text-[#5F7166]">
+                Rincikan kebutuhan langsung jumlah anggarannya tanpa volume,
+                lalu ajukan tambahan pagu ini ke Kepala Sekolah.
+              </p>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                <label className="block">
+                  <span className={kelasLabel}>Nama Kegiatan</span>
+                  <input className={kelasInput} value={formTambahan.namaKegiatan}
+                    disabled={formTambahan.jenis === "Tambahan Kegiatan"}
+                    placeholder="Contoh: Publikasi PPDB"
+                    onChange={(e) => setFormTambahan({
+                      ...formTambahan, namaKegiatan: e.target.value,
+                    })} />
+                </label>
+                <label className="block">
+                  <span className={kelasLabel}>Semester</span>
+                  <select className={kelasInput} value={formTambahan.semester}
+                    disabled={formTambahan.jenis === "Tambahan Kegiatan"}
+                    onChange={(e) => setFormTambahan({
+                      ...formTambahan,
+                      semester: e.target.value as IsianTambahanPagu["semester"],
+                    })}>
+                    <option value="Ganjil">Ganjil 2026/2027</option>
+                    <option value="Genap">Genap 2026/2027</option>
+                  </select>
+                </label>
+              </div>
+              <div className="mt-4 grid gap-3">
+                {formTambahan.rincian.map((r: RincianTambahanPagu, j: number) => (
+                  <div key={j} className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-[240px] flex-1">
+                      <span className={kelasLabel}>Nama Kebutuhan</span>
+                      <input className={kelasInput} value={r.kebutuhan}
+                        placeholder="Contoh: Cetak Spanduk"
+                        onChange={(e) => setFormTambahan({
+                          ...formTambahan,
+                          rincian: formTambahan.rincian.map((x, b) =>
+                            b === j ? { ...x, kebutuhan: e.target.value } : x),
+                        })} />
+                    </label>
+                    <label className="w-56">
+                      <span className={kelasLabel}>Jumlah Anggaran</span>
+                      <input className={`${kelasInput} text-right tabular-nums`}
+                        type="number" min="0" value={r.jumlahAnggaran || ""}
+                        placeholder="0"
+                        onChange={(e) => setFormTambahan({
+                          ...formTambahan,
+                          rincian: formTambahan.rincian.map((x, b) =>
+                            b === j
+                              ? { ...x, jumlahAnggaran: Number(e.target.value) }
+                              : x),
+                        })} />
+                    </label>
+                    <button type="button"
+                      className="rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]"
+                      onClick={() => setFormTambahan({
+                        ...formTambahan,
+                        rincian: formTambahan.rincian.filter((_, b) => b !== j),
+                      })}>
+                      Hapus
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className={`${kelasTombolKedua} mt-4`}
+                onClick={() => setFormTambahan({
+                  ...formTambahan,
+                  rincian: [...formTambahan.rincian,
+                    { kebutuhan: "", jumlahAnggaran: 0 }],
+                })}>
+                <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Rincian
+              </button>
+              <label className="mt-4 block">
+                <span className={kelasLabel}>
+                  Alasan {formTambahan.jenis === "Tambahan Kegiatan"
+                    ? <span className="text-[#B91C1C]">*</span> : "(bila ada)"}
+                </span>
+                <input className={kelasInput} value={formTambahan.alasan}
+                  placeholder="Contoh: Kebutuhan peserta bertambah"
+                  onChange={(e) => setFormTambahan({
+                    ...formTambahan, alasan: e.target.value,
+                  })} />
+              </label>
+              <p className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm text-[#0F2E24]">
+                Total tambahan <strong>{formatRupiah(totalFormTambahan)}</strong>.
+                {kegiatanFormTambahan ? (
+                  <> Anggaran {kegiatanFormTambahan.namaKegiatan} berubah dari{" "}
+                  <strong>{formatRupiah(kegiatanFormTambahan.anggaranKegiatan)}</strong>{" "}
+                  menjadi{" "}
+                  <strong>{formatRupiah(
+                    kegiatanFormTambahan.anggaranKegiatan + totalFormTambahan)}</strong>{" "}
+                  sesudah disetujui.</>
+                ) : null}{" "}
+                Total pagu bidang berubah dari{" "}
+                <strong>{formatRupiah(pagu.jumlahPagu)}</strong> menjadi{" "}
+                <strong>{formatRupiah(pagu.jumlahPagu + totalFormTambahan)}</strong>{" "}
+                sesudah disetujui Kepala Sekolah.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <button type="button" className={kelasTombolKedua}
+                  disabled={menyimpanTambahan}
+                  onClick={() => setFormTambahan(null)}>
+                  Batal
+                </button>
+                <button type="button" className={kelasTombolKedua}
+                  disabled={menyimpanTambahan}
+                  onClick={() => void simpanTambahan(false)}>
+                  {menyimpanTambahan ? "Menyimpan…" : "Simpan Draft Tambahan"}
+                </button>
+                <button type="button" className={kelasTombolUtama}
+                  disabled={menyimpanTambahan}
+                  onClick={() => void simpanTambahan(true)}>
+                  <Ikon nama="check" className="h-[18px] w-[18px]" />
+                  {menyimpanTambahan ? "Mengajukan…"
+                    : "Ajukan Tambahan Pagu ke Kepala Sekolah"}
+                </button>
+              </div>
+            </section>
+          ) : null}
+        </Kartu>
+      ) : null}
 
       {pagu.statusPagu === "Disetujui" && kegiatan.length >= 2 ? (
         <Kartu>
@@ -428,6 +751,44 @@ export default function AlokasiWaka() {
                 onClick={tarikPagu}
                 className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
                 {menarik ? "Menarik…" : "Ya, Tarik Pengajuan Pagu"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {modalTarikTambahan ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-tambahan">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="judul-tarik-tambahan" className="text-lg font-extrabold text-[#0F2E24]">
+              Tarik Tambahan Pagu ini?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#5F7166]">
+              Tambahan pagu {modalTarikTambahan.jenis.toLowerCase()}{" "}
+              <strong className="text-[#0F2E24]">{modalTarikTambahan.namaKegiatan}</strong>{" "}
+              sebesar {formatRupiah(modalTarikTambahan.totalTambahan)} akan
+              ditarik dari daftar tunggu Kepala Sekolah dan kembali menjadi{" "}
+              <strong>Draft</strong> untuk diedit dan diajukan ulang.
+            </p>
+            <label className="mt-4 block text-sm font-bold text-[#0F2E24]"
+              htmlFor="alasan-penarikan-tambahan">
+              Alasan Penarikan <span className="text-[#B91C1C]">*</span>
+            </label>
+            <textarea id="alasan-penarikan-tambahan" value={alasanTarikTambahan}
+              onChange={(e) => setAlasanTarikTambahan(e.target.value)} rows={3}
+              placeholder="Contoh: Salah input jumlah anggaran tambahan"
+              className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={menarik}
+                onClick={() => { setModalTarikTambahan(null); setAlasanTarikTambahan(""); }}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-60">
+                Kembali
+              </button>
+              <button type="button" disabled={menarik || !alasanTarikTambahan.trim()}
+                onClick={tarikTambahan}
+                className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
+                {menarik ? "Menarik…" : "Ya, Tarik Tambahan Pagu"}
               </button>
             </div>
           </div>

@@ -42,7 +42,7 @@ export default function DashboardBendahara() {
           </p>
           <p className="mt-1 text-sm text-[#5F7166]">{n.pesan}</p>
           <p className="mt-1 text-[13px] text-[#5F7166]">
-            Bendahara hanya memonitoring notifikasi pengalihan ini, tanpa tombol aksi.
+            Bendahara hanya memonitoring notifikasi pengalihan dan tambahan pagu ini, tanpa tombol aksi.
           </p>
           {!n.dibacaPada ? (
             <button type="button" onClick={() => void tandaiDibaca(n.idNotifikasi)}
