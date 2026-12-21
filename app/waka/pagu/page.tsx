@@ -114,19 +114,7 @@ export default function AlokasiWaka() {
       <Kartu>
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang}`}
           keterangan="Pecah alokasi per kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya tanpa volume; total pagu adalah jumlah subtotal semua kegiatan."
-          kanan={(
-            <div className="flex flex-wrap items-center gap-3">
-              {bisaEdit && kegiatan.length > 0 ? (
-                <button type="button" className={kelasTombolKedua}
-                  onClick={() => setKegiatan((lama) => [
-                    ...lama, kegiatanKosong(lama.length + 1),
-                  ])}>
-                  <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan
-                </button>
-              ) : null}
-              <BadgeStatusPagu status={pagu.statusPagu} />
-            </div>
-          )} />
+          kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
             Catatan Kepala Sekolah: {pagu.catatanVerifikasiPagu}
@@ -252,6 +240,17 @@ export default function AlokasiWaka() {
             </section>
           ))}
         </div>
+
+        {bisaEdit && kegiatan.length > 0 ? (
+          <div className="mt-5 flex justify-start">
+            <button type="button" className={kelasTombolKedua}
+              onClick={() => setKegiatan((lama) => [
+                ...lama, kegiatanKosong(lama.length + 1),
+              ])}>
+              <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan
+            </button>
+          </div>
+        ) : null}
 
         {kegiatan.length > 0 ? (
           <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-[#E6F4EC] px-5 py-4">
