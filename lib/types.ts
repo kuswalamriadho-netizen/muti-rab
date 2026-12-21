@@ -93,6 +93,17 @@ export interface PengalihanAnggaran {
   tanggal: string;
 }
 
+// Satu rincian kebutuhan pada pembukuan tambahan yang disetujui:
+// tambahan bernama sama digabung ke baris rincian kegiatan yang
+// sudah ada (satu baris), jadi pembukuannya menunjukkan rumus
+// awal + tambahan disetujui = sekarang untuk rincian itu.
+export interface RincianPembukuanTambahan {
+  kebutuhan: string;
+  awal: number;
+  tambahan: number;
+  sekarang: number;
+}
+
 // Satu baris pembukuan di dalam rincian kegiatan dashboard Waka:
 // pengalihan keluar/masuk antar kegiatan dan tambahan anggaran
 // kegiatan yang sudah disetujui Kepala Sekolah. Jumlah bertanda:
@@ -104,6 +115,9 @@ export interface PembukuanKegiatan {
   alasan: string;
   tanggal: string;
   jumlah: number;
+  // Khusus Tambahan Disetujui: rincian kebutuhan yang ditambah,
+  // lengkap awal/tambahan/sekarang sesudah gabung satu baris.
+  rincianTambahan?: RincianPembukuanTambahan[];
 }
 
 // Pengajuan tambahan pagu sesudah pagu awal disetujui Kepala

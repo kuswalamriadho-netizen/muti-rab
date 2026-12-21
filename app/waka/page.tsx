@@ -166,6 +166,16 @@ export default function DashboardWaka() {
                                         {formatTanggal(b.tanggal.slice(0, 10))}
                                         {b.alasan ? ` — ${b.alasan}` : ""}
                                       </span>
+                                      {(b.rincianTambahan ?? []).map((r) => (
+                                        <span key={r.kebutuhan}
+                                          className="mt-1 block rounded-lg bg-[#F2F8F4] px-2 py-1 text-xs text-[#0F2E24]">
+                                          <span className="font-semibold">{r.kebutuhan}</span>
+                                          {`: awal ${formatRupiah(r.awal)} + tambahan disetujui ${formatRupiah(r.tambahan)} = sekarang ${formatRupiah(r.sekarang)}`}
+                                          <span className="block text-[#5F7166]">
+                                            Disetujui Kepala Sekolah — digabung ke baris rincian {r.kebutuhan}
+                                          </span>
+                                        </span>
+                                      ))}
                                     </td>
                                     <td className={`py-1.5 text-right font-semibold tabular-nums ${b.jumlah < 0 ? "text-[#B91C1C]" : "text-[#0B6B4F]"}`}>
                                       {b.jumlah < 0 ? "−" : "+"}{formatRupiah(Math.abs(b.jumlah))}

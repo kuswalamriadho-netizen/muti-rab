@@ -267,7 +267,14 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    dan Kepala Sekolah juga menerima notifikasi sesuai role-nya
    (tabel umum `notifikasi`, notifikasi Bendahara lama disalin dan
    tetap kompatibel), lalu ekspos tabel `notifikasi` di Data API
-   (menjadi 13 of 13).
+   (menjadi 13 of 13). Terakhir jalankan
+   `Tambahan_Rincian_Gabung_Satu_Baris_MUTI-RAB.sql` (SQL 18) supaya
+   tambahan anggaran kegiatan yang sudah ada, bila nama rinciannya
+   sama dengan rincian kegiatan (misalnya Transportasi), digabung
+   ke baris rincian itu (satu baris, jumlahnya bertambah) dan
+   pembukuannya tampil di rincian rekap dashboard Waka sebagai
+   awal + tambahan disetujui = sekarang; nama kebutuhan baru menjadi
+   baris rincian baru. Tidak ada tabel baru yang perlu diekspos.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)

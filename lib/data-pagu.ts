@@ -748,16 +748,79 @@ export async function ambilPembukuanKegiatan(
       .select("id_tambahan, id_kegiatan, total_tambahan, alasan, tgl_persetujuan, created_at")
       .eq("bidang", bidang).eq("jenis", "tambahan_kegiatan")
       .eq("status", "disetujui")
-      .order("created_at", { ascending: true });
-    for (const t of tambahan ?? []) {
-      if (!t.id_kegiatan) continue;
-      tambah(t.id_kegiatan, {
+      .order("tgl_persetujuan", { ascending: true });
+    const daftarTambahan = (tambahan ?? []).filter((t) => t.id_kegiatan);
+    // Rincian tiap tambahan yang disetujui, untuk pembukuan per
+    // rincian kebutuhan: tambahan bernama sama digabung ke baris
+    // rincian kegiatan yang sudah ada (Opsi A satu baris), jadi
+    // awal rincian = jumlah sekarang dikurangi seluruh tambahan
+    // bernama sama yang pernah disetujui, lalu tiap pengajuan
+    // menunjukkan awal + tambahan disetujui = sekarang berurutan.
+    const rincianPerTambahan = new Map<number, { kebutuhan: string; jumlah: number }[]>();
+    if (daftarTambahan.length > 0) {
+      const { data: rincian } = await supabase
+        .from("rincian_tambahan_pagu")
+        .select("id_rincian_tambahan, id_tambahan, kebutuhan, jumlah_anggaran")
+        .in("id_tambahan", daftarTambahan.map((t) => t.id_tambahan))
+        .order("id_rincian_tambahan", { ascending: true });
+      for (const r of rincian ?? []) {
+        const daftar = rincianPerTambahan.get(r.id_tambahan) ?? [];
+        daftar.push({ kebutuhan: r.kebutuhan, jumlah: Number(r.jumlah_anggaran) });
+        rincianPerTambahan.set(r.id_tambahan, daftar);
+      }
+    }
+    const kunciNama = (nama: string) => nama.trim().toLowerCase();
+    // Jumlah sekarang per kegiatan per nama rincian (baris dobel
+    // lama sebelum SQL 18 dijumlahkan supaya tetap terbaca).
+    const sekarangPerRincian = new Map<string, number>();
+    for (const k of kegiatan) {
+      if (!k.idKegiatan) continue;
+      for (const r of k.rincian) {
+        const kunci = `${k.idKegiatan}|${kunciNama(r.kebutuhan)}`;
+        sekarangPerRincian.set(kunci,
+          (sekarangPerRincian.get(kunci) ?? 0) + r.jumlahAnggaran);
+      }
+    }
+    // Total seluruh tambahan disetujui per kegiatan per nama.
+    const totalTambahanPerRincian = new Map<string, number>();
+    for (const t of daftarTambahan) {
+      for (const r of rincianPerTambahan.get(t.id_tambahan) ?? []) {
+        const kunci = `${t.id_kegiatan}|${kunciNama(r.kebutuhan)}`;
+        totalTambahanPerRincian.set(kunci,
+          (totalTambahanPerRincian.get(kunci) ?? 0) + r.jumlah);
+      }
+    }
+    // Posisi berjalan tiap rincian, mulai dari awal sebelum
+    // tambahan pertama yang disetujui.
+    const berjalanPerRincian = new Map<string, number>();
+    for (const [kunci, total] of totalTambahanPerRincian) {
+      berjalanPerRincian.set(kunci,
+        Math.max(0, (sekarangPerRincian.get(kunci) ?? total) - total));
+    }
+    for (const t of daftarTambahan) {
+      // Gabung rincian bernama sama dalam satu pengajuan.
+      const gabung = new Map<string, { kebutuhan: string; jumlah: number }>();
+      for (const r of rincianPerTambahan.get(t.id_tambahan) ?? []) {
+        const kunci = kunciNama(r.kebutuhan);
+        const ada = gabung.get(kunci);
+        if (ada) ada.jumlah += r.jumlah;
+        else gabung.set(kunci, { kebutuhan: r.kebutuhan.trim(), jumlah: r.jumlah });
+      }
+      const rincianTambahan = [...gabung.values()].map((r) => {
+        const kunci = `${t.id_kegiatan}|${kunciNama(r.kebutuhan)}`;
+        const awal = berjalanPerRincian.get(kunci) ?? 0;
+        const sekarang = awal + r.jumlah;
+        berjalanPerRincian.set(kunci, sekarang);
+        return { kebutuhan: r.kebutuhan, awal, tambahan: r.jumlah, sekarang };
+      });
+      tambah(t.id_kegiatan as number, {
         idPembukuan: `tambahan-${t.id_tambahan}`,
         jenis: "Tambahan Disetujui",
         keterangan: "Tambahan anggaran disetujui Kepala Sekolah",
         alasan: t.alasan ?? "",
         tanggal: t.tgl_persetujuan ?? t.created_at,
         jumlah: Number(t.total_tambahan),
+        rincianTambahan,
       });
     }
   } catch { /* tabel tambahan belum ada */ }
