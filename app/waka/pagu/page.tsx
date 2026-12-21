@@ -55,7 +55,12 @@ export default function AlokasiWaka() {
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [menyimpan, setMenyimpan] = useState(false);
   const [asalAlih, setAsalAlih] = useState(0);
+  const [rincianAsalAlih, setRincianAsalAlih] = useState(0);
   const [tujuanAlih, setTujuanAlih] = useState(0);
+  // Rincian tujuan: id rincian yang sudah ada, atau "baru".
+  const [rincianTujuanAlih, setRincianTujuanAlih] =
+    useState<number | "baru">(0);
+  const [namaRincianBaruAlih, setNamaRincianBaruAlih] = useState("");
   const [jumlahAlih, setJumlahAlih] = useState(0);
   const [alasanAlih, setAlasanAlih] = useState("");
   const [mengalihkan, setMengalihkan] = useState(false);
@@ -148,12 +153,21 @@ export default function AlokasiWaka() {
 
   const alihkan = async () => {
     setPesan(null); setPesanError(null); setMengalihkan(true);
-    const hasil = await alihkanAnggaranKegiatan(
-      asalAlih, tujuanAlih, jumlahAlih, alasanAlih);
+    const hasil = await alihkanAnggaranKegiatan({
+      idKegiatanAsal: asalAlih,
+      idRincianAsal: rincianAsalAlih,
+      idKegiatanTujuan: tujuanAlih,
+      idRincianTujuan: rincianTujuanAlih === "baru"
+        ? null : rincianTujuanAlih || null,
+      namaRincianTujuanBaru: namaRincianBaruAlih,
+      jumlah: jumlahAlih, alasan: alasanAlih,
+    });
     setMengalihkan(false);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setPesan(hasil.pesan);
     setJumlahAlih(0); setAlasanAlih("");
+    setRincianAsalAlih(0); setRincianTujuanAlih(0);
+    setNamaRincianBaruAlih("");
     setSudahDimuat(0);
     segarkan();
   };
@@ -231,6 +245,17 @@ export default function AlokasiWaka() {
 
   const kegiatanAsal = kegiatan.find((k) => k.idKegiatan === asalAlih);
   const kegiatanTujuan = kegiatan.find((k) => k.idKegiatan === tujuanAlih);
+  const rincianAsal = kegiatanAsal?.rincian.find(
+    (r) => r.idDetailAlokasi === rincianAsalAlih);
+  const rincianTujuan = rincianTujuanAlih !== "baru"
+    ? kegiatanTujuan?.rincian.find(
+      (r) => r.idDetailAlokasi === rincianTujuanAlih)
+    : undefined;
+  // Maks. dialihkan: sisa rincian asal dan sisa kegiatan asal.
+  const maksAlih = kegiatanAsal && rincianAsal
+    ? Math.max(0, Math.min(
+      rincianAsal.jumlahAnggaran, kegiatanAsal.sisaAnggaranKegiatan))
+    : 0;
 
   const dummyBidang = pengajuanRAB.filter((r) => r.bidang === bidang);
   const { daftar: daftarBidang } = usePengajuan(dummyBidang);
@@ -666,12 +691,15 @@ export default function AlokasiWaka() {
       {pagu.statusPagu === "Disetujui" && kegiatan.length >= 2 ? (
         <Kartu>
           <JudulKartu judul="Alihkan Anggaran Antar Kegiatan"
-            keterangan="Kelebihan anggaran satu kegiatan bisa dialihkan ke kegiatan lain yang kekurangan. Pengalihan langsung berlaku, total pagu bidang tetap, dan Bendahara menerima notifikasinya." />
+            keterangan="Waka memilih rincian asal dan rincian tujuan, jadi uang yang dialihkan jelas masuk ke kebutuhan apa. Rincian tujuan yang sudah ada digabung bertambah satu baris, atau buat rincian baru. Pengalihan langsung berlaku, total pagu bidang tetap, dan Bendahara menerima notifikasi rincian asal dan tujuannya." />
           <div className="grid gap-4 md:grid-cols-2">
             <label className="block">
-              <span className={kelasLabel}>Dari Kegiatan (berlebih)</span>
+              <span className={kelasLabel}>Kegiatan Asal (berlebih)</span>
               <select className={kelasInput} value={asalAlih}
-                onChange={(e) => setAsalAlih(Number(e.target.value))}>
+                onChange={(e) => {
+                  setAsalAlih(Number(e.target.value));
+                  setRincianAsalAlih(0);
+                }}>
                 <option value={0}>Pilih kegiatan asal</option>
                 {kegiatan.map((k) => (
                   <option key={k.idKegiatan} value={k.idKegiatan}>
@@ -681,9 +709,39 @@ export default function AlokasiWaka() {
               </select>
             </label>
             <label className="block">
-              <span className={kelasLabel}>Ke Kegiatan (kekurangan)</span>
+              <span className={kelasLabel}>
+                Rincian Asal (uang diambil dari kebutuhan ini)
+              </span>
+              <select className={kelasInput} value={rincianAsalAlih}
+                disabled={!kegiatanAsal}
+                onChange={(e) => setRincianAsalAlih(Number(e.target.value))}>
+                <option value={0}>Pilih rincian asal</option>
+                {(kegiatanAsal?.rincian ?? []).map((r) => (
+                  <option key={r.idDetailAlokasi} value={r.idDetailAlokasi}>
+                    {r.kebutuhan} — Anggaran {formatRupiah(r.jumlahAnggaran)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className={kelasLabel}>Jumlah Dialihkan</span>
+              <input className={kelasInput} type="number" min="0"
+                max={maksAlih || undefined}
+                value={jumlahAlih || ""} placeholder="Contoh: 500000"
+                onChange={(e) => setJumlahAlih(Number(e.target.value))} />
+              {rincianAsal ? (
+                <span className="mt-1 block text-xs text-[#5F7166]">
+                  Maks. sisa rincian {formatRupiah(maksAlih)}
+                </span>
+              ) : null}
+            </label>
+            <label className="block">
+              <span className={kelasLabel}>Kegiatan Tujuan (kekurangan)</span>
               <select className={kelasInput} value={tujuanAlih}
-                onChange={(e) => setTujuanAlih(Number(e.target.value))}>
+                onChange={(e) => {
+                  setTujuanAlih(Number(e.target.value));
+                  setRincianTujuanAlih(0);
+                }}>
                 <option value={0}>Pilih kegiatan tujuan</option>
                 {kegiatan.map((k) => (
                   <option key={k.idKegiatan} value={k.idKegiatan}>
@@ -692,32 +750,119 @@ export default function AlokasiWaka() {
                 ))}
               </select>
             </label>
-            <label className="block">
-              <span className={kelasLabel}>Jumlah Dialihkan</span>
-              <input className={kelasInput} type="number" min="0"
-                value={jumlahAlih || ""} placeholder="Contoh: 1000000"
-                onChange={(e) => setJumlahAlih(Number(e.target.value))} />
-            </label>
-            <label className="block">
-              <span className={kelasLabel}>Alasan Pengalihan</span>
-              <input className={kelasInput} value={alasanAlih}
-                placeholder="Contoh: Kelebihan anggaran magang untuk kekurangan publikasi"
-                onChange={(e) => setAlasanAlih(e.target.value)} />
-            </label>
           </div>
-          {kegiatanAsal && kegiatanTujuan && jumlahAlih > 0 ? (
-            <p className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm text-[#0F2E24]">
-              Setelah dialihkan: anggaran {kegiatanAsal.namaKegiatan} menjadi{" "}
-              <strong>{formatRupiah(kegiatanAsal.anggaranKegiatan - jumlahAlih)}</strong>{" "}
-              (sisa {formatRupiah(kegiatanAsal.sisaAnggaranKegiatan - jumlahAlih)}),
-              anggaran {kegiatanTujuan.namaKegiatan} menjadi{" "}
-              <strong>{formatRupiah(kegiatanTujuan.anggaranKegiatan + jumlahAlih)}</strong>{" "}
-              (sisa {formatRupiah(kegiatanTujuan.sisaAnggaranKegiatan + jumlahAlih)}).
-              Total pagu bidang tetap {formatRupiah(pagu.jumlahPagu)}.
-            </p>
+          {kegiatanTujuan ? (
+            <div className="mt-4">
+              <span className={kelasLabel}>
+                Rincian Tujuan (uang masuk ke kebutuhan ini)
+              </span>
+              <div className="grid gap-2">
+                {kegiatanTujuan.rincian.map((r) => (
+                  <label key={r.idDetailAlokasi}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 ${
+                      rincianTujuanAlih === r.idDetailAlokasi
+                        ? "border-[#0B6B4F] bg-[#E6F4EC]"
+                        : "border-[#DCE8DF] bg-white"}`}>
+                    <input type="radio" name="rincian-tujuan-alih"
+                      className="mt-1"
+                      checked={rincianTujuanAlih === r.idDetailAlokasi}
+                      onChange={() =>
+                        setRincianTujuanAlih(r.idDetailAlokasi ?? 0)} />
+                    <span>
+                      <span className="block text-sm font-bold text-[#0F2E24]">
+                        {r.kebutuhan} — rincian yang sudah ada
+                      </span>
+                      <span className="block text-xs text-[#5F7166]">
+                        {formatRupiah(r.jumlahAnggaran)}
+                        {jumlahAlih > 0
+                          ? ` menjadi ${formatRupiah(r.jumlahAnggaran + jumlahAlih)} (digabung, bertambah)`
+                          : " (digabung, bertambah)"}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+                <label
+                  className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 ${
+                    rincianTujuanAlih === "baru"
+                      ? "border-[#0B6B4F] bg-[#E6F4EC]"
+                      : "border-[#DCE8DF] bg-white"}`}>
+                  <input type="radio" name="rincian-tujuan-alih"
+                    className="mt-1"
+                    checked={rincianTujuanAlih === "baru"}
+                    onChange={() => setRincianTujuanAlih("baru")} />
+                  <span className="w-full">
+                    <span className="block text-sm font-bold text-[#0F2E24]">
+                      + Buat rincian baru
+                    </span>
+                    <span className="block text-xs text-[#5F7166]">
+                      Ketik nama kebutuhan baru di kegiatan tujuan
+                    </span>
+                    {rincianTujuanAlih === "baru" ? (
+                      <input className={`${kelasInput} mt-2`}
+                        value={namaRincianBaruAlih}
+                        placeholder="Contoh: ATK"
+                        onChange={(e) =>
+                          setNamaRincianBaruAlih(e.target.value)} />
+                    ) : null}
+                  </span>
+                </label>
+              </div>
+            </div>
+          ) : null}
+          <label className="mt-4 block">
+            <span className={kelasLabel}>Alasan Pengalihan (wajib)</span>
+            <input className={kelasInput} value={alasanAlih}
+              placeholder="Contoh: Konsumsi peserta bertambah, anggaran transportasi berlebih"
+              onChange={(e) => setAlasanAlih(e.target.value)} />
+          </label>
+          {kegiatanAsal && kegiatanTujuan && rincianAsal && jumlahAlih > 0 ? (
+            <div className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm text-[#0F2E24]">
+              <p className="font-extrabold">
+                Pratinjau Sebelum &gt; Sesudah Pengalihan
+              </p>
+              <p className="mt-1">
+                {kegiatanAsal.namaKegiatan} — {rincianAsal.kebutuhan}{" "}
+                {formatRupiah(rincianAsal.jumlahAnggaran)} menjadi{" "}
+                <strong>
+                  {formatRupiah(rincianAsal.jumlahAnggaran - jumlahAlih)}
+                </strong>
+                ; anggaran kegiatan menjadi{" "}
+                <strong>
+                  {formatRupiah(kegiatanAsal.anggaranKegiatan - jumlahAlih)}
+                </strong>{" "}
+                (sisa {formatRupiah(
+                  kegiatanAsal.sisaAnggaranKegiatan - jumlahAlih)}).
+              </p>
+              <p className="mt-1">
+                {kegiatanTujuan.namaKegiatan} —{" "}
+                {rincianTujuan
+                  ? `${rincianTujuan.kebutuhan} ${formatRupiah(rincianTujuan.jumlahAnggaran)} menjadi `
+                  : `${namaRincianBaruAlih.trim() || "Rincian baru"} menjadi `}
+                <strong>
+                  {formatRupiah(
+                    (rincianTujuan?.jumlahAnggaran ?? 0) + jumlahAlih)}
+                </strong>
+                ; anggaran kegiatan menjadi{" "}
+                <strong>
+                  {formatRupiah(kegiatanTujuan.anggaranKegiatan + jumlahAlih)}
+                </strong>{" "}
+                (sisa {formatRupiah(
+                  kegiatanTujuan.sisaAnggaranKegiatan + jumlahAlih)}).
+              </p>
+              <p className="mt-1">
+                Total pagu bidang tetap {formatRupiah(pagu.jumlahPagu)}.
+              </p>
+              {jumlahAlih > maksAlih ? (
+                <p className="mt-1 font-bold text-[#B91C1C]">
+                  Jumlah melebihi maks. sisa rincian asal{" "}
+                  {formatRupiah(maksAlih)}.
+                </p>
+              ) : null}
+            </div>
           ) : null}
           <button type="button" className={`${kelasTombolUtama} mt-4`}
-            disabled={mengalihkan} onClick={() => void alihkan()}>
+            disabled={mengalihkan || jumlahAlih > maksAlih}
+            onClick={() => void alihkan()}>
             <Ikon nama="refresh" className="h-[18px] w-[18px]" />
             {mengalihkan ? "Mengalihkan…" : "Alihkan Anggaran"}
           </button>

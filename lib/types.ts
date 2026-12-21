@@ -88,6 +88,12 @@ export interface PengalihanAnggaran {
   bidang: Bidang;
   idKegiatanAsal: number;
   idKegiatanTujuan: number;
+  // Rincian kebutuhan asal/tujuan pengalihan (SQL 19); nama
+  // disimpan sebagai salinan untuk pembukuan kedua sisi.
+  idRincianAsal?: number | null;
+  namaRincianAsal?: string | null;
+  idRincianTujuan?: number | null;
+  namaRincianTujuan?: string | null;
   jumlah: number;
   alasan: string;
   tanggal: string;

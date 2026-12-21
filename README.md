@@ -275,6 +275,14 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    pembukuannya tampil di rincian rekap dashboard Waka sebagai
    awal + tambahan disetujui = sekarang; nama kebutuhan baru menjadi
    baris rincian baru. Tidak ada tabel baru yang perlu diekspos.
+   Terakhir jalankan `Pengalihan_Ke_Rincian_Tujuan_MUTI-RAB.sql`
+   (SQL 19) supaya pengalihan antar kegiatan sampai ke rincian
+   asal/tujuan: Waka memilih rincian asal (maks. sisa rincian),
+   rincian tujuan yang sudah ada digabung bertambah atau buat
+   rincian baru, total pagu tetap, pembukuan kedua sisi, dan
+   notifikasi Bendahara berisi rincian asal dan tujuan. Periksa
+   Exposed functions sesudahnya, `alihkan_anggaran_kegiatan` tetap
+   menyala; tidak ada tabel baru yang perlu diekspos.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)

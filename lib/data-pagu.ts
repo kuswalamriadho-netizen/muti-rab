@@ -658,22 +658,38 @@ export async function verifikasiPaguKepalaSekolah(idPagu: number, bidang: Bidang
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 
+export const PESAN_SQL19 =
+  "Fitur pengalihan ke rincian tujuan belum bisa disimpan ke database. " +
+  "Pastikan skrip Pengalihan_Ke_Rincian_Tujuan_MUTI-RAB.sql (SQL 19) " +
+  "sudah dijalankan di SQL Editor Supabase dan fungsi " +
+  "alihkan_anggaran_kegiatan tetap diekspos di Data API, lalu coba lagi.";
+
 /**
- * Alihkan kelebihan anggaran satu kegiatan ke kegiatan lain bidang
- * yang sama (pagu sudah disetujui). Langsung berlaku lewat RPC
- * database yang memvalidasi sisa kegiatan asal, mencatat riwayat
- * pengalihan, dan membuat notifikasi untuk Bendahara. Total pagu
- * bidang tidak berubah.
+ * Alihkan kelebihan anggaran satu rincian kegiatan ke rincian
+ * kegiatan lain bidang yang sama (pagu sudah disetujui). Rincian
+ * tujuan yang sudah ada digabung bertambah satu baris, nama baru
+ * menjadi baris rincian baru. Langsung berlaku lewat RPC database
+ * yang memvalidasi maks. sisa rincian asal dan sisa kegiatan asal,
+ * mencatat riwayat pengalihan beserta rincian asal/tujuan, dan
+ * membuat notifikasi untuk Bendahara. Total pagu bidang tetap.
  */
-export async function alihkanAnggaranKegiatan(
-  idKegiatanAsal: number, idKegiatanTujuan: number,
-  jumlah: number, alasan: string,
-): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_SQL11 };
+export async function alihkanAnggaranKegiatan(isian: {
+  idKegiatanAsal: number; idRincianAsal: number;
+  idKegiatanTujuan: number; idRincianTujuan: number | null;
+  namaRincianTujuanBaru: string;
+  jumlah: number; alasan: string;
+}): Promise<{ berhasil: boolean; pesan: string }> {
+  const { idKegiatanAsal, idRincianAsal, idKegiatanTujuan,
+    idRincianTujuan, namaRincianTujuanBaru, jumlah, alasan } = isian;
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL19 };
   if (!idKegiatanAsal || !idKegiatanTujuan)
     return { berhasil: false, pesan: "Pilih kegiatan asal dan kegiatan tujuan terlebih dahulu." };
   if (idKegiatanAsal === idKegiatanTujuan)
     return { berhasil: false, pesan: "Kegiatan asal dan tujuan tidak boleh sama." };
+  if (!idRincianAsal)
+    return { berhasil: false, pesan: "Pilih rincian asal yang uangnya dialihkan terlebih dahulu." };
+  if (!idRincianTujuan && !namaRincianTujuanBaru.trim())
+    return { berhasil: false, pesan: "Pilih rincian tujuan yang sudah ada atau isi nama rincian tujuan baru." };
   if (!(jumlah > 0))
     return { berhasil: false, pesan: "Jumlah yang dialihkan harus lebih besar dari nol." };
   if (!alasan.trim())
@@ -681,15 +697,19 @@ export async function alihkanAnggaranKegiatan(
   try {
     const { error } = await supabase.rpc("alihkan_anggaran_kegiatan", {
       p_id_kegiatan_asal: idKegiatanAsal,
+      p_id_rincian_asal: idRincianAsal,
       p_id_kegiatan_tujuan: idKegiatanTujuan,
+      p_id_rincian_tujuan: idRincianTujuan,
+      p_nama_rincian_tujuan: idRincianTujuan
+        ? null : namaRincianTujuanBaru.trim(),
       p_jumlah: jumlah,
       p_alasan: alasan.trim(),
     });
     if (error) {
       const asli = error.message ?? "";
-      if (/sisa|berlebih|tidak cukup|melebihi/i.test(asli))
+      if (/sisa|berlebih|tidak cukup|melebihi|rincian/i.test(asli))
         return { berhasil: false, pesan: `Pengalihan ditolak database: ${asli}` };
-      return { berhasil: false, pesan: PESAN_SQL11 };
+      return { berhasil: false, pesan: PESAN_SQL19 };
     }
     janjiPagu = null;
     return { berhasil: true, pesan:
@@ -721,23 +741,48 @@ export async function ambilPembukuanKegiatan(
     hasil.set(idKegiatan, daftar);
   };
   try {
-    const { data: pengalihan } = await supabase
+    // Kolom rincian asal/tujuan ada sesudah SQL 19; sebelum itu
+    // baca kolom lama supaya pembukuan pengalihan tetap tampil.
+    let pengalihan: {
+      id_pengalihan: number; id_kegiatan_asal: number;
+      id_kegiatan_tujuan: number; jumlah: number | string;
+      alasan: string; created_at: string;
+      nama_rincian_asal?: string | null;
+      nama_rincian_tujuan?: string | null;
+    }[] = [];
+    const hasilBaru = await supabase
       .from("pengalihan_anggaran")
-      .select("id_pengalihan, id_kegiatan_asal, id_kegiatan_tujuan, jumlah, alasan, created_at")
+      .select("id_pengalihan, id_kegiatan_asal, id_kegiatan_tujuan, nama_rincian_asal, nama_rincian_tujuan, jumlah, alasan, created_at")
       .eq("bidang", bidang)
       .order("created_at", { ascending: true });
-    for (const p of pengalihan ?? []) {
+    if (!hasilBaru.error) {
+      pengalihan = hasilBaru.data ?? [];
+    } else {
+      const hasilLama = await supabase
+        .from("pengalihan_anggaran")
+        .select("id_pengalihan, id_kegiatan_asal, id_kegiatan_tujuan, jumlah, alasan, created_at")
+        .eq("bidang", bidang)
+        .order("created_at", { ascending: true });
+      pengalihan = hasilLama.data ?? [];
+    }
+    for (const p of pengalihan) {
       const jumlah = Number(p.jumlah);
+      const namaAsal = namaKegiatan.get(p.id_kegiatan_asal) ?? "kegiatan lain";
+      const namaTujuan = namaKegiatan.get(p.id_kegiatan_tujuan) ?? "kegiatan lain";
       tambah(p.id_kegiatan_asal, {
         idPembukuan: `pengalihan-keluar-${p.id_pengalihan}`,
         jenis: "Pengalihan Keluar",
-        keterangan: `Pengalihan ke ${namaKegiatan.get(p.id_kegiatan_tujuan) ?? "kegiatan lain"}`,
+        keterangan: p.nama_rincian_asal && p.nama_rincian_tujuan
+          ? `Pengalihan ${p.nama_rincian_asal} ke ${p.nama_rincian_tujuan} ${namaTujuan}`
+          : `Pengalihan ke ${namaTujuan}`,
         alasan: p.alasan, tanggal: p.created_at, jumlah: -jumlah,
       });
       tambah(p.id_kegiatan_tujuan, {
         idPembukuan: `pengalihan-masuk-${p.id_pengalihan}`,
         jenis: "Pengalihan Masuk",
-        keterangan: `Pengalihan dari ${namaKegiatan.get(p.id_kegiatan_asal) ?? "kegiatan lain"}`,
+        keterangan: p.nama_rincian_asal && p.nama_rincian_tujuan
+          ? `Pengalihan ${p.nama_rincian_tujuan} dari ${p.nama_rincian_asal} ${namaAsal}`
+          : `Pengalihan dari ${namaAsal}`,
         alasan: p.alasan, tanggal: p.created_at, jumlah,
       });
     }
