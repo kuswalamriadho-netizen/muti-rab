@@ -42,7 +42,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
   Waka: [
     { label: "Dashboard", href: "/waka", ikon: "dashboard" },
-    { label: "Alokasi Anggaran", href: "/waka/pagu", ikon: "wallet" },
+    { label: "Perencanaan Anggaran", href: "/waka/pagu", ikon: "wallet" },
     { label: "Anggaran", href: "/waka/anggaran", ikon: "folder" },
     { label: "Laporan", href: "/waka/laporan", ikon: "file" },
   ],

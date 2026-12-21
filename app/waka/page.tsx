@@ -65,7 +65,7 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul={`Pemakaian Pagu Bidang ${namaBidang}`}
-          keterangan={`Tahun Anggaran 2026/2027 — Status pagu: ${pagu.statusPagu}. Alokasi disusun di menu Alokasi Anggaran dan disetujui Kepala Sekolah.`} />
+          keterangan={`Tahun Anggaran 2026/2027 — Status pagu: ${pagu.statusPagu}. Perencanaan disusun di menu Perencanaan Anggaran dan disetujui Kepala Sekolah.`} />
         <ProgressPagu persen={persen} />
         <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm text-[#5F7166]">
           <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.jumlahPagu)}</span>
@@ -94,7 +94,7 @@ export default function DashboardWaka() {
         <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
           {kegiatan.length === 0 ? (
             <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
-              Belum ada kegiatan alokasi. Susun kegiatan di menu Alokasi Anggaran.
+              Belum ada kegiatan perencanaan. Susun kegiatan di menu Perencanaan Anggaran.
             </td></tr>
           ) : null}
           {kegiatan.map((k, i) => {

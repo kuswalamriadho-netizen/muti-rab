@@ -1,7 +1,7 @@
 // Data pagu anggaran asli dari Supabase.
 //
 // Aturan peran revisi 21 Desember 2026:
-// - Waka menyusun Alokasi Anggaran bidangnya sendiri per Kegiatan
+// - Waka menyusun Perencanaan Anggaran bidangnya sendiri per Kegiatan
 //   per semester: di dalam tiap kegiatan dirincikan kebutuhan
 //   beserta jumlah anggarannya langsung, tanpa volume/satuan/
 //   harga satuan. Subtotal per kegiatan adalah jumlah rincian

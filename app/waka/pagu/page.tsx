@@ -1,6 +1,6 @@
 "use client";
 
-// Alokasi Anggaran Waka per Kegiatan per semester: di dalam tiap
+// Perencanaan Anggaran Waka per Kegiatan per semester: di dalam tiap
 // kegiatan dirincikan kebutuhan beserta jumlah anggarannya
 // langsung, tanpa volume/satuan/harga satuan. Subtotal per
 // kegiatan adalah jumlah rincian itu, lalu Total Pagu Diajukan
@@ -209,8 +209,8 @@ export default function AlokasiWaka() {
   const terverifikasi = daftarBidang.filter((r) => r.status === "Terverifikasi");
 
   return (
-    <AppShell peran="Waka" judul={`Alokasi Anggaran Bidang ${namaBidang}`}
-      breadcrumb="Beranda / Alokasi Anggaran • Susun kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya">
+    <AppShell peran="Waka" judul={`Perencanaan Anggaran Bidang ${namaBidang}`}
+      breadcrumb="Beranda / Perencanaan Anggaran • Susun kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1}

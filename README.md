@@ -27,7 +27,7 @@ dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
 status `ditarik`, dan kebijakan RLS penarikan).
 Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
 laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
-Waka menyusun **Alokasi Anggaran** bidangnya sendiri per **Kegiatan**
+Waka menyusun **Perencanaan Anggaran** bidangnya sendiri per **Kegiatan**
 per semester (tabel `kegiatan_alokasi_pagu`): di dalam tiap kegiatan
 dirincikan kebutuhan beserta **jumlah anggarannya langsung** di tabel
 `detail_alokasi_pagu` (`kebutuhan` + `jumlah_anggaran`, **tanpa
@@ -135,7 +135,7 @@ memberi label jujur di halamannya.
   tidak memverifikasi apa pun.
 - Waka: Dashboard dengan tabel Rekap Anggaran Kegiatan yang barisnya
   bisa diklik membuka rincian beserta pembukuan pengalihan/tambahan
-  di dalam rincian tiap kegiatan, Alokasi Anggaran per kegiatan per
+  di dalam rincian tiap kegiatan, Perencanaan Anggaran per kegiatan per
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
   Anggaran sesudah pagu disetujui), Anggaran, Verifikasi Pengajuan,
   Laporan. Bidang mengikuti profil akun yang login; Waka menyusun
