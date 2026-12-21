@@ -29,6 +29,34 @@ const PERAN_DARI_DB: Record<string, Role> = {
   kepala_sekolah: "Kepala Sekolah",
 };
 
+/**
+ * Buang salinan notifikasi yang isi dan waktu dibuatnya persis
+ * sama (sisa migrasi SQL 17 yang menyalin notifikasi Bendahara
+ * ke tabel umum sebelum SQL 22 dijalankan). Baris sumber
+ * Bendahara dipertahankan karena memuat rujukan Lihat Rincian;
+ * notifikasi sah yang isinya sama tetapi waktunya berbeda
+ * tetap tampil semua.
+ */
+export function dedupeNotifikasi(
+  daftar: NotifikasiUmum[],
+): NotifikasiUmum[] {
+  const terlihat = new Map<string, number>();
+  const hasil: NotifikasiUmum[] = [];
+  for (const n of daftar) {
+    const kunci = [n.penerimaRole, n.jenis, n.judul, n.pesan,
+      n.bidang ?? "", n.tanggal].join("|");
+    const indeks = terlihat.get(kunci);
+    if (indeks === undefined) {
+      terlihat.set(kunci, hasil.length);
+      hasil.push(n);
+    } else if (hasil[indeks].sumber !== "bendahara"
+        && n.sumber === "bendahara") {
+      hasil[indeks] = n;
+    }
+  }
+  return hasil;
+}
+
 export async function ambilNotifikasiSayaHasil(
   peran: Role, batas = 100, geser = 0,
 ): Promise<HasilNotifikasi> {
@@ -40,26 +68,36 @@ export async function ambilNotifikasiSayaHasil(
       p_geser: Math.max(geser, 0),
     });
     if (error || !data) return { daftar: [], totalBelumDibaca: 0, total: 0,
-      error: "Notifikasi belum bisa dibaca. Jalankan SQL 20 dan ekspos fungsi ambil_notifikasi_saya." };
+      error: "Notifikasi belum bisa dibaca. Jalankan SQL 20 dan 22, lalu ekspos fungsi ambil_notifikasi_saya." };
     const hasil = data as {
       daftar?: BarisRpc[]; total_belum_dibaca?: number; total?: number;
     };
+    const mentah = (hasil.daftar ?? []).map((b) => ({
+      idNotifikasi: b.id_notifikasi,
+      sumber: b.sumber === "bendahara" ? "bendahara" as const
+        : "umum" as const,
+      penerimaRole: PERAN_DARI_DB[b.penerima_role] ?? peran,
+      penerimaBidang: bidangSah(b.penerima_bidang),
+      idPenerima: b.id_penerima,
+      jenis: b.jenis, judul: b.judul,
+      pesan: normalisasiFormatRupiahPesan(b.pesan ?? ""),
+      bidang: bidangSah(b.bidang),
+      idRab: b.id_rab, idPagu: b.id_pagu, idTambahan: b.id_tambahan,
+      dibacaPada: b.dibaca_pada, tanggal: b.created_at,
+    }));
+    const daftar = dedupeNotifikasi(mentah);
+    const totalServer = Number(hasil.total ?? mentah.length);
+    // Bila seluruh daftar termuat dalam satu halaman, hitungan
+    // badge disesuaikan dengan hasil dedupe; bila masih ada
+    // halaman lain, hitungan server (sesudah SQL 22) yang benar.
+    const semuaTermuat = geser === 0 && mentah.length >= totalServer;
     return {
       error: null,
-      totalBelumDibaca: Number(hasil.total_belum_dibaca ?? 0),
-      total: Number(hasil.total ?? hasil.daftar?.length ?? 0),
-      daftar: (hasil.daftar ?? []).map((b) => ({
-        idNotifikasi: b.id_notifikasi,
-        sumber: b.sumber === "bendahara" ? "bendahara" : "umum",
-        penerimaRole: PERAN_DARI_DB[b.penerima_role] ?? peran,
-        penerimaBidang: bidangSah(b.penerima_bidang),
-        idPenerima: b.id_penerima,
-        jenis: b.jenis, judul: b.judul,
-        pesan: normalisasiFormatRupiahPesan(b.pesan ?? ""),
-        bidang: bidangSah(b.bidang),
-        idRab: b.id_rab, idPagu: b.id_pagu, idTambahan: b.id_tambahan,
-        dibacaPada: b.dibaca_pada, tanggal: b.created_at,
-      })),
+      totalBelumDibaca: semuaTermuat
+        ? daftar.filter((n) => !n.dibacaPada).length
+        : Number(hasil.total_belum_dibaca ?? 0),
+      total: semuaTermuat ? daftar.length : totalServer,
+      daftar,
     };
   } catch {
     return { daftar: [], totalBelumDibaca: 0, total: 0,

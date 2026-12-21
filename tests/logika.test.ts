@@ -4,6 +4,8 @@ import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import { emailDariUsername } from "@/lib/auth-logika";
 import { tanggalExcel, teksExcelAman } from "@/lib/export-excel";
+import { dedupeNotifikasi } from "@/lib/data-notifikasi";
+import type { NotifikasiUmum } from "@/lib/types";
 
 describe("tahun anggaran Juli-Juni", () => {
   it("Desember memakai tahun berjalan", () => {
@@ -44,5 +46,31 @@ describe("username dan Excel", () => {
   it("teks formula dinetralkan", () => {
     expect(teksExcelAman("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
     expect(teksExcelAman("Kegiatan Magang")).toBe("Kegiatan Magang");
+  });
+});
+describe("dedupe notifikasi Bendahara", () => {
+  const dasar: NotifikasiUmum = {
+    idNotifikasi: 1, sumber: "umum", penerimaRole: "Bendahara",
+    penerimaBidang: null, idPenerima: null,
+    jenis: "pengalihan_anggaran", judul: "Pengalihan Anggaran Kegiatan",
+    pesan: "Transportasi ke Spanduk Rp 500.000", bidang: "Humas",
+    idRab: null, idPagu: null, idTambahan: null,
+    dibacaPada: null, tanggal: "2026-12-21T14:16:00+00:00",
+  };
+  it("salinan umum dan baris Bendahara persis sama menjadi satu", () => {
+    const hasil = dedupeNotifikasi([
+      dasar,
+      { ...dasar, idNotifikasi: 2, sumber: "bendahara", idPagu: 9 },
+    ]);
+    expect(hasil).toHaveLength(1);
+    expect(hasil[0].sumber).toBe("bendahara");
+    expect(hasil[0].idPagu).toBe(9);
+  });
+  it("isi sama tetapi waktu berbeda tetap tampil semua", () => {
+    expect(dedupeNotifikasi([
+      dasar,
+      { ...dasar, idNotifikasi: 3, sumber: "bendahara",
+        tanggal: "2026-12-21T15:16:00+00:00" },
+    ])).toHaveLength(2);
   });
 });
