@@ -30,8 +30,8 @@ export default function AnggaranKepalaSekolah() {
   );
 
   return (
-    <AppShell peran="Kepala Sekolah" judul="Anggaran"
-      breadcrumb="Beranda / Anggaran • Pengajuan RAB semua bidang">
+    <AppShell peran="Kepala Sekolah" judul="Monitoring RAB"
+      breadcrumb="Beranda / Monitoring RAB • Pengajuan RAB semua bidang">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       <Kartu>
         <JudulKartu judul="Daftar Pengajuan RAB"

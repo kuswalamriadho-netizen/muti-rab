@@ -48,13 +48,13 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
   "Staf/Guru": [
     { label: "Dashboard", href: "/staf", ikon: "dashboard" },
-    { label: "Anggaran", href: "/staf/anggaran", ikon: "folder" },
+    { label: "Pengajuan RAB", href: "/staf/anggaran", ikon: "folder" },
     { label: "Laporan", href: "/staf/laporan", ikon: "file" },
   ],
   "Kepala Sekolah": [
     { label: "Dashboard", href: "/kepala-sekolah", ikon: "dashboard" },
     { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "wallet" },
-    { label: "Anggaran", href: "/kepala-sekolah/anggaran", ikon: "folder" },
+    { label: "Monitoring RAB", href: "/kepala-sekolah/anggaran", ikon: "folder" },
     { label: "Laporan", href: "/kepala-sekolah/laporan", ikon: "file" },
   ],
 };

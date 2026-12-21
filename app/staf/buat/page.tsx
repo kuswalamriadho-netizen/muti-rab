@@ -40,7 +40,7 @@ export default function BuatPengajuan() {
   const [kodeEdit, setKodeEdit] = useState<string | null>(null);
   const router = useRouter();
 
-  // Mode edit: dibuka dari tombol Edit draft/revisi di daftar Anggaran
+  // Mode edit: dibuka dari tombol Edit draft/revisi di daftar Pengajuan RAB
   // (/staf/buat?id=<id_rab>), isi form dimuat dari database.
   useEffect(() => {
     const id = Number(new URLSearchParams(window.location.search).get("id"));
@@ -160,7 +160,7 @@ export default function BuatPengajuan() {
       : i));
 
   return (
-    <AppShell peran="Staf/Guru" judul="Buat Pengajuan RAB" breadcrumb="Beranda / Anggaran / Buat Pengajuan">
+    <AppShell peran="Staf/Guru" judul="Buat Pengajuan RAB" breadcrumb="Beranda / Pengajuan RAB / Buat Pengajuan">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
 

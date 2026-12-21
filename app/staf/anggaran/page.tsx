@@ -99,7 +99,7 @@ export default function AnggaranStaf() {
   };
 
   return (
-    <AppShell peran="Staf/Guru" judul="Anggaran" breadcrumb="Beranda / Anggaran">
+    <AppShell peran="Staf/Guru" judul="Pengajuan RAB" breadcrumb="Beranda / Pengajuan RAB">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       <Kartu>

@@ -10,7 +10,7 @@ dari database Supabase** (tabel `pagu_anggaran`), **login memakai akun
 sungguhan Supabase Auth** yang terhubung ke profil di tabel `pengguna`,
 dan **pengajuan RAB beserta rincian itemnya tersimpan asli** di tabel
 `pengajuan_rab` dan `detail_rab`: Staf/Guru membuat draft dan mengajukan,
-daftar Anggaran/Laporan tiap peran membaca data database sesuai cakupannya
+daftar pengajuan RAB/Laporan tiap peran membaca data database sesuai cakupannya
 (Staf/Guru miliknya, Waka bidangnya, Bendahara dan Kepala Sekolah semua
 bidang), termasuk cetak per pengajuan dan Export Excel, dan **keputusan
 verifikasi Waka (Setujui/Revisi/Tolak) beserta catatannya tersimpan asli**
@@ -18,14 +18,14 @@ di tabel `verifikasi` sambil mengubah status pengajuan. Pengajuan
 berstatus Revisi kembali ke Staf/Guru untuk diperbaiki dan diajukan
 ulang; yang Ditolak berakhir dan pengaju membuat pengajuan baru.
 Pengajuan berstatus Diajukan atau Revisi dapat **ditarik kembali oleh
-pengajunya sendiri** (tombol Tarik Pengajuan di Anggaran Staf/Guru,
+pengajunya sendiri** (tombol Tarik Pengajuan di Pengajuan RAB Staf/Guru,
 alasan penarikan wajib diisi) menjadi status **Ditarik Pengaju**:
 hilang dari daftar tunggu Waka, riwayat dan alasannya tetap tercatat,
 pagu tidak berubah, dan yang sudah Terverifikasi tidak bisa ditarik.
 Fitur ini membutuhkan skrip `Fitur_Tarik_Pengajuan_MUTI-RAB.sql`
 dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
 status `ditarik`, dan kebijakan RLS penarikan).
-Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan
+Catatan keputusan terakhir tampil di daftar Pengajuan RAB Staf/Guru dan
 Verifikasi RAB Waka,
 laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
 Waka menyusun **Perencanaan Anggaran** bidangnya sendiri per **Kegiatan**
@@ -144,11 +144,11 @@ memberi label jujur di halamannya.
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
   antar kegiatan bidangnya.
-- Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
+- Staf/Guru: Dashboard, Pengajuan RAB (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
 - Kepala Sekolah: Dashboard, Verifikasi Pagu (pagu awal dan
-  Verifikasi Tambahan Pagu terpisah), Anggaran, Laporan. Menyetujui
+  Verifikasi Tambahan Pagu terpisah), Monitoring RAB, Laporan. Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.
 
