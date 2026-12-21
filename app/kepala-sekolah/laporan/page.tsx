@@ -11,11 +11,12 @@ export default async function LaporanKepalaSekolah() {
     <LaporanPage
       peran="Kepala Sekolah"
       judul="Laporan Pengajuan RAB"
-      breadcrumb="Beranda / Laporan • Pemantauan laporan semua bidang"
-      keterangan="Saring laporan pemantauan RAB lintas bidang berdasarkan periode, tahun anggaran, bidang, dan status."
+      breadcrumb="Beranda / Laporan • Laporan semua bidang"
+      keterangan="Saring, mencetak, dan mengekspor laporan RAB lintas bidang berdasarkan periode, tahun anggaran, bidang, dan status."
       data={pengajuanRAB}
       sisaPagu={totalDari(daftar).totalSisaPagu}
-      bolehCetak={false}
+      bolehCetak
+      bolehExport
     />
   );
 }

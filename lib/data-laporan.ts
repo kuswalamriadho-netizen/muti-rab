@@ -7,8 +7,9 @@
 // laporan belum diekspos di Data API (belum 6 of 6), skrip
 // Kebijakan_Penyelesaian_MUTI-RAB.sql belum dijalankan, atau data
 // yang dicetak masih data contoh, cetak tetap jalan seperti biasa.
-// Kepala Sekolah tidak pernah mencatat cetak (hanya memantau, tanpa
-// tombol cetak; RLS database juga menolaknya).
+// Kepala Sekolah ikut mencatat cetak sejak revisi peran 21 Desember
+// 2026 (memverifikasi pagu, melihat, dan mencetak laporan); SQL 08
+// membuka kebijakan riwayat cetak untuknya.
 
 import { supabase } from "./supabase";
 
@@ -31,7 +32,6 @@ export async function catatCetakLaporan(
       .eq("auth_user_id", sesi.session.user.id)
       .maybeSingle();
     if (!profil || !profil.is_aktif) return false;
-    if (profil.role === "kepala_sekolah") return false;
     const { error } = await supabase.from("laporan").insert({
       id_rab: masukan.idRAB ?? null,
       id_pengguna: profil.id_pengguna,

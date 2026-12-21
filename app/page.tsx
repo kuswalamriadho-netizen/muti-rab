@@ -13,12 +13,12 @@ import { Ikon, WARNA_IKON, type NamaIkon } from "@/components/icons";
 import { masuk as masukSupabase } from "@/lib/auth";
 
 const FITUR: { ikon: NamaIkon; judul: string; keterangan: string }[] = [
-  { ikon: "wallet", judul: "Pagu Anggaran", keterangan: "Tetapkan pagu untuk setiap bidang Waka." },
+  { ikon: "wallet", judul: "Alokasi Anggaran", keterangan: "Waka menyusun rincian pagu bidangnya." },
   { ikon: "note", judul: "Pengajuan RAB", keterangan: "Buat dan ajukan RAB dengan rincian item." },
   { ikon: "calculator", judul: "Hitung Otomatis", keterangan: "Subtotal dan total biaya terhitung otomatis." },
   { ikon: "users", judul: "Verifikasi Waka", keterangan: "Setujui, revisi, atau tolak pengajuan bidang." },
   { ikon: "printer", judul: "Laporan & Cetak", keterangan: "Rekap dan cetak laporan anggaran dalam PDF." },
-  { ikon: "monitor", judul: "Monitoring", keterangan: "Kepala Sekolah memantau semua bidang." },
+  { ikon: "monitor", judul: "Verifikasi Pagu", keterangan: "Kepala Sekolah menyetujui pagu dan mencetak laporan." },
 ];
 
 export default function HalamanLogin() {

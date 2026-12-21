@@ -17,7 +17,7 @@ export default function DashboardBendahara() {
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pagu" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Jumlah Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
@@ -26,7 +26,7 @@ export default function DashboardBendahara() {
       <GrafikPagu data={pagu} />
 
       <Kartu>
-        <JudulKartu judul="Rekapitulasi Pagu Anggaran" keterangan={`5 Bidang Waka Aktif — ${labelSumberPagu(sumber)}`} />
+        <JudulKartu judul="Rekapitulasi Pagu Anggaran" keterangan={`Monitoring 5 bidang Waka, pagu disusun Waka dan disetujui Kepala Sekolah — ${labelSumberPagu(sumber)}`} />
         <TabelRekapPagu data={pagu} />
       </Kartu>
 

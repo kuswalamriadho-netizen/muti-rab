@@ -1,7 +1,8 @@
 "use client";
 
 // Tombol cetak laporan per pengajuan RAB dan tombol cetak dokumennya.
-// Kepala Sekolah tidak pernah menerima tombol ini (mode pemantauan).
+// Semua peran yang berhak atas pengajuan itu menerima tombol ini,
+// termasuk Kepala Sekolah yang memverifikasi pagu dan mencetak laporan.
 
 import Link from "next/link";
 import { Ikon } from "./icons";
@@ -49,7 +50,7 @@ export function ToolbarLaporanPengajuan({
         </button>
       ) : (
         <span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">
-          Mode Pemantauan
+          Hanya Melihat
         </span>
       )}
     </div>

@@ -30,7 +30,7 @@ export default function DashboardWaka() {
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} />
@@ -38,7 +38,7 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul={`Pemakaian Pagu Bidang ${namaBidang}`}
-          keterangan="Tahun Anggaran 2026/2027 — Status pemakaian dalam batas aman" />
+          keterangan={`Tahun Anggaran 2026/2027 — Status pagu: ${pagu.statusPagu}. Alokasi disusun di menu Alokasi Anggaran dan disetujui Kepala Sekolah.`} />
         <ProgressPagu persen={persen} />
         <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm text-[#5F7166]">
           <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.jumlahPagu)}</span>

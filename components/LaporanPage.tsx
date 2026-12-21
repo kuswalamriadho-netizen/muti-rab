@@ -4,7 +4,7 @@
 // Perbedaannya hanya cakupan data dan tombol cetak/export:
 // Bendahara semua bidang + cetak + export Excel, Waka bidangnya +
 // cetak + export, Staf/Guru miliknya + cetak + export, Kepala Sekolah
-// semua bidang tanpa cetak dan tanpa export.
+// semua bidang + cetak + export.
 
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "./AppShell";
@@ -279,7 +279,7 @@ export default function LaporanPage({
                 ) : null}
               </div>
             ) : (
-              <span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Mode Pemantauan</span>
+              <span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Hanya Melihat</span>
             )
           } />
         <Tabel kolom={kolom}>

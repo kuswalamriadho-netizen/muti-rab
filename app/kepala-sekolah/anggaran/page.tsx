@@ -7,6 +7,7 @@ import {
 } from "@/components/ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, pengajuanRAB } from "@/lib/data";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
+import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
 
@@ -30,12 +31,12 @@ export default function AnggaranKepalaSekolah() {
 
   return (
     <AppShell peran="Kepala Sekolah" judul="Anggaran"
-      breadcrumb="Beranda / Anggaran • Pemantauan pengajuan RAB semua bidang">
+      breadcrumb="Beranda / Anggaran • Pengajuan RAB semua bidang">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       <Kartu>
         <JudulKartu judul="Daftar Pengajuan RAB"
-          keterangan={`Pemantauan seluruh pengajuan RAB lintas bidang pada Tahun Anggaran 2026/2027 — ${labelSumberPengajuan(sumber)}`}
-          kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Mode Pemantauan</span>} />
+          keterangan={`Seluruh pengajuan RAB lintas bidang pada Tahun Anggaran 2026/2027; Kepala Sekolah dapat melihat dan mencetak laporan — ${labelSumberPengajuan(sumber)}`}
+          kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Semua Bidang</span>} />
         <div className="mb-5 flex flex-wrap items-end gap-4">
           <CariFilter label="Cari Judul Kegiatan" nilai={cari} onChange={setCari} placeholder="Cari judul kegiatan" />
           <PilihFilter label="Bidang" nilai={bidang} onChange={setBidang} opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
@@ -54,10 +55,11 @@ export default function AnggaranKepalaSekolah() {
               <td><BadgeStatus status={r.status} /></td>
               <td>
                 <button type="button"
-                  onClick={() => setPesan(`Detail ${r.kodeRAB} — ${r.judulKegiatan}, bidang ${r.bidang}, total ${formatRupiah(r.totalBiaya)}, status ${r.status}. Kepala Sekolah hanya memantau.`)}
+                  onClick={() => setPesan(`Detail ${r.kodeRAB} — ${r.judulKegiatan}, bidang ${r.bidang}, total ${formatRupiah(r.totalBiaya)}, status ${r.status}.`)}
                   className="rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                   Lihat
-                </button>
+                </button>{" "}
+                <LinkCetakPengajuan idRAB={r.idRAB} dari="kepala-sekolah-anggaran" />
               </td>
             </tr>
           ))}
