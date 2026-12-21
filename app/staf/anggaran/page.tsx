@@ -10,7 +10,7 @@ import {
   PilihFilter, Tabel, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, pengajuanSaya } from "@/lib/data";
-import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
+import { formatRupiah, formatTanggal, formatTanggalSingkat } from "@/lib/format";
 import {
   hapusDraftPengajuan, labelSumberPengajuan, tarikPengajuan,
 } from "@/lib/data-pengajuan";
@@ -33,6 +33,7 @@ export default function AnggaranStaf() {
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [tarik, setTarik] = useState<PengajuanRAB | null>(null);
+  const [detail, setDetail] = useState<PengajuanRAB | null>(null);
   const [alasanTarik, setAlasanTarik] = useState("");
   const [menarik, setMenarik] = useState(false);
 
@@ -134,7 +135,7 @@ export default function AnggaranStaf() {
               </td>
               <td>
                 <span className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => setPesan(`Detail ${r.kodeRAB} — ${r.judulKegiatan}, total ${formatRupiah(r.totalBiaya)}, status ${r.status}.`)}
+                  <button type="button" onClick={() => setDetail(r)}
                     className="rounded-lg bg-[#E6F4EC] px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">Lihat</button>
                   {r.status === "Draft" || r.status === "Revisi" ? (
                     <Link href={`/staf/buat?id=${r.idRAB}`}
@@ -163,6 +164,92 @@ export default function AnggaranStaf() {
           ))}
         </Tabel>
       </Kartu>
+
+      {detail ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="judul-detail-rab" className="text-lg font-extrabold text-[#0F2E24]">
+                  Detail Pengajuan RAB
+                </h2>
+                <p className="text-sm text-[#5F7166]">{detail.kodeRAB} • {formatTanggal(detail.tanggalPengajuan)}</p>
+              </div>
+              <button type="button" onClick={() => setDetail(null)}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                Tutup
+              </button>
+            </div>
+            <div className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3">
+              <p className="text-base font-extrabold text-[#0F2E24]">{detail.judulKegiatan}</p>
+              <p className="mt-1 text-sm text-[#5F7166]">
+                Bidang Tujuan {detail.bidang} • Unit/Jurusan {detail.unitJurusan} •
+                Kategori {detail.kategori} • Tahun Anggaran {detail.tahunAnggaran}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <BadgeStatus status={detail.status} />
+                <span className="text-sm font-bold tabular-nums text-[#0F2E24]">
+                  Total {formatRupiah(detail.totalBiaya)}
+                </span>
+              </div>
+              {detail.kegiatanSumber ? (
+                <p className="mt-2 text-sm font-semibold text-[#0B6B4F]">
+                  Kegiatan sumber anggaran: {detail.kegiatanSumber}
+                  {detail.semesterKegiatanSumber ? ` (Semester ${detail.semesterKegiatanSumber})` : ""}
+                </p>
+              ) : null}
+            </div>
+            <div className="mt-4">
+              <Tabel kolom={["Kelompok", "Uraian", "Volume", "Harga Satuan", "Subtotal"]}>
+                {detail.detail.length === 0 ? (
+                  <tr><td colSpan={5} className="py-5 text-center text-sm text-[#5F7166]">
+                    Belum ada rincian item pada pengajuan ini.
+                  </td></tr>
+                ) : null}
+                {detail.detail.map((d) => (
+                  <tr key={d.idDetail}>
+                    <td className="font-semibold text-[#0F2E24]">{d.kelompok}</td>
+                    <td>{d.uraian}</td>
+                    <td className="whitespace-nowrap tabular-nums">{d.volume} {d.satuan}</td>
+                    <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(d.hargaSatuan)}</td>
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(d.subtotal)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={4} className="text-right font-extrabold">Total Biaya</td>
+                  <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                    {formatRupiah(detail.totalBiaya)}
+                  </td>
+                </tr>
+              </Tabel>
+            </div>
+            {detail.catatanWaka ? (
+              <p className="mt-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+                <strong>Catatan Waka:</strong> {detail.catatanWaka}
+              </p>
+            ) : null}
+            {detail.status === "Ditarik Pengaju" && detail.alasanPenarikan ? (
+              <p className="mt-3 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
+                <strong>Alasan Penarikan:</strong> {detail.alasanPenarikan}
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              {detail.status === "Revisi" || detail.status === "Draft" ? (
+                <Link href={`/staf/buat?id=${detail.idRAB}`}
+                  className="rounded-xl bg-[#DBEAFE] px-4 py-2.5 text-sm font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">
+                  {detail.status === "Revisi" ? "Perbaiki Pengajuan" : "Edit Pengajuan"}
+                </Link>
+              ) : null}
+              <LinkCetakPengajuan idRAB={detail.idRAB} dari="staf-anggaran" />
+              <button type="button" onClick={() => setDetail(null)}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {tarik ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-tarik">
