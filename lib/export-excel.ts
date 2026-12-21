@@ -5,7 +5,7 @@
 // lewat tombol Cetak di /laporan-pengajuan/[id].
 
 import ExcelJS from "exceljs";
-import type { PengajuanRAB } from "./types";
+import type { KegiatanAlokasiPagu, PengajuanRAB } from "./types";
 
 const FORMAT_RUPIAH = '"Rp" #,##0';
 const FORMAT_TANGGAL = "dd mmmm yyyy";
@@ -42,11 +42,13 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
     { header: "Tanggal Pengajuan", width: 20 },
     { header: "Tahun Anggaran", width: 16 },
     { header: "Status", width: 16 },
+    { header: "Kegiatan Sumber Anggaran", width: 30 },
+    { header: "Semester Kegiatan Sumber", width: 24 },
     { header: "Total Biaya", width: 19 },
   ];
   gayaHeader(rekap.getRow(1));
   rekap.views = [{ state: "frozen", ySplit: 1 }];
-  rekap.autoFilter = { from: "A1", to: "K1" };
+  rekap.autoFilter = { from: "A1", to: "M1" };
 
   data.forEach((r, i) => {
     const baris = rekap.addRow([
@@ -60,19 +62,21 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
       new Date(`${r.tanggalPengajuan}T00:00:00`),
       r.tahunAnggaran,
       r.status,
+      r.kegiatanSumber ?? "-",
+      r.semesterKegiatanSumber ?? "-",
       r.totalBiaya,
     ]);
     baris.getCell(1).alignment = { horizontal: "center" };
     baris.getCell(8).numFmt = FORMAT_TANGGAL;
     baris.getCell(9).alignment = { horizontal: "center" };
-    baris.getCell(11).numFmt = FORMAT_RUPIAH;
+    baris.getCell(13).numFmt = FORMAT_RUPIAH;
   });
 
   const total = data.reduce((s, r) => s + r.totalBiaya, 0);
-  const barisTotal = rekap.addRow(["", "", "", "", "", "", "", "", "", "Total", total]);
+  const barisTotal = rekap.addRow(["", "", "", "", "", "", "", "", "", "", "", "Total", total]);
   barisTotal.font = { bold: true, color: { argb: "FF06392B" } };
-  barisTotal.getCell(10).alignment = { horizontal: "right" };
-  barisTotal.getCell(11).numFmt = FORMAT_RUPIAH;
+  barisTotal.getCell(12).alignment = { horizontal: "right" };
+  barisTotal.getCell(13).numFmt = FORMAT_RUPIAH;
 
   // Sheet 2: rincian item semua pengajuan di rekap
   const rincian = wb.addWorksheet("Rincian Item");
@@ -126,5 +130,69 @@ export async function unduhExcelLaporan(data: PengajuanRAB[], namaFile: string) 
   a.href = url;
   a.download = namaFile;
   a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Export Excel rekap terpakai per bidang/kegiatan (Bendahara). */
+export async function unduhExcelRekapKegiatan(
+  kegiatan: KegiatanAlokasiPagu[], pengajuan: PengajuanRAB[], namaFile: string,
+) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "MUTI-RAB SMK Muhammadiyah 3 Terpadu Pekanbaru";
+  const rekap = wb.addWorksheet("Rekap per Kegiatan");
+  rekap.columns = [
+    { header: "No", width: 6 },
+    { header: "Bidang / Waka", width: 22 },
+    { header: "Kegiatan", width: 38 },
+    { header: "Semester", width: 14 },
+    { header: "Anggaran Kegiatan", width: 20 },
+    { header: "Sudah Terpakai", width: 20 },
+    { header: "Sisa Anggaran", width: 20 },
+    { header: "Status Pagu", width: 16 },
+  ];
+  gayaHeader(rekap.getRow(1));
+  rekap.views = [{ state: "frozen", ySplit: 1 }];
+  rekap.autoFilter = { from: "A1", to: "H1" };
+  kegiatan.forEach((k, i) => {
+    const baris = rekap.addRow([i + 1, k.bidang ?? "-", k.namaKegiatan,
+      k.semester, k.anggaranKegiatan, k.totalTerpakaiKegiatan,
+      k.sisaAnggaranKegiatan, k.statusPagu ?? "-"]);
+    baris.getCell(1).alignment = { horizontal: "center" };
+    [5, 6, 7].forEach((c) => { baris.getCell(c).numFmt = FORMAT_RUPIAH; });
+  });
+  const totalBaris = rekap.addRow(["", "", "Total", "",
+    kegiatan.reduce((t, k) => t + k.anggaranKegiatan, 0),
+    kegiatan.reduce((t, k) => t + k.totalTerpakaiKegiatan, 0),
+    kegiatan.reduce((t, k) => t + k.sisaAnggaranKegiatan, 0), ""]);
+  totalBaris.font = { bold: true, color: { argb: "FF06392B" } };
+  [5, 6, 7].forEach((c) => { totalBaris.getCell(c).numFmt = FORMAT_RUPIAH; });
+
+  const rincian = wb.addWorksheet("RAB Terverifikasi");
+  rincian.columns = [
+    { header: "Kode Pengajuan", width: 17 },
+    { header: "Judul Kegiatan", width: 42 },
+    { header: "Pengaju", width: 26 },
+    { header: "Bidang / Waka", width: 22 },
+    { header: "Kegiatan Sumber Anggaran", width: 32 },
+    { header: "Semester", width: 14 },
+    { header: "Tanggal", width: 20 },
+    { header: "Total Biaya", width: 19 },
+  ];
+  gayaHeader(rincian.getRow(1));
+  rincian.views = [{ state: "frozen", ySplit: 1 }];
+  rincian.autoFilter = { from: "A1", to: "H1" };
+  pengajuan.forEach((r) => {
+    const baris = rincian.addRow([r.kodeRAB, r.judulKegiatan, r.pengaju,
+      r.bidang, r.kegiatanSumber ?? "-", r.semesterKegiatanSumber ?? "-",
+      new Date(`${r.tanggalPengajuan}T00:00:00`), r.totalBiaya]);
+    baris.getCell(7).numFmt = FORMAT_TANGGAL;
+    baris.getCell(8).numFmt = FORMAT_RUPIAH;
+  });
+  const buffer = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
+  const url = URL.createObjectURL(new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  }));
+  const a = document.createElement("a");
+  a.href = url; a.download = namaFile; a.click();
   URL.revokeObjectURL(url);
 }

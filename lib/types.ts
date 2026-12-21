@@ -59,13 +59,44 @@ export interface DetailAlokasiPagu {
   subtotal: number;
 }
 
-// Satu kegiatan dalam Alokasi Anggaran Waka (mis. Kegiatan Magang,
-// Publikasi PPDB) beserta rincian kebutuhan anggarannya.
+export type SemesterKegiatan = "Ganjil" | "Genap";
+
+// Satu kegiatan alokasi per semester: anggaran kegiatan adalah
+// subtotal rinciannya (berubah bila Waka mengalihkan anggaran antar
+// kegiatan), terpakai bertambah dari RAB terverifikasi yang Waka
+// tetapkan memakai kegiatan ini sebagai sumber anggarannya.
 export interface KegiatanAlokasiPagu {
   idKegiatan?: number;
+  idPagu?: number;
+  bidang?: Bidang;
+  statusPagu?: StatusPagu;
   namaKegiatan: string;
+  semester: SemesterKegiatan;
   urutan: number;
+  anggaranKegiatan: number;
+  totalTerpakaiKegiatan: number;
+  sisaAnggaranKegiatan: number;
   rincian: DetailAlokasiPagu[];
+}
+
+export interface PengalihanAnggaran {
+  idPengalihan: number;
+  bidang: Bidang;
+  idKegiatanAsal: number;
+  idKegiatanTujuan: number;
+  jumlah: number;
+  alasan: string;
+  tanggal: string;
+}
+
+export interface NotifikasiBendahara {
+  idNotifikasi: number;
+  jenis: string;
+  judul: string;
+  pesan: string;
+  bidang: Bidang | null;
+  dibacaPada: string | null;
+  tanggal: string;
 }
 
 export interface DetailRAB {
@@ -95,6 +126,11 @@ export interface PengajuanRAB {
   catatanWaka: string;
   // Alasan penarikan oleh pengaju (status Ditarik Pengaju, data database).
   alasanPenarikan?: string | null;
+  // Kegiatan sumber anggaran yang dipilih Waka saat menyetujui RAB;
+  // guru tidak memilih kegiatan saat mengajukan.
+  idKegiatanSumber?: number | null;
+  kegiatanSumber?: string | null;
+  semesterKegiatanSumber?: SemesterKegiatan | null;
   // Keputusan verifikasi terakhir dari tabel verifikasi (data database);
   // kosong untuk data contoh / pengajuan yang belum diverifikasi.
   verifikasiTerakhir?: {

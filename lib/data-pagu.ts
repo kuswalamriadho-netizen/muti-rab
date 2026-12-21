@@ -25,7 +25,8 @@ import { DAFTAR_BIDANG, TAHUN_ANGGARAN, paguAnggaran as paguDummy } from "./data
 import { formatRupiah } from "./format";
 import { supabase } from "./supabase";
 import type {
-  Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu, PaguAnggaran, StatusPagu,
+  Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu, NotifikasiBendahara,
+  PaguAnggaran, SemesterKegiatan, StatusPagu,
 } from "./types";
 
 export type SumberDataPagu = "supabase" | "dummy";
@@ -126,6 +127,11 @@ export function labelSumberPagu(sumber: SumberDataPagu): string {
     : "Data pagu contoh (database Supabase belum terhubung)";
 }
 
+export const PESAN_SQL11 =
+  "Fitur logika anggaran kegiatan belum bisa disimpan ke database. " +
+  "Pastikan skrip Logika_Anggaran_Kegiatan_MUTI-RAB.sql (SQL 11) sudah " +
+  "dijalankan di SQL Editor Supabase dan tabel pengalihan_anggaran serta " +
+  "notifikasi_bendahara sudah diekspos di Data API (10 of 10), lalu coba lagi.";
 const PESAN_SQL09 =
   "Fitur alokasi per kegiatan belum bisa disimpan ke database. " +
   "Pastikan skrip Alokasi_Per_Kegiatan_MUTI-RAB.sql (SQL 09) sudah " +
@@ -175,34 +181,110 @@ export async function ambilDetailAlokasi(idPagu: number): Promise<DetailAlokasiP
  * susunan Waka. Rincian lama tanpa kegiatan (sebelum SQL 09) tampil
  * sebagai satu kegiatan supaya tidak hilang dari tampilan.
  */
+export function semesterDariDb(nilai: string | null | undefined): SemesterKegiatan {
+  return (nilai ?? "ganjil").toLowerCase() === "genap" ? "Genap" : "Ganjil";
+}
+export function semesterKeDb(nilai: SemesterKegiatan): string {
+  return nilai.toLowerCase();
+}
+
+interface BarisKegiatan {
+  id_kegiatan: number; id_pagu: number; nama_kegiatan: string; urutan: number;
+  semester?: string | null; anggaran_kegiatan?: number | string | null;
+  total_terpakai_kegiatan?: number | string | null;
+  sisa_anggaran_kegiatan?: number | string | null;
+}
+
+function petakanKegiatan(
+  k: BarisKegiatan, rincian: DetailAlokasiPagu[],
+  bidang?: Bidang, statusPagu?: StatusPagu,
+): KegiatanAlokasiPagu {
+  const rincianKegiatan = rincian.filter((r) => r.idKegiatan === k.id_kegiatan);
+  const subtotal = rincianKegiatan.reduce(
+    (t, r) => t + (Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0), 0);
+  const anggaran = k.anggaran_kegiatan == null
+    ? subtotal : Number(k.anggaran_kegiatan);
+  const terpakai = Number(k.total_terpakai_kegiatan ?? 0);
+  return {
+    idKegiatan: k.id_kegiatan, idPagu: k.id_pagu, bidang, statusPagu,
+    namaKegiatan: k.nama_kegiatan, semester: semesterDariDb(k.semester),
+    urutan: k.urutan, anggaranKegiatan: anggaran,
+    totalTerpakaiKegiatan: terpakai,
+    sisaAnggaranKegiatan: k.sisa_anggaran_kegiatan == null
+      ? Math.max(0, anggaran - terpakai)
+      : Math.max(0, Number(k.sisa_anggaran_kegiatan)),
+    rincian: rincianKegiatan,
+  };
+}
+
+const PILIH_KEGIATAN =
+  "id_kegiatan, id_pagu, nama_kegiatan, urutan, semester, " +
+  "anggaran_kegiatan, total_terpakai_kegiatan, sisa_anggaran_kegiatan";
+
+async function bacaBarisKegiatan(idPagu?: number): Promise<BarisKegiatan[] | null> {
+  if (!supabase) return null;
+  let q = supabase.from("kegiatan_alokasi_pagu").select(PILIH_KEGIATAN);
+  if (idPagu) q = q.eq("id_pagu", idPagu);
+  let hasil = await q.order("urutan", { ascending: true })
+    .order("id_kegiatan", { ascending: true });
+  if (hasil.error) {
+    // Sebelum SQL 11 kolom semester/anggaran kegiatan belum ada.
+    let q2 = supabase.from("kegiatan_alokasi_pagu")
+      .select("id_kegiatan, id_pagu, nama_kegiatan, urutan");
+    if (idPagu) q2 = q2.eq("id_pagu", idPagu);
+    hasil = await q2.order("urutan", { ascending: true })
+      .order("id_kegiatan", { ascending: true }) as typeof hasil;
+  }
+  if (hasil.error || !hasil.data) return null;
+  return hasil.data as unknown as BarisKegiatan[];
+}
+
 export async function ambilKegiatanAlokasi(
   idPagu: number,
 ): Promise<KegiatanAlokasiPagu[]> {
   if (!supabase || !idPagu) return [];
   try {
     const rincian = await ambilDetailAlokasi(idPagu);
-    const { data, error } = await supabase.from("kegiatan_alokasi_pagu")
-      .select("id_kegiatan, nama_kegiatan, urutan")
-      .eq("id_pagu", idPagu)
-      .order("urutan", { ascending: true })
-      .order("id_kegiatan", { ascending: true });
-    if (error || !data) {
+    const data = await bacaBarisKegiatan(idPagu);
+    if (!data) {
       return rincian.length > 0
-        ? [{ namaKegiatan: "Kegiatan Alokasi", urutan: 1, rincian }]
+        ? [{ namaKegiatan: "Kegiatan Alokasi", semester: "Ganjil", urutan: 1,
+            anggaranKegiatan: rincian.reduce((t, r) => t + r.subtotal, 0),
+            totalTerpakaiKegiatan: 0,
+            sisaAnggaranKegiatan: rincian.reduce((t, r) => t + r.subtotal, 0),
+            rincian }]
         : [];
     }
-    const kegiatan: KegiatanAlokasiPagu[] = data.map((k) => ({
-      idKegiatan: k.id_kegiatan, namaKegiatan: k.nama_kegiatan,
-      urutan: k.urutan,
-      rincian: rincian.filter((r) => r.idKegiatan === k.id_kegiatan),
-    }));
+    const kegiatan = data.map((k) => petakanKegiatan(k, rincian));
     const tanpaKegiatan = rincian.filter(
       (r) => !kegiatan.some((k) => k.idKegiatan === r.idKegiatan));
     if (tanpaKegiatan.length > 0) {
-      kegiatan.push({ namaKegiatan: "Kegiatan Alokasi",
-        urutan: kegiatan.length + 1, rincian: tanpaKegiatan });
+      const subtotal = tanpaKegiatan.reduce((t, r) => t + r.subtotal, 0);
+      kegiatan.push({ namaKegiatan: "Kegiatan Alokasi", semester: "Ganjil",
+        urutan: kegiatan.length + 1, anggaranKegiatan: subtotal,
+        totalTerpakaiKegiatan: 0, sisaAnggaranKegiatan: subtotal,
+        rincian: tanpaKegiatan });
     }
     return kegiatan;
+  } catch { return []; }
+}
+
+/** Semua kegiatan semua bidang (Bendahara/Kepala Sekolah monitoring). */
+export async function ambilSemuaKegiatan(
+  daftarPagu: PaguAnggaran[],
+): Promise<KegiatanAlokasiPagu[]> {
+  if (!supabase || daftarPagu.length === 0) return [];
+  try {
+    const hasil: KegiatanAlokasiPagu[] = [];
+    for (const pagu of daftarPagu) {
+      if (!pagu.idPagu) continue;
+      const kegiatan = await ambilKegiatanAlokasi(pagu.idPagu);
+      hasil.push(...kegiatan.map((k) => ({
+        ...k, idPagu: pagu.idPagu, bidang: pagu.bidang,
+        statusPagu: pagu.statusPagu,
+      })));
+    }
+    return hasil;
   } catch { return []; }
 }
 
@@ -223,7 +305,9 @@ export async function simpanAlokasiWaka(bidang: Bidang,
 ): Promise<{ berhasil: boolean; pesan: string }> {
   if (!supabase) return { berhasil: false, pesan: PESAN_SQL09 };
   const kegiatan = kegiatanMasuk.map((k, i) => ({
-    namaKegiatan: k.namaKegiatan.trim(), urutan: i + 1,
+    idKegiatan: k.idKegiatan, namaKegiatan: k.namaKegiatan.trim(),
+    semester: k.semester ?? "Ganjil", urutan: i + 1,
+    totalTerpakaiKegiatan: Number(k.totalTerpakaiKegiatan ?? 0),
     rincian: k.rincian.map((r) => ({
       kebutuhan: r.kebutuhan.trim(), volume: Number(r.volume),
       satuan: r.satuan.trim(), hargaSatuan: Number(r.hargaSatuan),
@@ -240,6 +324,11 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     return { berhasil: false, pesan: "Setiap kegiatan wajib memiliki minimal satu rincian kebutuhan sebelum pagu diajukan." };
   const total = kegiatan.reduce(
     (s, k) => s + k.rincian.reduce((t, r) => t + r.volume * r.hargaSatuan, 0), 0);
+  const kegiatanDiBawahTerpakai = kegiatan.find((k) =>
+    k.rincian.reduce((t, r) => t + r.volume * r.hargaSatuan, 0)
+      < k.totalTerpakaiKegiatan);
+  if (kegiatanDiBawahTerpakai)
+    return { berhasil: false, pesan: `Anggaran kegiatan "${kegiatanDiBawahTerpakai.namaKegiatan}" tidak bisa lebih kecil dari yang sudah terpakai (${formatRupiah(kegiatanDiBawahTerpakai.totalTerpakaiKegiatan)}). Naikkan rincian kegiatan itu.` };
   if (ajukan && !(total > 0))
     return { berhasil: false, pesan: "Total pagu yang diajukan harus lebih besar dari nol." };
   try {
@@ -268,32 +357,54 @@ export async function simpanAlokasiWaka(bidang: Bidang,
       if (error || !baru) return { berhasil: false, pesan: PESAN_SQL09 };
       idPagu = baru.id_pagu;
     }
-    // Kegiatan dan rincian diganti selagi status Draft/Revisi (RLS
-    // hanya membuka dua status itu). Susunan lama dicadangkan dan
-    // dipulihkan bila penyimpanan gagal di tengah.
+    // Kegiatan yang sudah ada dipertahankan id-nya supaya RAB
+    // terverifikasi yang memakai kegiatan itu sebagai sumber dan
+    // angka terpakainya tidak hilang saat revisi. Kegiatan yang
+    // dihapus Waka hanya benar-benar dihapus bila belum terpakai
+    // (trigger database menolak penghapusan yang sudah terpakai).
     const kegiatanLama = await ambilKegiatanAlokasi(idPagu);
     const tulisKegiatan = async (
       daftar: typeof kegiatan,
     ): Promise<boolean> => {
       if (!supabase) return false;
-      const { error: errorHapusRincian } = await supabase
-        .from("detail_alokasi_pagu").delete().eq("id_pagu", idPagu);
-      if (errorHapusRincian) return false;
-      const { error: errorHapusKegiatan } = await supabase
-        .from("kegiatan_alokasi_pagu").delete().eq("id_pagu", idPagu);
-      if (errorHapusKegiatan) return false;
+      const idDipertahankan = new Set(
+        daftar.map((k) => k.idKegiatan).filter(Boolean));
+      for (const lamaK of kegiatanLama) {
+        if (lamaK.idKegiatan && !idDipertahankan.has(lamaK.idKegiatan)) {
+          const { error } = await supabase.from("kegiatan_alokasi_pagu")
+            .delete().eq("id_kegiatan", lamaK.idKegiatan);
+          if (error) return false;
+        }
+      }
       for (const k of daftar) {
-        const { data: barisKegiatan, error: errorKegiatan } = await supabase
-          .from("kegiatan_alokasi_pagu")
-          .insert({ id_pagu: idPagu, nama_kegiatan: k.namaKegiatan,
-            urutan: k.urutan })
-          .select("id_kegiatan").single();
-        if (errorKegiatan || !barisKegiatan) return false;
+        const anggaran = k.rincian.reduce(
+          (t, r) => t + r.volume * r.hargaSatuan, 0);
+        const kolom = { id_pagu: idPagu, nama_kegiatan: k.namaKegiatan,
+          semester: semesterKeDb(k.semester), urutan: k.urutan,
+          anggaran_kegiatan: anggaran };
+        let idKegiatan = k.idKegiatan;
+        if (idKegiatan) {
+          const { data: berubahK, error } = await supabase
+            .from("kegiatan_alokasi_pagu").update(kolom)
+            .eq("id_kegiatan", idKegiatan).eq("id_pagu", idPagu)
+            .select("id_kegiatan");
+          if (error || !berubahK || berubahK.length === 0) return false;
+        } else {
+          const { data: barisKegiatan, error } = await supabase
+            .from("kegiatan_alokasi_pagu").insert(kolom)
+            .select("id_kegiatan").single();
+          if (error || !barisKegiatan) return false;
+          idKegiatan = barisKegiatan.id_kegiatan;
+        }
+        const { error: errorHapusRincian } = await supabase
+          .from("detail_alokasi_pagu").delete()
+          .eq("id_kegiatan", idKegiatan);
+        if (errorHapusRincian) return false;
         if (k.rincian.length > 0) {
           const { error: errorRincian } = await supabase
             .from("detail_alokasi_pagu")
             .insert(k.rincian.map((r) => ({ id_pagu: idPagu,
-              id_kegiatan: barisKegiatan.id_kegiatan,
+              id_kegiatan: idKegiatan,
               kebutuhan: r.kebutuhan, volume: r.volume,
               satuan: r.satuan, harga_satuan: r.hargaSatuan })));
           if (errorRincian) return false;
@@ -303,13 +414,15 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     };
     if (!(await tulisKegiatan(kegiatan))) {
       await tulisKegiatan(kegiatanLama.map((k, i) => ({
-        namaKegiatan: k.namaKegiatan, urutan: i + 1,
+        idKegiatan: k.idKegiatan, namaKegiatan: k.namaKegiatan,
+        semester: k.semester, urutan: i + 1,
+        totalTerpakaiKegiatan: k.totalTerpakaiKegiatan,
         rincian: k.rincian.map((r) => ({
           kebutuhan: r.kebutuhan, volume: Number(r.volume),
           satuan: r.satuan, hargaSatuan: Number(r.hargaSatuan),
         })),
       })));
-      return { berhasil: false, pesan: `${PESAN_SQL09} Susunan kegiatan lama dipulihkan.` };
+      return { berhasil: false, pesan: `${PESAN_SQL11} Susunan kegiatan lama dipulihkan.` };
     }
     const { data: berubah, error } = await supabase.from("pagu_anggaran")
       .update({ jumlah_pagu: total, status_pagu: statusBaru,
@@ -358,4 +471,75 @@ export async function verifikasiPaguKepalaSekolah(idPagu: number, bidang: Bidang
       ? `Pagu bidang ${bidang} disetujui dan tersimpan di database. Guru sekarang bisa mengajukan RAB ke bidang ini.`
       : `Revisi pagu bidang ${bidang} diminta dan tersimpan di database. Waka ${bidang} bisa menyusun ulang kegiatan dan rinciannya.` };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
+}
+
+/**
+ * Alihkan kelebihan anggaran satu kegiatan ke kegiatan lain bidang
+ * yang sama (pagu sudah disetujui). Langsung berlaku lewat RPC
+ * database yang memvalidasi sisa kegiatan asal, mencatat riwayat
+ * pengalihan, dan membuat notifikasi untuk Bendahara. Total pagu
+ * bidang tidak berubah.
+ */
+export async function alihkanAnggaranKegiatan(
+  idKegiatanAsal: number, idKegiatanTujuan: number,
+  jumlah: number, alasan: string,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL11 };
+  if (!idKegiatanAsal || !idKegiatanTujuan)
+    return { berhasil: false, pesan: "Pilih kegiatan asal dan kegiatan tujuan terlebih dahulu." };
+  if (idKegiatanAsal === idKegiatanTujuan)
+    return { berhasil: false, pesan: "Kegiatan asal dan tujuan tidak boleh sama." };
+  if (!(jumlah > 0))
+    return { berhasil: false, pesan: "Jumlah yang dialihkan harus lebih besar dari nol." };
+  if (!alasan.trim())
+    return { berhasil: false, pesan: "Alasan pengalihan wajib diisi." };
+  try {
+    const { error } = await supabase.rpc("alihkan_anggaran_kegiatan", {
+      p_id_kegiatan_asal: idKegiatanAsal,
+      p_id_kegiatan_tujuan: idKegiatanTujuan,
+      p_jumlah: jumlah,
+      p_alasan: alasan.trim(),
+    });
+    if (error) {
+      const asli = error.message ?? "";
+      if (/sisa|berlebih|tidak cukup|melebihi/i.test(asli))
+        return { berhasil: false, pesan: `Pengalihan ditolak database: ${asli}` };
+      return { berhasil: false, pesan: PESAN_SQL11 };
+    }
+    janjiPagu = null;
+    return { berhasil: true, pesan:
+      `Pengalihan anggaran sebesar ${formatRupiah(jumlah)} langsung berlaku, ` +
+      "total pagu bidang tetap, dan notifikasinya terkirim ke Bendahara." };
+  } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
+}
+
+/** Notifikasi pengalihan untuk Bendahara (terbaru dulu). */
+export async function ambilNotifikasiBendahara(): Promise<NotifikasiBendahara[]> {
+  if (!supabase) return [];
+  try {
+    const { data, error } = await supabase.from("notifikasi_bendahara")
+      .select("id_notifikasi, jenis, judul, pesan, bidang, dibaca_pada, created_at")
+      .order("created_at", { ascending: false }).limit(20);
+    if (error || !data) return [];
+    return data.map((b) => ({
+      idNotifikasi: b.id_notifikasi, jenis: b.jenis, judul: b.judul,
+      pesan: b.pesan,
+      bidang: (DAFTAR_BIDANG as string[]).includes(b.bidang)
+        ? b.bidang as Bidang : null,
+      dibacaPada: b.dibaca_pada, tanggal: b.created_at,
+    }));
+  } catch { return []; }
+}
+
+export async function tandaiNotifikasiDibaca(
+  idNotifikasi?: number,
+): Promise<void> {
+  if (!supabase) return;
+  try {
+    let q = supabase.from("notifikasi_bendahara")
+      .update({ dibaca_pada: new Date().toISOString() })
+      .is("dibaca_pada", null);
+    if (idNotifikasi) q = q.eq("id_notifikasi", idNotifikasi);
+    await q;
+  } catch { /* notifikasi tetap tampil belum dibaca */ }
 }
