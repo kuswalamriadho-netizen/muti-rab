@@ -5,6 +5,7 @@
 // termasuk Kepala Sekolah yang memverifikasi pagu dan mencetak laporan.
 
 import Link from "next/link";
+import { useState } from "react";
 import { Ikon } from "./icons";
 import { kelasTombolKedua, kelasTombolUtama } from "./ui";
 import { TAHUN_ANGGARAN } from "@/lib/data";
@@ -27,15 +28,23 @@ export function ToolbarLaporanPengajuan({
   hrefKembali: string; bolehCetak: boolean;
   idRAB?: number; dariDatabase?: boolean;
 }) {
-  const cetak = () => {
-    // Catat riwayat cetak di latar (hanya untuk pengajuan asli dari
-    // database), lalu buka jendela cetak seperti biasa.
-    if (dariDatabase && idRAB) {
-      void catatCetakLaporan({
-        idRAB,
-        jenisLaporan: "Rencana Anggaran Biaya (RAB) per Pengajuan",
-        periode: `Tahun Anggaran ${TAHUN_ANGGARAN}`,
-      });
+  const [sibuk, setSibuk] = useState(false);
+  const [pesan, setPesan] = useState<string | null>(null);
+  const cetak = async () => {
+    if (sibuk) return;
+    if (!dariDatabase || !idRAB) {
+      setPesan("Data database belum terbaca; cetak dinonaktifkan.");
+      return;
+    }
+    setSibuk(true); setPesan(null);
+    const tercatat = await catatCetakLaporan({
+      idRAB, jenisLaporan: "Rencana Anggaran Biaya (RAB) per Pengajuan",
+      periode: `Tahun Anggaran ${TAHUN_ANGGARAN}`,
+    });
+    setSibuk(false);
+    if (!tercatat) {
+      setPesan("Riwayat cetak gagal dicatat, cetak dibatalkan. Periksa SQL 20 lalu coba lagi.");
+      return;
     }
     window.print();
   };
@@ -45,7 +54,7 @@ export function ToolbarLaporanPengajuan({
         ← Kembali
       </Link>
       {bolehCetak ? (
-        <button type="button" onClick={cetak} className={kelasTombolUtama}>
+        <button type="button" onClick={() => void cetak()} disabled={sibuk || !dariDatabase} className={kelasTombolUtama}>
           <Ikon nama="printer" className="h-[18px] w-[18px]" /> Cetak Laporan
         </button>
       ) : (
@@ -53,6 +62,7 @@ export function ToolbarLaporanPengajuan({
           Hanya Melihat
         </span>
       )}
+      {pesan ? <p role="alert" className="w-full rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{pesan}</p> : null}
     </div>
   );
 }

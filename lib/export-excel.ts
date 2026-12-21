@@ -11,9 +11,30 @@ import type { KegiatanAlokasiPagu, PengajuanRAB } from "./types";
 // (Rp 11.000.000) apa pun bahasa Excel pengguna. Nilai sel tetap angka,
 // jadi total dan hitungan lain di Excel tetap bisa dihitung.
 const FORMAT_RUPIAH = '[$-421]"Rp" #,##0';
-const FORMAT_VOLUME = "[$-421]#,##0.##";
+const FORMAT_VOLUME = "[$-421]#,##0";
 const FORMAT_TANGGAL = "dd mmmm yyyy";
 
+export function teksExcelAman(nilai: string): string {
+  return /^[=+\-@\t\r]/.test(nilai) ? `'${nilai}` : nilai;
+}
+export function tanggalExcel(iso: string): Date {
+  let tahun = 1970, bulan = 1, tanggal = 1;
+  if (/T.*([+-]\d{2}:?\d{2}|Z)$/.test(iso ?? "")) {
+    const d = new Date(iso);
+    if (!Number.isNaN(d.getTime())) {
+      const bagian = new Intl.DateTimeFormat("en-GB", {
+        timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+      }).formatToParts(d);
+      const ambil = (t: string) => Number(bagian.find((b) => b.type === t)?.value);
+      tahun = ambil("year"); bulan = ambil("month"); tanggal = ambil("day");
+    }
+  } else {
+    const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+    if (cocok) { tahun = Number(cocok[1]); bulan = Number(cocok[2]); tanggal = Number(cocok[3]); }
+  }
+  // Tengah hari UTC: tanggal kalender WIB tidak mundur di zona mana pun.
+  return new Date(Date.UTC(tahun, bulan - 1, tanggal, 12));
+}
 function gayaHeader(baris: ExcelJS.Row) {
   baris.eachCell((sel) => {
     sel.font = { bold: true, color: { argb: "FF06392B" } };
@@ -57,16 +78,16 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
   data.forEach((r, i) => {
     const baris = rekap.addRow([
       i + 1,
-      r.kodeRAB,
-      r.judulKegiatan,
-      r.pengaju,
-      r.bidang,
-      r.unitJurusan,
-      r.kategori,
-      new Date(`${r.tanggalPengajuan}T00:00:00`),
-      r.tahunAnggaran,
-      r.status,
-      r.kegiatanSumber ?? "-",
+      teksExcelAman(r.kodeRAB),
+      teksExcelAman(r.judulKegiatan),
+      teksExcelAman(r.pengaju),
+      teksExcelAman(r.bidang),
+      teksExcelAman(r.unitJurusan),
+      teksExcelAman(r.kategori),
+      tanggalExcel(r.tanggalPengajuan),
+      teksExcelAman(r.tahunAnggaran),
+      teksExcelAman(r.status),
+      teksExcelAman(r.kegiatanSumber ?? "Belum tercatat (data lama)"),
       r.semesterKegiatanSumber ?? "-",
       r.totalBiaya,
     ]);
@@ -76,8 +97,10 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
     baris.getCell(13).numFmt = FORMAT_RUPIAH;
   });
 
-  const total = data.reduce((s, r) => s + r.totalBiaya, 0);
-  const barisTotal = rekap.addRow(["", "", "", "", "", "", "", "", "", "", "", "Total", total]);
+  const total = data.filter((r) => teksExcelAman(r.status) === "Terverifikasi")
+    .reduce((s, r) => s + r.totalBiaya, 0);
+  const barisTotal = rekap.addRow(["", "", "", "", "", "", "", "", "", "", "",
+    "Total Terverifikasi", total]);
   barisTotal.font = { bold: true, color: { argb: "FF06392B" } };
   barisTotal.getCell(12).alignment = { horizontal: "right" };
   barisTotal.getCell(13).numFmt = FORMAT_RUPIAH;
@@ -102,13 +125,13 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
   data.forEach((r) => {
     r.detail.forEach((d, i) => {
       const baris = rincian.addRow([
-        r.kodeRAB,
-        r.judulKegiatan,
+        teksExcelAman(r.kodeRAB),
+        teksExcelAman(r.judulKegiatan),
         i + 1,
-        d.kelompok,
-        d.uraian,
+        teksExcelAman(d.kelompok),
+        teksExcelAman(d.uraian),
         d.volume,
-        d.satuan,
+        teksExcelAman(d.satuan),
         d.hargaSatuan,
         d.subtotal,
       ]);
@@ -134,7 +157,7 @@ export async function unduhExcelLaporan(data: PengajuanRAB[], namaFile: string) 
   a.href = url;
   a.download = namaFile;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** Export Excel rekap terpakai per bidang/kegiatan (Bendahara). */
@@ -158,9 +181,9 @@ export async function unduhExcelRekapKegiatan(
   rekap.views = [{ state: "frozen", ySplit: 1 }];
   rekap.autoFilter = { from: "A1", to: "H1" };
   kegiatan.forEach((k, i) => {
-    const baris = rekap.addRow([i + 1, k.bidang ?? "-", k.namaKegiatan,
-      k.semester, k.anggaranKegiatan, k.totalTerpakaiKegiatan,
-      k.sisaAnggaranKegiatan, k.statusPagu ?? "-"]);
+    const baris = rekap.addRow([i + 1, teksExcelAman(k.bidang ?? "-"), teksExcelAman(k.namaKegiatan),
+      teksExcelAman(k.semester), k.anggaranKegiatan, k.totalTerpakaiKegiatan,
+      k.sisaAnggaranKegiatan, teksExcelAman(k.statusPagu ?? "-")]);
     baris.getCell(1).alignment = { horizontal: "center" };
     [5, 6, 7].forEach((c) => { baris.getCell(c).numFmt = FORMAT_RUPIAH; });
   });
@@ -186,9 +209,9 @@ export async function unduhExcelRekapKegiatan(
   rincian.views = [{ state: "frozen", ySplit: 1 }];
   rincian.autoFilter = { from: "A1", to: "H1" };
   pengajuan.forEach((r) => {
-    const baris = rincian.addRow([r.kodeRAB, r.judulKegiatan, r.pengaju,
-      r.bidang, r.kegiatanSumber ?? "-", r.semesterKegiatanSumber ?? "-",
-      new Date(`${r.tanggalPengajuan}T00:00:00`), r.totalBiaya]);
+    const baris = rincian.addRow([teksExcelAman(r.kodeRAB), teksExcelAman(r.judulKegiatan), teksExcelAman(r.pengaju),
+      teksExcelAman(r.bidang), teksExcelAman(r.kegiatanSumber ?? "Belum tercatat (data lama)"), r.semesterKegiatanSumber ?? "-",
+      tanggalExcel(r.tanggalPengajuan), r.totalBiaya]);
     baris.getCell(7).numFmt = FORMAT_TANGGAL;
     baris.getCell(8).numFmt = FORMAT_RUPIAH;
   });
@@ -198,5 +221,5 @@ export async function unduhExcelRekapKegiatan(
   }));
   const a = document.createElement("a");
   a.href = url; a.download = namaFile; a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

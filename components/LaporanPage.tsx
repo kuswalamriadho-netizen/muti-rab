@@ -15,48 +15,57 @@ import {
   BadgeStatus, BarisKosong, JudulKartu, Kartu, KartuRingkasan,
   PilihFilter, Tabel, kelasTombolKedua, kelasTombolUtama,
 } from "./ui";
-import { BENDAHARA, DAFTAR_BIDANG, DAFTAR_STATUS, KEPALA_SEKOLAH, TAHUN_ANGGARAN, penggunaByNama, wakaBidang } from "@/lib/data";
-import { formatRupiah, formatTanggal } from "@/lib/format";
+import { DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN } from "@/lib/data";
+import { formatRupiah, formatTanggal, kunciBulanWib } from "@/lib/format";
+import { usePaguAnggaran } from "@/lib/use-pagu";
+import { PesanError } from "./ui";
 import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/data-pengajuan";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
-import type { Bidang, PengajuanRAB, Role } from "@/lib/types";
+import type { Bidang, Role } from "@/lib/types";
 
 export default function LaporanPage({
-  peran, judul, breadcrumb, keterangan, data, tampilkanBidang = true,
+  peran, judul, breadcrumb, keterangan, tampilkanBidang = true,
   kolomBidang = "Bidang", tampilkanCatatan = false, bolehCetak = true, bolehExport = false,
-  sisaPagu,
 }: {
   peran: Role; judul: string; breadcrumb: string; keterangan: string;
-  data: PengajuanRAB[]; tampilkanBidang?: boolean; kolomBidang?: string;
-  tampilkanCatatan?: boolean; bolehCetak?: boolean; bolehExport?: boolean; sisaPagu: number;
+  tampilkanBidang?: boolean; kolomBidang?: string;
+  tampilkanCatatan?: boolean; bolehCetak?: boolean; bolehExport?: boolean;
 }) {
   const [periode, setPeriode] = useState("Semua Periode");
-  const [tahunAnggaran, setTahunAnggaran] = useState("Semua Tahun Anggaran");
+  const [tahunAnggaran, setTahunAnggaran] = useState(TAHUN_ANGGARAN);
   const [bidang, setBidang] = useState("Semua Bidang");
   const [status, setStatus] = useState("Semua Status");
   const [tanggalCetak, setTanggalCetak] = useState("");
   // Data pengajuan asli dari database (RLS membatasi cakupannya per
   // peran); prop data hanya cadangan contoh bila database belum terbaca.
-  const { daftar: dataDb, sumber: sumberPengajuan } = usePengajuan(data);
+  const { daftar: dataDb, sumber: sumberPengajuan } =
+    usePengajuan([], tahunAnggaran);
+  const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
+  const [sibuk, setSibuk] = useState(false);
+  const [pesanError, setPesanError] = useState<string | null>(null);
+  const [namaSaya, setNamaSaya] = useState("-");
+  const [nbmSaya, setNbmSaya] = useState("-");
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
   const [bidangProfil, setBidangProfil] = useState<string | undefined>(undefined);
   useEffect(() => {
-    setTanggalCetak(formatTanggal(new Date().toISOString().slice(0, 10)));
+    setTanggalCetak(formatTanggal(new Date().toISOString()));
     ambilPejabat().then(setPejabat);
     const profil = ambilProfilLogin();
     if (profil?.bidang) setBidangProfil(profil.bidang);
+    if (profil) { setNamaSaya(profil.nama); setNbmSaya(profil.nbm ?? "-"); }
   }, []);
 
   // Pilihan tahun anggaran dan periode diturunkan dari data nyata,
   // bukan daftar terkunci, supaya filter tidak menyesatkan.
   const daftarTahun = useMemo(
-    () => [...new Set(dataDb.map((r) => r.tahunAnggaran).filter(Boolean))].sort().reverse(),
+    () => [...new Set([...DAFTAR_TAHUN_ANGGARAN,
+      ...dataDb.map((r) => r.tahunAnggaran).filter(Boolean)])].sort().reverse(),
     [dataDb],
   );
   const daftarPeriode = useMemo(() => {
-    const bulan = [...new Set(dataDb.map((r) => r.tanggalPengajuan.slice(0, 7)).filter((b) => /^\d{4}-\d{2}$/.test(b)))].sort().reverse();
+    const bulan = [...new Set(dataDb.map((r) => kunciBulanWib(r.tanggalPengajuan)).filter((b) => /^\d{4}-\d{2}$/.test(b)))].sort().reverse();
     return bulan.map((b) => ({
       nilai: b,
       label: new Date(`${b}-01T00:00:00`).toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
@@ -70,37 +79,53 @@ export default function LaporanPage({
           (bidang === "Semua Bidang" || r.bidang === bidang) &&
           (status === "Semua Status" || r.status === status) &&
           (tahunAnggaran === "Semua Tahun Anggaran" || r.tahunAnggaran === tahunAnggaran) &&
-          (periode === "Semua Periode" || r.tanggalPengajuan.startsWith(periode)),
+          (periode === "Semua Periode" || kunciBulanWib(r.tanggalPengajuan) === periode),
       ),
     [dataDb, bidang, status, periode, tahunAnggaran],
   );
   const labelPeriode = periode === "Semua Periode"
     ? periode
     : daftarPeriode.find((p) => p.nilai === periode)?.label ?? periode;
-  const tahunTampil = tahunAnggaran === "Semua Tahun Anggaran"
-    ? (daftarTahun[0] ?? TAHUN_ANGGARAN)
-    : tahunAnggaran;
+  const tahunTampil = tahunAnggaran;
 
   const totalTerverifikasi = hasil
     .filter((r) => r.status === "Terverifikasi")
     .reduce((s, r) => s + r.totalBiaya, 0);
 
+  const siapAksi = sumberPengajuan === "supabase" && sumberPagu === "supabase" && !sibuk;
+  const catatDulu = async (jenis: string) => {
+    if (!siapAksi) {
+      setPesanError("Data database belum terbaca; cetak/export dinonaktifkan.");
+      return false;
+    }
+    setSibuk(true); setPesanError(null);
+    const tercatat = await catatCetakLaporan({
+      idRAB: null, jenisLaporan: jenis,
+      periode: `${labelPeriode} — ${cakupan} — Tahun Anggaran ${tahunTampil} — Status ${status}`,
+    });
+    if (!tercatat) {
+      setSibuk(false);
+      setPesanError("Riwayat laporan gagal dicatat, aksi dibatalkan. Periksa SQL 20 lalu coba lagi.");
+      return false;
+    }
+    return true;
+  };
   const exportExcel = async () => {
-    // Excel rekap + rincian item mengikuti filter yang sedang tampil.
-    // Library Excel dimuat saat tombol diklik saja.
-    const { unduhExcelLaporan } = await import("@/lib/export-excel");
-    const bidangEfektif =
-      bidang !== "Semua Bidang" ? bidang : peran === "Waka" ? (bidangProfil ?? dataDb[0]?.bidang) : undefined;
-    const cakupan =
-      peran === "Waka" ? `Waka_${(bidangEfektif ?? "Bidang").replaceAll(" ", "_")}`
-      : peran === "Staf/Guru" ? "Staf_Guru"
-      : bidangEfektif ? `Bidang_${bidangEfektif.replaceAll(" ", "_")}`
-      : "Semua_Bidang";
-    const akhiranStatus = status === "Semua Status" ? "" : `_${status}`;
-    await unduhExcelLaporan(
-      hasil,
-      `Laporan_RAB_${cakupan}_${tahunTampil.replace("/", "-")}${akhiranStatus}.xlsx`,
-    );
+    if (!(await catatDulu("Export Excel Rekapitulasi Pengajuan RAB"))) return;
+    try {
+      const { unduhExcelLaporan } = await import("@/lib/export-excel");
+      const bidangEfektif = bidangCetak;
+      const cakupanFile =
+        peran === "Waka" ? `Waka_${(bidangEfektif ?? "Bidang").replaceAll(" ", "_")}`
+        : peran === "Staf/Guru" ? "Staf_Guru"
+        : bidangEfektif ? `Bidang_${bidangEfektif.replaceAll(" ", "_")}`
+        : "Semua_Bidang";
+      const akhiranStatus = status === "Semua Status" ? "" : `_${status.replaceAll(" ", "_")}`;
+      await unduhExcelLaporan(hasil,
+        `Laporan_RAB_${cakupanFile}_${tahunTampil.replace("/", "-")}${akhiranStatus}.xlsx`);
+    } catch {
+      setPesanError("Export Excel gagal dibuat.");
+    } finally { setSibuk(false); }
   };
 
   const dariLaporan =
@@ -125,23 +150,26 @@ export default function LaporanPage({
     : bidangCetak ? `Bidang ${bidangCetak}`
     : "Semua Bidang";
   const totalKeseluruhan = hasil.reduce((s, r) => s + r.totalBiaya, 0);
-  const wakaCetak = bidangCetak ? wakaBidang(bidangCetak as Bidang) : undefined;
-  const pengajuCetak = penggunaByNama(dataDb[0]?.pengaju ?? "");
-  const tandaTanganCetak =
+    const tandaTanganCetak =
     peran === "Waka"
       ? [
-          { peran: "Mengetahui,", jabatan: `WAKA ${bidangCetak ?? ""}`, nama: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nama : undefined) ?? wakaCetak?.nama ?? (bidangCetak ? `Waka ${bidangCetak}` : "-"), nbm: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nbm : undefined) ?? wakaCetak?.nbm ?? "-" },
-          { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? BENDAHARA.nama, nbm: pejabat?.bendahara?.nbm ?? BENDAHARA.nbm },
+          { peran: "Mengetahui,", jabatan: `WAKA ${bidangCetak ?? ""}`, nama: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nama : undefined) ?? (bidangCetak ? `Waka ${bidangCetak}` : "-"), nbm: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nbm : undefined) ?? "-" },
+          { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
         ]
       : peran === "Staf/Guru"
         ? [
-            { peran: "Mengajukan,", jabatan: "Pengaju", nama: dataDb[0]?.pengaju ?? "-", nbm: dataDb[0]?.nbmPengaju ?? pengajuCetak?.nbm ?? "-" },
-            { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? BENDAHARA.nama, nbm: pejabat?.bendahara?.nbm ?? BENDAHARA.nbm },
+            { peran: "Mengajukan,", jabatan: "Pengaju", nama: namaSaya, nbm: nbmSaya },
+            { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
           ]
         : [
-            { peran: "Mengetahui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? KEPALA_SEKOLAH.nama, nbm: pejabat?.kepalaSekolah?.nbm ?? KEPALA_SEKOLAH.nbm },
-            { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? BENDAHARA.nama, nbm: pejabat?.bendahara?.nbm ?? BENDAHARA.nbm },
+            { peran: "Mengetahui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? "-", nbm: pejabat?.kepalaSekolah?.nbm ?? "-" },
+            { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
           ];
+  const sisaPagu = daftarPagu
+    .filter((p) => p.statusPagu === "Disetujui"
+      && (tahunAnggaran === "Semua Tahun Anggaran" || p.tahunAnggaran === tahunAnggaran)
+      && (!bidangCetak || p.bidang === bidangCetak))
+    .reduce((total, p) => total + p.sisaPagu, 0);
   const metaCetak: [string, string][] = [
     ["Periode", labelPeriode],
     ["Jumlah Pengajuan", `${hasil.length} pengajuan`],
@@ -151,13 +179,9 @@ export default function LaporanPage({
     ["Total Sisa Pagu", formatRupiah(sisaPagu)],
   ];
 
-  const cetakRekap = () => {
-    // Catat riwayat cetak rekap di latar, lalu cetak seperti biasa.
-    void catatCetakLaporan({
-      idRAB: null,
-      jenisLaporan: "Laporan Rekapitulasi Pengajuan RAB",
-      periode: `${labelPeriode} — ${cakupan} — Tahun Anggaran ${tahunTampil}`,
-    });
+  const cetakRekap = async () => {
+    if (!(await catatDulu("Laporan Rekapitulasi Pengajuan RAB"))) return;
+    setSibuk(false);
     window.print();
   };
 
@@ -210,10 +234,18 @@ export default function LaporanPage({
             <tfoot>
               <tr className="bg-white font-extrabold uppercase">
                 <td colSpan={8} className="border border-black px-2.5 py-2.5 text-right">
-                  Total Biaya Seluruh Pengajuan
+                  Total Seluruh Status (bukan realisasi)
                 </td>
                 <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">
                   {formatRupiah(totalKeseluruhan)}
+                </td>
+              </tr>
+              <tr className="bg-white font-extrabold uppercase">
+                <td colSpan={8} className="border border-black px-2.5 py-2.5 text-right">
+                  Total Biaya Terverifikasi
+                </td>
+                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">
+                  {formatRupiah(totalTerverifikasi)}
                 </td>
               </tr>
             </tfoot>
@@ -233,6 +265,7 @@ export default function LaporanPage({
       ) : null}
       <div className="no-print space-y-6">
       <p className="-mt-2 text-sm text-[#5F7166]">{keterangan} — {labelSumberPengajuan(sumberPengajuan)}</p>
+      {pesanError ? <PesanError pesan={pesanError} /> : null}
 
       <Kartu className="no-print">
         <JudulKartu judul="Filter Laporan" keterangan="Saring laporan berdasarkan periode, tahun anggaran, bidang, dan status." />
@@ -269,12 +302,12 @@ export default function LaporanPage({
             bolehCetak || bolehExport ? (
               <div className="no-print flex gap-2">
                 {bolehExport ? (
-                  <button type="button" onClick={exportExcel} className={kelasTombolKedua}>
+                  <button type="button" onClick={() => void exportExcel()} disabled={!siapAksi} className={kelasTombolKedua}>
                     <Ikon nama="download" className="h-[18px] w-[18px]" /> Export Excel
                   </button>
                 ) : null}
                 {bolehCetak ? (
-                  <button type="button" onClick={cetakRekap} className={kelasTombolUtama}>
+                  <button type="button" onClick={() => void cetakRekap()} disabled={!siapAksi} className={kelasTombolUtama}>
                     <Ikon nama="printer" className="h-[18px] w-[18px]" /> Cetak PDF
                   </button>
                 ) : null}

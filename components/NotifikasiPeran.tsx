@@ -17,7 +17,7 @@
 // pagu/tambahan menunggu verifikasi, Bendahara monitoring.
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BadgeStatus, JudulKartu, Kartu, PilihFilter, kelasTombolKedua,
   kelasTombolUtama,
@@ -27,8 +27,9 @@ import {
   paguBidangDari,
 } from "@/lib/data-pagu";
 import {
-  ambilNotifikasiSaya, tandaiNotifikasiSayaDibaca,
+  ambilNotifikasiSayaHasil, tandaiNotifikasiSayaDibaca,
 } from "@/lib/data-notifikasi";
+import { PesanError } from "./ui";
 import { ambilSatuPengajuan } from "@/lib/data-pengajuan";
 import { ambilTambahanPagu } from "@/lib/data-tambahan";
 import { DAFTAR_BIDANG } from "@/lib/data";
@@ -41,20 +42,45 @@ import type {
 /** Keadaan notifikasi role ini beserta aksi tandai dibaca. */
 export function useNotifikasi(peran: Role) {
   const [notifikasi, setNotifikasi] = useState<NotifikasiUmum[]>([]);
-  useEffect(() => { ambilNotifikasiSaya(peran).then(setNotifikasi); }, [peran]);
+  const [totalBelumDibaca, setTotalBelumDibaca] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [memuatLagi, setMemuatLagi] = useState(false);
+  const geserRef = useRef(0);
+  const muat = useCallback(async (awal: boolean) => {
+    const geser = awal ? 0 : geserRef.current;
+    if (!awal) setMemuatLagi(true);
+    const hasil = await ambilNotifikasiSayaHasil(peran, 50, geser);
+    setMemuatLagi(false);
+    if (hasil.error) { setError(hasil.error); return; }
+    setError(null);
+    setTotalBelumDibaca(hasil.totalBelumDibaca);
+    setTotal(hasil.total);
+    geserRef.current = geser + hasil.daftar.length;
+    setNotifikasi((lama) => awal ? hasil.daftar : [...lama, ...hasil.daftar]);
+  }, [peran]);
+  useEffect(() => { void muat(true); }, [muat]);
   const tandaiDibaca = async (n: NotifikasiUmum) => {
-    await tandaiNotifikasiSayaDibaca(peran, n);
+    const berhasil = await tandaiNotifikasiSayaDibaca(peran, n);
+    if (!berhasil) { setError("Notifikasi gagal ditandai dibaca."); return; }
+    setTotalBelumDibaca((t) => Math.max(0, t - 1));
     setNotifikasi((lama) => lama.map((x) =>
       x.idNotifikasi === n.idNotifikasi && x.sumber === n.sumber
         ? { ...x, dibacaPada: new Date().toISOString() } : x));
   };
   const tandaiSemuaDibaca = async () => {
-    await tandaiNotifikasiSayaDibaca(peran);
+    if (!window.confirm("Tandai semua notifikasi Anda sebagai sudah dibaca?")) return;
+    const berhasil = await tandaiNotifikasiSayaDibaca(peran);
+    if (!berhasil) { setError("Notifikasi gagal ditandai dibaca."); return; }
+    setTotalBelumDibaca(0);
     setNotifikasi((lama) => lama.map((x) => ({
       ...x, dibacaPada: x.dibacaPada ?? new Date().toISOString(),
     })));
   };
-  return { notifikasi, tandaiDibaca, tandaiSemuaDibaca };
+  return { notifikasi, tandaiDibaca, tandaiSemuaDibaca,
+    totalBelumDibaca, total, error, memuatLagi,
+    muatLagi: () => muat(false),
+    adaLagi: notifikasi.length < total };
 }
 
 const HREF_NOTIFIKASI: Record<Role, string> = {
@@ -72,6 +98,11 @@ function KerangkaPanel({
   onTutup: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    const tutup = (e: KeyboardEvent) => { if (e.key === "Escape") onTutup(); };
+    window.addEventListener("keydown", tutup);
+    return () => window.removeEventListener("keydown", tutup);
+  }, [onTutup]);
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
       role="dialog" aria-modal="true" aria-label={judul}>
@@ -105,7 +136,8 @@ async function muatDetailPagu(
   const { daftar, sumber } = await ambilPaguAnggaran();
   const pagu = paguBidangDari(daftar, notifikasi.bidang, sumber);
   const kegiatan = pagu.idPagu ? await ambilKegiatanAlokasi(pagu.idPagu) : [];
-  const pembukuan = await ambilPembukuanKegiatan(notifikasi.bidang, kegiatan);
+  const pembukuan = await ambilPembukuanKegiatan(notifikasi.bidang, kegiatan)
+    .catch(() => new Map<number, PembukuanKegiatan[]>());
   const perubahan = kegiatan.flatMap((k) =>
     (k.idKegiatan ? pembukuan.get(k.idKegiatan) ?? [] : [])
       .map((p) => ({ ...p, namaKegiatan: k.namaKegiatan })))
@@ -530,18 +562,19 @@ export function KartuNotifikasiTerbaru({
   peran: Role;
   keterangan: string;
 }) {
-  const { notifikasi, tandaiDibaca } = useNotifikasi(peran);
+  const { notifikasi, tandaiDibaca, totalBelumDibaca, error } = useNotifikasi(peran);
   const [detail, setDetail] = useState<NotifikasiUmum | null>(null);
   const belumDibaca = notifikasi.filter((n) => !n.dibacaPada);
   return (
     <Kartu>
       <JudulKartu judul="Notifikasi Terbaru"
         keterangan={keterangan}
-        kanan={belumDibaca.length > 0 ? (
+        kanan={totalBelumDibaca > 0 ? (
           <span className="rounded-full bg-[#FEE2E2] px-3 py-1 text-xs font-extrabold text-[#B91C1C]">
-            {belumDibaca.length} belum dibaca
+            {totalBelumDibaca} belum dibaca
           </span>
         ) : undefined} />
+      {error ? <PesanError pesan={error} /> : null}
       {belumDibaca.length === 0 ? (
         <p className="text-sm text-[#5F7166]">
           Tidak ada notifikasi baru. Notifikasi yang sudah dibaca masuk
@@ -580,11 +613,12 @@ export function IsiHalamanNotifikasi({
   judulKartu: string;
   keterangan: string;
 }) {
-  const { notifikasi, tandaiDibaca, tandaiSemuaDibaca } = useNotifikasi(peran);
+  const { notifikasi, tandaiDibaca, tandaiSemuaDibaca, totalBelumDibaca,
+    error, adaLagi, memuatLagi, muatLagi } = useNotifikasi(peran);
   const [filterBidang, setFilterBidang] = useState("Semua Bidang");
   const [filterStatus, setFilterStatus] = useState("Belum Dibaca");
   const [detail, setDetail] = useState<NotifikasiUmum | null>(null);
-  const belumDibaca = notifikasi.filter((n) => !n.dibacaPada).length;
+  const belumDibaca = totalBelumDibaca;
   const hasil = notifikasi.filter((n) =>
     (peran !== "Bendahara" || filterBidang === "Semua Bidang"
       || n.bidang === filterBidang)
@@ -612,6 +646,7 @@ export function IsiHalamanNotifikasi({
         </div>
       </Kartu>
 
+      {error ? <PesanError pesan={error} /> : null}
       {hasil.length === 0 ? (
         <Kartu>
           <p className="py-4 text-center text-sm text-[#5F7166]">
@@ -630,6 +665,13 @@ export function IsiHalamanNotifikasi({
         </div>
       )}
 
+      {adaLagi ? (
+        <button type="button" disabled={memuatLagi}
+          onClick={() => void muatLagi()}
+          className={`${kelasTombolKedua} w-full justify-center`}>
+          {memuatLagi ? "Memuat…" : "Muat Notifikasi Berikutnya"}
+        </button>
+      ) : null}
       {detail ? (
         <PanelDetailNotifikasi notifikasi={detail} peran={peran}
           onTutup={() => setDetail(null)} />

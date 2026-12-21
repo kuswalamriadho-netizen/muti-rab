@@ -17,9 +17,6 @@ import { periksaSesiLogin, type ProfilLogin } from "@/lib/auth";
 import { ToolbarLaporanPengajuan } from "./CetakPengajuan";
 import KopSekolah from "./KopSekolah";
 import {
-  BENDAHARA, KEPALA_SEKOLAH, pengajuanRAB, penggunaByNama, wakaBidang,
-} from "@/lib/data";
-import {
   ambilPejabat, ambilSatuPengajuan, labelSumberPengajuan,
   type DaftarPejabat, type SumberDataPengajuan,
 } from "@/lib/data-pengajuan";
@@ -81,7 +78,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
         setRab(dariDb);
         setSumber("supabase");
       } else {
-        setRab(pengajuanRAB.find((r) => r.idRAB === id) ?? null);
+        setRab(null);
         setSumber("dummy");
       }
     });
@@ -92,7 +89,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
   // Boleh cetak ditentukan role sesi login, bukan parameter URL.
   // Sejak revisi peran 21 Desember 2026 Kepala Sekolah ikut mencetak
   // laporan, sama seperti Bendahara, Waka, dan Staf/Guru pengaju.
-  const bolehCetak = profil !== null;
+  const bolehCetak = profil !== null && sumber === "supabase";
   const hrefKembali = TUJUAN_KEMBALI[dari] ?? "/bendahara/laporan";
 
   if (memeriksaSesi) {
@@ -116,8 +113,8 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     );
   }
 
-  const waka = wakaBidang(rab.bidang);
-  const pengaju = penggunaByNama(rab.pengaju);
+  const totalRincian = rab.detail.reduce((t, d) => t + d.subtotal, 0);
+  const totalCocok = totalRincian === rab.totalBiaya;
   const kelompok = kelompokkan(rab.detail);
 
   const metaKiri: [string, string][] = [
@@ -135,10 +132,10 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
   ];
 
   const tandaTangan = [
-    { peran: "Menyetujui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? KEPALA_SEKOLAH.nama, nbm: pejabat?.kepalaSekolah?.nbm ?? KEPALA_SEKOLAH.nbm },
-    { peran: "Mengetahui,", jabatan: `WAKA ${rab.bidang}`, nama: pejabat?.wakaBidang[rab.bidang as Bidang]?.nama ?? waka?.nama ?? `Waka ${rab.bidang}`, nbm: pejabat?.wakaBidang[rab.bidang as Bidang]?.nbm ?? waka?.nbm ?? "-" },
-    { peran: "Mencairkan,", jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? BENDAHARA.nama, nbm: pejabat?.bendahara?.nbm ?? BENDAHARA.nbm },
-    { peran: "Mengajukan,", jabatan: "Pengaju", nama: rab.pengaju, nbm: rab.nbmPengaju ?? pengaju?.nbm ?? "-" },
+    { peran: "Mengetahui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? "-", nbm: pejabat?.kepalaSekolah?.nbm ?? "-" },
+    { peran: rab.status === "Terverifikasi" ? "Menyetujui," : "Mengetahui,", jabatan: `WAKA ${rab.bidang}`, nama: pejabat?.wakaBidang[rab.bidang as Bidang]?.nama ?? `Waka ${rab.bidang}`, nbm: pejabat?.wakaBidang[rab.bidang as Bidang]?.nbm ?? "-" },
+    { peran: "Mengetahui,", jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
+    { peran: "Mengajukan,", jabatan: "Pengaju", nama: rab.pengaju, nbm: rab.nbmPengaju ?? "-" },
   ];
 
   const sel = "border border-black px-3 py-2.5";
@@ -146,10 +143,11 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
 
   return (
     <main className="min-h-screen bg-[#E8F0EA] px-4 py-8 print:min-h-0 print:bg-white print:p-0">
-      <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={bolehCetak}
+      <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={bolehCetak && totalCocok}
         idRAB={rab.idRAB} dariDatabase={sumber === "supabase"} />
       <p className="no-print mx-auto mb-4 w-full max-w-[210mm] text-[13px] text-[#5F7166]">
         {labelSumberPengajuan(sumber)}
+        {!totalCocok ? " Total rincian tidak sama dengan total pengajuan; cetak dinonaktifkan." : ""}
       </p>
 
       <article className="lembar-laporan mx-auto w-full max-w-[210mm] bg-white p-[16mm] text-black shadow-[0_12px_32px_rgba(6,57,43,0.12)] print:max-w-none print:p-0 print:shadow-none">

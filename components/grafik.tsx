@@ -1,23 +1,23 @@
 // Grafik batang Pagu vs Terpakai dan tabel rekapitulasi pagu,
 // dipakai bersama dashboard Bendahara dan Kepala Sekolah.
 
-import { paguAnggaran as paguDummy } from "@/lib/data";
+import { TAHUN_ANGGARAN } from "@/lib/data";
 import type { PaguAnggaran } from "@/lib/types";
 import { formatRupiah } from "@/lib/format";
 import { BadgeStatusPagu, JudulKartu, Kartu, ProgressPagu, Tabel } from "./ui";
 
-export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
+export function GrafikPagu({ data = [] }: { data?: PaguAnggaran[] }) {
   const paguAnggaran = data;
   // Batang pagu mengikuti total kegiatan yang sudah disetujui
   // Kepala Sekolah; alokasi draft/diajukan belum dihitung.
   const paguDisetujui = (p: PaguAnggaran) =>
     p.statusPagu === "Disetujui" ? p.jumlahPagu : 0;
   const maks = Math.max(1, ...paguAnggaran.map(
-    (p) => Math.max(paguDisetujui(p), p.totalTerpakai)));
+    (p) => Math.max(paguDisetujui(p), p.statusPagu === "Disetujui" ? p.totalTerpakai : 0)));
   return (
     <Kartu>
       <JudulKartu judul="Pagu vs Terpakai per Bidang"
-        keterangan="Perbandingan pagu disetujui Kepala Sekolah dan realisasi anggaran Tahun Anggaran 2026/2027"
+        keterangan={`Perbandingan pagu disetujui Kepala Sekolah dan realisasi anggaran Tahun Anggaran ${TAHUN_ANGGARAN}`}
         kanan={
           <div className="flex items-center gap-4 text-xs font-semibold text-[#5F7166]">
             <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-[#CFE8D9]" /> Pagu Anggaran</span>
@@ -26,9 +26,9 @@ export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
         } />
       <div className="flex h-56 items-end gap-3 border-b border-[#DCE8DF] px-1 pt-2 sm:gap-6">
         {paguAnggaran.map((p) => (
-          <div key={p.idPagu} className="flex flex-1 items-end justify-center gap-1.5" title={`${p.bidang}: pagu disetujui ${formatRupiah(paguDisetujui(p))}, terpakai ${formatRupiah(p.totalTerpakai)}`}>
+          <div key={p.idPagu} className="flex flex-1 items-end justify-center gap-1.5" title={`${p.bidang}: pagu disetujui ${formatRupiah(paguDisetujui(p))}, terpakai ${formatRupiah(p.statusPagu === "Disetujui" ? p.totalTerpakai : 0)}`}>
             <div className="w-6 rounded-t-md bg-[#CFE8D9] sm:w-9" style={{ height: `${(paguDisetujui(p) / maks) * 100}%` }} />
-            <div className="w-6 rounded-t-md bg-[#0B6B4F] sm:w-9" style={{ height: `${(p.totalTerpakai / maks) * 100}%` }} />
+            <div className="w-6 rounded-t-md bg-[#0B6B4F] sm:w-9" style={{ height: `${((p.statusPagu === "Disetujui" ? p.totalTerpakai : 0) / maks) * 100}%` }} />
           </div>
         ))}
       </div>
@@ -41,7 +41,7 @@ export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
   );
 }
 
-export function TabelRekapPagu({ denganTahun = false, data = paguDummy }: { denganTahun?: boolean; data?: PaguAnggaran[] }) {
+export function TabelRekapPagu({ denganTahun = false, data = [] }: { denganTahun?: boolean; data?: PaguAnggaran[] }) {
   const paguAnggaran = data;
   const kolom = denganTahun
     ? ["Tahun Anggaran", "Bidang", "Pagu Disetujui", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai", "Status Pagu"]
@@ -53,9 +53,9 @@ export function TabelRekapPagu({ denganTahun = false, data = paguDummy }: { deng
           {denganTahun ? <td>{p.tahunAnggaran}</td> : null}
           <td className="font-semibold text-[#0F2E24]">{p.bidang}</td>
           <td className="text-right tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.jumlahPagu : 0)}</td>
-          <td className="text-right tabular-nums">{formatRupiah(p.totalTerpakai)}</td>
-          <td className="text-right font-semibold tabular-nums">{formatRupiah(Math.max(0, p.sisaPagu))}</td>
-          <td><ProgressPagu persen={p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>
+          <td className="text-right tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.totalTerpakai : 0)}</td>
+          <td className="text-right font-semibold tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.sisaPagu : 0)}</td>
+          <td><ProgressPagu persen={p.statusPagu === "Disetujui" && p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>
           <td><BadgeStatusPagu status={p.statusPagu} /></td>
         </tr>
       ))}
