@@ -168,7 +168,7 @@ export default function AnggaranStaf() {
       {detail ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="judul-detail-rab" className="text-lg font-extrabold text-[#0F2E24]">
@@ -200,29 +200,47 @@ export default function AnggaranStaf() {
                 </p>
               ) : null}
             </div>
-            <div className="mt-4">
-              <Tabel kolom={["Kelompok", "Uraian", "Volume", "Harga Satuan", "Subtotal"]}>
-                {detail.detail.length === 0 ? (
-                  <tr><td colSpan={5} className="py-5 text-center text-sm text-[#5F7166]">
-                    Belum ada rincian item pada pengajuan ini.
-                  </td></tr>
-                ) : null}
-                {detail.detail.map((d) => (
-                  <tr key={d.idDetail}>
-                    <td className="font-semibold text-[#0F2E24]">{d.kelompok}</td>
-                    <td>{d.uraian}</td>
-                    <td className="whitespace-nowrap tabular-nums">{d.volume} {d.satuan}</td>
-                    <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(d.hargaSatuan)}</td>
-                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(d.subtotal)}</td>
+            <div className="mt-4 overflow-hidden rounded-xl border border-[#DCE8DF]">
+              <table className="w-full table-fixed border-collapse text-sm">
+                <colgroup>
+                  <col className="w-[18%]" />
+                  <col className="w-[28%]" />
+                  <col className="w-[16%]" />
+                  <col className="w-[19%]" />
+                  <col className="w-[19%]" />
+                </colgroup>
+                <thead>
+                  <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
+                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Kelompok</th>
+                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Uraian</th>
+                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Volume</th>
+                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Harga Satuan</th>
+                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Subtotal</th>
                   </tr>
-                ))}
-                <tr>
-                  <td colSpan={4} className="text-right font-extrabold">Total Biaya</td>
-                  <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
-                    {formatRupiah(detail.totalBiaya)}
-                  </td>
-                </tr>
-              </Tabel>
+                </thead>
+                <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&>tr:hover]:bg-[#F2F8F4] [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle">
+                  {detail.detail.length === 0 ? (
+                    <tr><td colSpan={5} className="py-5 text-center text-sm text-[#5F7166]">
+                      Belum ada rincian item pada pengajuan ini.
+                    </td></tr>
+                  ) : null}
+                  {detail.detail.map((d) => (
+                    <tr key={d.idDetail}>
+                      <td className="break-words font-semibold text-[#0F2E24]">{d.kelompok}</td>
+                      <td className="break-words">{d.uraian}</td>
+                      <td className="break-words tabular-nums">{d.volume} {d.satuan}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(d.hargaSatuan)}</td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(d.subtotal)}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={4} className="text-right font-extrabold">Total Biaya</td>
+                    <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                      {formatRupiah(detail.totalBiaya)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
             {detail.catatanWaka ? (
               <p className="mt-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
