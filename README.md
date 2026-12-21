@@ -25,7 +25,8 @@ pagu tidak berubah, dan yang sudah Terverifikasi tidak bisa ditarik.
 Fitur ini membutuhkan skrip `Fitur_Tarik_Pengajuan_MUTI-RAB.sql`
 dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
 status `ditarik`, dan kebijakan RLS penarikan).
-Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
+Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan
+Verifikasi RAB Waka,
 laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
 Waka menyusun **Perencanaan Anggaran** bidangnya sendiri per **Kegiatan**
 per semester (tabel `kegiatan_alokasi_pagu`): di dalam tiap kegiatan
@@ -137,8 +138,9 @@ memberi label jujur di halamannya.
   bisa diklik membuka rincian beserta pembukuan pengalihan/tambahan
   di dalam rincian tiap kegiatan, Perencanaan Anggaran per kegiatan per
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
-  Anggaran sesudah pagu disetujui), Anggaran, Verifikasi Pengajuan,
-  Laporan. Bidang mengikuti profil akun yang login; Waka menyusun
+  Anggaran sesudah pagu disetujui), Verifikasi RAB (daftar pengajuan
+  guru bidangnya beserta detail verifikasinya), Laporan. Bidang
+  mengikuti profil akun yang login; Waka menyusun
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
   antar kegiatan bidangnya.

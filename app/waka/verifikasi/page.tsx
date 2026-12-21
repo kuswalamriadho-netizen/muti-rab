@@ -1,7 +1,7 @@
 "use client";
 
 // Verifikasi pengajuan Waka: pengajuan yang dipilih dari daftar
-// Anggaran/Dashboard (?id=<id_rab>) dimuat dari database, keputusan
+// Verifikasi RAB/Dashboard (?id=<id_rab>) dimuat dari database, keputusan
 // Setujui/Revisi/Tolak + catatan disimpan ke tabel verifikasi dan
 // status pengajuan diubah. Tanpa ?id, pengajuan berstatus Diajukan
 // pertama di bidang Waka yang ditampilkan. Bila database belum
@@ -152,7 +152,7 @@ export default function VerifikasiWaka() {
   ];
 
   return (
-    <AppShell peran="Waka" judul="Detail Pengajuan RAB" breadcrumb="Beranda / Anggaran / Detail Pengajuan">
+    <AppShell peran="Waka" judul="Detail Pengajuan RAB" breadcrumb="Beranda / Verifikasi RAB / Detail Pengajuan">
       <div className="-mt-2 flex flex-wrap items-center gap-3">
         <Link href="/waka/anggaran" className="inline-flex items-center gap-1 text-sm font-bold text-[#0B6B4F] hover:underline">
           <Ikon nama="back" className="h-4 w-4" /> Kembali
@@ -282,7 +282,7 @@ export default function VerifikasiWaka() {
             {status === "Revisi" ? " Pengaju memperbaikinya lalu mengajukan ulang." : null}
             {status === "Ditolak" ? " Pengaju harus membuat pengajuan baru." : null}
           {status === "Ditarik Pengaju"
-            ? " Pengaju menarik sendiri pengajuan ini sebelum diverifikasi; alasannya tercatat di daftar Anggaran."
+            ? " Pengaju menarik sendiri pengajuan ini sebelum diverifikasi; alasannya tercatat di daftar Verifikasi RAB."
             : null}
           </p>
         ) : null}

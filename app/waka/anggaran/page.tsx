@@ -11,7 +11,7 @@ import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 
-export default function AnggaranWaka() {
+export default function VerifikasiRABWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
   const [status, setStatus] = useState("Semua Status");
@@ -25,7 +25,7 @@ export default function AnggaranWaka() {
     [daftar, status],
   );
   return (
-    <AppShell peran="Waka" judul="Anggaran" breadcrumb={`Beranda / Anggaran • Pengajuan RAB Bidang ${namaBidang}`}>
+    <AppShell peran="Waka" judul="Verifikasi RAB" breadcrumb={`Beranda / Verifikasi RAB • Pengajuan RAB Bidang ${namaBidang}`}>
       <Kartu>
         <JudulKartu judul={`Pengajuan RAB Bidang ${namaBidang}`}
           keterangan={`Pengajuan yang masuk ke bidang ${namaBidang} dan menjadi tanggung jawab verifikasi Waka ${namaBidang}. — ${labelSumberPengajuan(sumber)}`}
