@@ -1,11 +1,13 @@
 // Data pagu anggaran asli dari Supabase.
 //
 // Aturan peran revisi 21 Desember 2026:
-// - Waka menyusun Alokasi Anggaran bidangnya sendiri per Kegiatan:
-//   kegiatan dipecah dulu, di dalam tiap kegiatan dirincikan
-//   kebutuhan anggarannya, subtotal per kegiatan, lalu total pagu
-//   adalah jumlah subtotal semua kegiatan. Pagu dimulai dari
-//   kosong (Rp 0) dan diajukan ke Kepala Sekolah.
+// - Waka menyusun Alokasi Anggaran bidangnya sendiri per Kegiatan
+//   per semester: di dalam tiap kegiatan dirincikan kebutuhan
+//   beserta jumlah anggarannya langsung, tanpa volume/satuan/
+//   harga satuan. Subtotal per kegiatan adalah jumlah rincian
+//   itu, lalu total pagu adalah jumlah subtotal semua kegiatan.
+//   Pagu dimulai dari kosong (Rp 0) dan diajukan ke Kepala
+//   Sekolah. Volume/satuan/harga satuan hanya ada di RAB guru.
 // - Kepala Sekolah memverifikasi pagu semua bidang (Setujui Pagu /
 //   Minta Revisi dengan catatan) melihat rincian per kegiatan.
 // - Bendahara hanya memonitoring dan melihat rincian terpakai;
@@ -15,9 +17,11 @@
 //
 // Query kosong adalah keadaan asli (alokasi belum disusun Waka);
 // data contoh hanya cadangan bila Supabase belum terhubung/error.
-// Sebelum SQL 09 (Alokasi_Per_Kegiatan_MUTI-RAB.sql) dijalankan,
-// tabel kegiatan belum ada: rincian lama dibaca sebagai satu
-// kegiatan dan penyimpanan memberi pesan jujur menjalankan SQL 09.
+// Sebelum SQL 12 (Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql)
+// dijalankan, kolom jumlah_anggaran belum ada: rincian lama
+// dibaca dari subtotal lamanya dan penyimpanan memakai cadangan
+// volume 1, satuan Paket, harga_satuan = jumlah anggaran, dengan
+// pesan jujur di hasil simpan. Tampilan tetap tanpa volume.
 // total_terpakai adalah riwayat pengajuan terverifikasi dan tetap
 // tercatat walau pagu dikosongkan; sisa pagu tampil tidak negatif.
 
@@ -132,6 +136,11 @@ export const PESAN_SQL11 =
   "Pastikan skrip Logika_Anggaran_Kegiatan_MUTI-RAB.sql (SQL 11) sudah " +
   "dijalankan di SQL Editor Supabase dan tabel pengalihan_anggaran serta " +
   "notifikasi_bendahara sudah diekspos di Data API (10 of 10), lalu coba lagi.";
+export const PESAN_SQL12 =
+  "Skrip Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql (SQL 12) belum " +
+  "dijalankan di SQL Editor Supabase, jadi jumlah anggaran rincian " +
+  "sementara disimpan memakai kolom lama. Jalankan SQL 12 sekali " +
+  "supaya rincian alokasi tersimpan langsung sebagai jumlah anggaran.";
 const PESAN_SQL09 =
   "Fitur alokasi per kegiatan belum bisa disimpan ke database. " +
   "Pastikan skrip Alokasi_Per_Kegiatan_MUTI-RAB.sql (SQL 09) sudah " +
@@ -155,24 +164,38 @@ async function profilLogin() {
 export async function ambilDetailAlokasi(idPagu: number): Promise<DetailAlokasiPagu[]> {
   if (!supabase || !idPagu) return [];
   try {
+    // Bentuk final SQL 12: kebutuhan + jumlah_anggaran langsung.
     let hasil = await supabase.from("detail_alokasi_pagu")
-      .select("id_detail_alokasi, id_kegiatan, kebutuhan, volume, satuan, harga_satuan, subtotal")
+      .select("id_detail_alokasi, id_kegiatan, kebutuhan, jumlah_anggaran")
       .eq("id_pagu", idPagu).order("id_detail_alokasi", { ascending: true });
     if (hasil.error) {
-      // Sebelum SQL 09 kolom id_kegiatan belum ada.
+      // Sebelum SQL 12: jumlah anggaran dibaca dari subtotal lama
+      // (volume x harga satuan), tetap ditampilkan tanpa volume.
       hasil = await supabase.from("detail_alokasi_pagu")
-        .select("id_detail_alokasi, kebutuhan, volume, satuan, harga_satuan, subtotal")
+        .select("id_detail_alokasi, id_kegiatan, kebutuhan, subtotal")
+        .eq("id_pagu", idPagu).order("id_detail_alokasi", { ascending: true }) as typeof hasil;
+    }
+    if (hasil.error) {
+      // Sebelum SQL 09 kolom id_kegiatan juga belum ada.
+      hasil = await supabase.from("detail_alokasi_pagu")
+        .select("id_detail_alokasi, kebutuhan, subtotal")
         .eq("id_pagu", idPagu).order("id_detail_alokasi", { ascending: true }) as typeof hasil;
     }
     const { data, error } = hasil;
     if (error || !data) return [];
-    return data.map((b) => ({
-      idDetailAlokasi: b.id_detail_alokasi,
-      idKegiatan: (b as { id_kegiatan?: number | null }).id_kegiatan ?? null,
-      kebutuhan: b.kebutuhan,
-      volume: Number(b.volume), satuan: b.satuan,
-      hargaSatuan: Number(b.harga_satuan), subtotal: Number(b.subtotal),
-    }));
+    return data.map((b) => {
+      const baris = b as unknown as {
+        id_detail_alokasi: number; id_kegiatan?: number | null;
+        kebutuhan: string; jumlah_anggaran?: number | string | null;
+        subtotal?: number | string | null;
+      };
+      return {
+        idDetailAlokasi: baris.id_detail_alokasi,
+        idKegiatan: baris.id_kegiatan ?? null,
+        kebutuhan: baris.kebutuhan,
+        jumlahAnggaran: Number(baris.jumlah_anggaran ?? baris.subtotal ?? 0),
+      };
+    });
   } catch { return []; }
 }
 
@@ -201,7 +224,7 @@ function petakanKegiatan(
 ): KegiatanAlokasiPagu {
   const rincianKegiatan = rincian.filter((r) => r.idKegiatan === k.id_kegiatan);
   const subtotal = rincianKegiatan.reduce(
-    (t, r) => t + (Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0), 0);
+    (t, r) => t + (Number(r.jumlahAnggaran) || 0), 0);
   const anggaran = k.anggaran_kegiatan == null
     ? subtotal : Number(k.anggaran_kegiatan);
   const terpakai = Number(k.total_terpakai_kegiatan ?? 0);
@@ -249,9 +272,9 @@ export async function ambilKegiatanAlokasi(
     if (!data) {
       return rincian.length > 0
         ? [{ namaKegiatan: "Kegiatan Alokasi", semester: "Ganjil", urutan: 1,
-            anggaranKegiatan: rincian.reduce((t, r) => t + r.subtotal, 0),
+            anggaranKegiatan: rincian.reduce((t, r) => t + r.jumlahAnggaran, 0),
             totalTerpakaiKegiatan: 0,
-            sisaAnggaranKegiatan: rincian.reduce((t, r) => t + r.subtotal, 0),
+            sisaAnggaranKegiatan: rincian.reduce((t, r) => t + r.jumlahAnggaran, 0),
             rincian }]
         : [];
     }
@@ -259,7 +282,7 @@ export async function ambilKegiatanAlokasi(
     const tanpaKegiatan = rincian.filter(
       (r) => !kegiatan.some((k) => k.idKegiatan === r.idKegiatan));
     if (tanpaKegiatan.length > 0) {
-      const subtotal = tanpaKegiatan.reduce((t, r) => t + r.subtotal, 0);
+      const subtotal = tanpaKegiatan.reduce((t, r) => t + r.jumlahAnggaran, 0);
       kegiatan.push({ namaKegiatan: "Kegiatan Alokasi", semester: "Ganjil",
         urutan: kegiatan.length + 1, anggaranKegiatan: subtotal,
         totalTerpakaiKegiatan: 0, sisaAnggaranKegiatan: subtotal,
@@ -290,7 +313,7 @@ export async function ambilSemuaKegiatan(
 
 export function subtotalKegiatan(k: KegiatanAlokasiPagu): number {
   return k.rincian.reduce(
-    (s, r) => s + (Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0), 0);
+    (s, r) => s + (Number(r.jumlahAnggaran) || 0), 0);
 }
 
 /**
@@ -309,23 +332,23 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     semester: k.semester ?? "Ganjil", urutan: i + 1,
     totalTerpakaiKegiatan: Number(k.totalTerpakaiKegiatan ?? 0),
     rincian: k.rincian.map((r) => ({
-      kebutuhan: r.kebutuhan.trim(), volume: Number(r.volume),
-      satuan: r.satuan.trim(), hargaSatuan: Number(r.hargaSatuan),
-    })).filter((r) => r.kebutuhan || r.volume > 0 || r.hargaSatuan > 0),
+      kebutuhan: r.kebutuhan.trim(),
+      jumlahAnggaran: Number(r.jumlahAnggaran),
+    })).filter((r) => r.kebutuhan || r.jumlahAnggaran > 0),
   })).filter((k) => k.namaKegiatan || k.rincian.length > 0);
   if (kegiatan.length === 0)
     return { berhasil: false, pesan: "Tambahkan minimal satu kegiatan terlebih dahulu." };
   if (kegiatan.some((k) => !k.namaKegiatan))
     return { berhasil: false, pesan: "Setiap kegiatan wajib diberi nama kegiatan." };
   if (kegiatan.some((k) => k.rincian.some(
-    (r) => !r.kebutuhan || !(r.volume > 0) || !r.satuan || !(r.hargaSatuan > 0))))
-    return { berhasil: false, pesan: "Setiap baris rincian wajib berisi kebutuhan, volume, satuan, dan harga satuan yang lebih besar dari nol." };
+    (r) => !r.kebutuhan || !(r.jumlahAnggaran > 0))))
+    return { berhasil: false, pesan: "Setiap baris rincian wajib berisi nama kebutuhan dan jumlah anggaran yang lebih besar dari nol." };
   if (ajukan && kegiatan.some((k) => k.rincian.length === 0))
     return { berhasil: false, pesan: "Setiap kegiatan wajib memiliki minimal satu rincian kebutuhan sebelum pagu diajukan." };
   const total = kegiatan.reduce(
-    (s, k) => s + k.rincian.reduce((t, r) => t + r.volume * r.hargaSatuan, 0), 0);
+    (s, k) => s + k.rincian.reduce((t, r) => t + r.jumlahAnggaran, 0), 0);
   const kegiatanDiBawahTerpakai = kegiatan.find((k) =>
-    k.rincian.reduce((t, r) => t + r.volume * r.hargaSatuan, 0)
+    k.rincian.reduce((t, r) => t + r.jumlahAnggaran, 0)
       < k.totalTerpakaiKegiatan);
   if (kegiatanDiBawahTerpakai)
     return { berhasil: false, pesan: `Anggaran kegiatan "${kegiatanDiBawahTerpakai.namaKegiatan}" tidak bisa lebih kecil dari yang sudah terpakai (${formatRupiah(kegiatanDiBawahTerpakai.totalTerpakaiKegiatan)}). Naikkan rincian kegiatan itu.` };
@@ -363,6 +386,7 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     // dihapus Waka hanya benar-benar dihapus bila belum terpakai
     // (trigger database menolak penghapusan yang sudah terpakai).
     const kegiatanLama = await ambilKegiatanAlokasi(idPagu);
+    let memakaiCadanganSql12 = false;
     const tulisKegiatan = async (
       daftar: typeof kegiatan,
     ): Promise<boolean> => {
@@ -378,7 +402,7 @@ export async function simpanAlokasiWaka(bidang: Bidang,
       }
       for (const k of daftar) {
         const anggaran = k.rincian.reduce(
-          (t, r) => t + r.volume * r.hargaSatuan, 0);
+          (t, r) => t + r.jumlahAnggaran, 0);
         const kolom = { id_pagu: idPagu, nama_kegiatan: k.namaKegiatan,
           semester: semesterKeDb(k.semester), urutan: k.urutan,
           anggaran_kegiatan: anggaran };
@@ -401,13 +425,27 @@ export async function simpanAlokasiWaka(bidang: Bidang,
           .eq("id_kegiatan", idKegiatan);
         if (errorHapusRincian) return false;
         if (k.rincian.length > 0) {
+          // Bentuk final SQL 12: kebutuhan + jumlah_anggaran.
           const { error: errorRincian } = await supabase
             .from("detail_alokasi_pagu")
             .insert(k.rincian.map((r) => ({ id_pagu: idPagu,
-              id_kegiatan: idKegiatan,
-              kebutuhan: r.kebutuhan, volume: r.volume,
-              satuan: r.satuan, harga_satuan: r.hargaSatuan })));
-          if (errorRincian) return false;
+              id_kegiatan: idKegiatan, kebutuhan: r.kebutuhan,
+              jumlah_anggaran: r.jumlahAnggaran })));
+          if (errorRincian) {
+            // Cadangan sebelum SQL 12: kolom jumlah_anggaran belum
+            // ada atau kolom lama masih wajib diisi, jadi jumlah
+            // anggaran disimpan sebagai harga_satuan volume 1
+            // satuan Paket. Tampilan tetap tanpa volume dan hasil
+            // simpan menyebut cadangan ini dengan jujur.
+            const { error: errorCadangan } = await supabase
+              .from("detail_alokasi_pagu")
+              .insert(k.rincian.map((r) => ({ id_pagu: idPagu,
+                id_kegiatan: idKegiatan, kebutuhan: r.kebutuhan,
+                volume: 1, satuan: "Paket",
+                harga_satuan: r.jumlahAnggaran })));
+            if (errorCadangan) return false;
+            memakaiCadanganSql12 = true;
+          }
         }
       }
       return true;
@@ -418,11 +456,11 @@ export async function simpanAlokasiWaka(bidang: Bidang,
         semester: k.semester, urutan: i + 1,
         totalTerpakaiKegiatan: k.totalTerpakaiKegiatan,
         rincian: k.rincian.map((r) => ({
-          kebutuhan: r.kebutuhan, volume: Number(r.volume),
-          satuan: r.satuan, hargaSatuan: Number(r.hargaSatuan),
+          kebutuhan: r.kebutuhan,
+          jumlahAnggaran: Number(r.jumlahAnggaran),
         })),
       })));
-      return { berhasil: false, pesan: `${PESAN_SQL11} Susunan kegiatan lama dipulihkan.` };
+      return { berhasil: false, pesan: `${PESAN_SQL12} Susunan kegiatan lama dipulihkan.` };
     }
     const { data: berubah, error } = await supabase.from("pagu_anggaran")
       .update({ jumlah_pagu: total, status_pagu: statusBaru,
@@ -434,9 +472,11 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     if (!berubah || berubah.length === 0)
       return { berhasil: false, pesan: `Pagu bidang ${bidang} tidak bisa diubah karena statusnya sudah berubah. Muat ulang halaman ini.` };
     janjiPagu = null;
-    return { berhasil: true, pesan: ajukan
+    const catatanCadangan = memakaiCadanganSql12 ? ` ${PESAN_SQL12}` : "";
+    return { berhasil: true, pesan: (ajukan
       ? `Alokasi pagu bidang ${bidang} sebesar ${formatRupiah(total)} diajukan ke Kepala Sekolah dan tersimpan di database.`
-      : `Draft alokasi pagu bidang ${bidang} tersimpan di database.` };
+      : `Draft alokasi pagu bidang ${bidang} tersimpan di database.`)
+      + catatanCadangan };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 

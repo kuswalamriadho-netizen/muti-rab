@@ -46,17 +46,17 @@ export interface PaguAnggaran {
   catatanVerifikasiPagu?: string | null;
 }
 
-// Satu baris rincian kebutuhan di dalam satu kegiatan alokasi;
-// subtotal kegiatan adalah jumlah rincian ini, dan total pagu
-// adalah jumlah subtotal semua kegiatan Waka bidang itu.
+// Satu baris rincian kebutuhan di dalam satu kegiatan alokasi.
+// Koreksi final: Waka langsung menetapkan jumlah anggaran tiap
+// kebutuhan, tanpa volume/satuan/harga satuan (volume hanya ada
+// di rincian item RAB guru). Subtotal kegiatan adalah jumlah
+// rincian ini, dan total pagu adalah jumlah subtotal semua
+// kegiatan Waka bidang itu.
 export interface DetailAlokasiPagu {
   idDetailAlokasi?: number;
   idKegiatan?: number | null;
   kebutuhan: string;
-  volume: number;
-  satuan: string;
-  hargaSatuan: number;
-  subtotal: number;
+  jumlahAnggaran: number;
 }
 
 export type SemesterKegiatan = "Ganjil" | "Genap";

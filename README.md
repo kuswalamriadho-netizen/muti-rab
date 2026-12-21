@@ -28,10 +28,13 @@ status `ditarik`, dan kebijakan RLS penarikan).
 Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
 laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
 Waka menyusun **Alokasi Anggaran** bidangnya sendiri per **Kegiatan**
-(tabel `kegiatan_alokasi_pagu`): kegiatan dipecah dulu, di dalam tiap
-kegiatan dirincikan kebutuhan anggarannya di tabel
-`detail_alokasi_pagu`, subtotal per kegiatan, lalu Total Pagu Diajukan
-adalah jumlah subtotal semua kegiatan, dan pagu itu diajukan; **Kepala Sekolah memverifikasi pagu** semua
+per semester (tabel `kegiatan_alokasi_pagu`): di dalam tiap kegiatan
+dirincikan kebutuhan beserta **jumlah anggarannya langsung** di tabel
+`detail_alokasi_pagu` (`kebutuhan` + `jumlah_anggaran`, **tanpa
+volume/satuan/harga satuan**; volume hanya ada di rincian item RAB
+guru), subtotal per kegiatan adalah jumlah rincian itu, lalu Total
+Pagu Diajukan adalah jumlah subtotal semua kegiatan, dan pagu itu
+diajukan; **Kepala Sekolah memverifikasi pagu** semua
 bidang (Setujui Pagu / Minta Revisi dengan catatan), melihat semua
 anggaran, serta melihat dan mencetak laporan; **Bendahara hanya
 memantau**, mengelola pengguna, dan melihat rincian anggaran terpakai,
@@ -62,7 +65,11 @@ membuka rincian RAB pembentuk terpakai, dan mencetak PDF/Excel
 mengikuti filter. Fitur ini membutuhkan skrip
 `Logika_Anggaran_Kegiatan_MUTI-RAB.sql` (SQL 11) dijalankan sekali,
 lalu tabel `pengalihan_anggaran` dan `notifikasi_bendahara`
-diekspos di Data API (10 of 10).
+diekspos di Data API (10 of 10), serta skrip
+`Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql` (SQL 12) untuk kolom
+`jumlah_anggaran` rincian alokasi; sebelum SQL 12 dijalankan,
+penyimpanan rincian memakai cadangan kolom lama dan pesannya
+menyebut hal itu dengan jujur.
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
 kata sandi awal dari form), mengedit data pengguna termasuk
@@ -195,7 +202,10 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    kegiatan sumber RAB, pengalihan antar kegiatan, dan notifikasi
    Bendahara, jalankan juga `Logika_Anggaran_Kegiatan_MUTI-RAB.sql`
    (SQL 11), lalu ekspos tabel `pengalihan_anggaran` dan
-   `notifikasi_bendahara` di Data API (menjadi 10 of 10).
+   `notifikasi_bendahara` di Data API (menjadi 10 of 10). Untuk
+   rincian alokasi langsung jumlah anggaran tanpa volume, jalankan
+   juga `Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql` (SQL 12);
+   tidak ada tabel baru yang perlu diekspos.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)
@@ -275,9 +285,11 @@ muti-rab-frontend/
   `kegiatan_alokasi_pagu` (8 of 8) di Data API. Alokasi per kegiatan
   hanya bisa disusun Waka bidangnya saat pagu draft/revisi; pagu
   disetujui terkunci sampai Kepala Sekolah meminta revisi, tiap
-  kegiatan wajib bernama dan berisi minimal satu rincian sebelum
-  diajukan, dan total alokasi tidak bisa di bawah total terpakai
-  riwayat.
+  kegiatan wajib bernama dan berisi minimal satu rincian
+  (nama kebutuhan + jumlah anggaran) sebelum diajukan, total
+  alokasi tidak bisa di bawah total terpakai riwayat, dan skrip
+  `Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql` (SQL 12) sudah
+  dijalankan untuk kolom `jumlah_anggaran`.
 - **Pengguna belum bisa disimpan**
   Jalankan skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql` di SQL Editor
   Supabase, ekspos tabel `laporan` di Data API (6 of 6), dan pastikan

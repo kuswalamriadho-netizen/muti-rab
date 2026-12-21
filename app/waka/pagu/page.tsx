@@ -1,9 +1,10 @@
 "use client";
 
-// Alokasi Anggaran Waka per Kegiatan: Waka memecah alokasi
-// bidangnya menjadi kegiatan-kegiatan, di dalam tiap kegiatan
-// dirincikan kebutuhan anggarannya, subtotal per kegiatan, lalu
-// Total Pagu Diajukan adalah jumlah subtotal semua kegiatan.
+// Alokasi Anggaran Waka per Kegiatan per semester: di dalam tiap
+// kegiatan dirincikan kebutuhan beserta jumlah anggarannya
+// langsung, tanpa volume/satuan/harga satuan. Subtotal per
+// kegiatan adalah jumlah rincian itu, lalu Total Pagu Diajukan
+// adalah jumlah subtotal semua kegiatan.
 // Pagu dimulai dari kosong (Rp 0). Pagu yang sudah Disetujui
 // terkunci sampai Kepala Sekolah meminta revisi.
 
@@ -27,7 +28,7 @@ import { formatRupiah, formatTanggal } from "@/lib/format";
 import type { DetailAlokasiPagu, KegiatanAlokasiPagu } from "@/lib/types";
 
 const rincianKosong = (): DetailAlokasiPagu => ({
-  kebutuhan: "", volume: 0, satuan: "", hargaSatuan: 0, subtotal: 0,
+  kebutuhan: "", jumlahAnggaran: 0,
 });
 const kegiatanKosong = (urutan: number): KegiatanAlokasiPagu => ({
   namaKegiatan: "", semester: "Ganjil", urutan,
@@ -97,7 +98,7 @@ export default function AlokasiWaka() {
 
   return (
     <AppShell peran="Waka" judul={`Alokasi Anggaran Bidang ${namaBidang}`}
-      breadcrumb="Beranda / Alokasi Anggaran • Susun kegiatan Waka, rincikan kebutuhannya, total pagu terhitung otomatis">
+      breadcrumb="Beranda / Alokasi Anggaran • Susun kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1}
@@ -112,7 +113,7 @@ export default function AlokasiWaka() {
 
       <Kartu>
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang}`}
-          keterangan="Pecah alokasi per kegiatan, rincikan kebutuhan di dalam tiap kegiatan; total pagu adalah jumlah subtotal semua kegiatan."
+          keterangan="Pecah alokasi per kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya tanpa volume; total pagu adalah jumlah subtotal semua kegiatan."
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
@@ -132,7 +133,7 @@ export default function AlokasiWaka() {
             <p className="text-lg font-extrabold text-[#0F2E24]">Belum ada kegiatan</p>
             <p className="mt-1 text-sm text-[#5F7166]">
               Total pagu Rp 0 — mulai dengan kegiatan pertama Waka {namaBidang},
-              lalu rincikan kebutuhan anggarannya di dalam kegiatan itu.
+              lalu rincikan kebutuhan beserta jumlah anggarannya di dalam kegiatan itu.
             </p>
             {bisaEdit ? (
               <button type="button" className={`${kelasTombolUtama} mt-4`}
@@ -186,9 +187,9 @@ export default function AlokasiWaka() {
                 <span>Sudah Terpakai<br /><strong className="tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</strong></span>
                 <span>Sisa Anggaran Kegiatan<br /><strong className="tabular-nums">{formatRupiah(Math.max(0, (bisaEdit ? subtotalKegiatan(k) : k.anggaranKegiatan) - k.totalTerpakaiKegiatan))}</strong></span>
               </div>
-              <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Aksi"]}>
+              <Tabel kolom={["Nama Kebutuhan", "Jumlah Anggaran", "Aksi"]}>
                 {k.rincian.length === 0 ? (
-                  <tr><td colSpan={6} className="py-5 text-center text-sm text-[#5F7166]">
+                  <tr><td colSpan={3} className="py-5 text-center text-sm text-[#5F7166]">
                     Belum ada rincian kebutuhan untuk kegiatan ini.
                   </td></tr>
                 ) : null}
@@ -196,28 +197,18 @@ export default function AlokasiWaka() {
                   <tr key={r.idDetailAlokasi ?? `baru-${j}`}>
                     <td>
                       <input className={kelasInput} value={r.kebutuhan} disabled={!bisaEdit}
-                        placeholder="Contoh: Transportasi pembimbing"
+                        placeholder="Contoh: Uang Transportasi"
                         onChange={(e) => ubahRincian(i, j, { kebutuhan: e.target.value })} />
                     </td>
+                    <td className="w-56">
+                      <input className={`${kelasInput} text-right tabular-nums`}
+                        type="number" min="0" disabled={!bisaEdit}
+                        value={r.jumlahAnggaran || ""} placeholder="0"
+                        onChange={(e) => ubahRincian(i, j, {
+                          jumlahAnggaran: Number(e.target.value),
+                        })} />
+                    </td>
                     <td className="w-28">
-                      <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
-                        value={r.volume || ""} placeholder="0"
-                        onChange={(e) => ubahRincian(i, j, { volume: Number(e.target.value) })} />
-                    </td>
-                    <td className="w-32">
-                      <input className={kelasInput} value={r.satuan} disabled={!bisaEdit}
-                        placeholder="Paket"
-                        onChange={(e) => ubahRincian(i, j, { satuan: e.target.value })} />
-                    </td>
-                    <td className="w-44">
-                      <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
-                        value={r.hargaSatuan || ""} placeholder="0"
-                        onChange={(e) => ubahRincian(i, j, { hargaSatuan: Number(e.target.value) })} />
-                    </td>
-                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
-                      {formatRupiah((Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0))}
-                    </td>
-                    <td>
                       {bisaEdit ? (
                         <button type="button"
                           onClick={() => ubahKegiatan(i, {
@@ -231,7 +222,7 @@ export default function AlokasiWaka() {
                   </tr>
                 ))}
                 <tr>
-                  <td colSpan={4} className="text-right font-extrabold">Subtotal Kegiatan</td>
+                  <td className="text-right font-extrabold">Subtotal Kegiatan</td>
                   <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
                     {formatRupiah(subtotalKegiatan(k))}
                   </td>
@@ -254,7 +245,7 @@ export default function AlokasiWaka() {
           <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-[#E6F4EC] px-5 py-4">
             <div className="min-w-[220px] flex-1">
               <p className="text-xs font-extrabold uppercase tracking-wide text-[#5F7166]">
-                Total Pagu Diajukan
+                Total Pagu Diajukan ke Kepala Sekolah
               </p>
               <p className="text-2xl font-extrabold tabular-nums text-[#06392B]">
                 {formatRupiah(total)}

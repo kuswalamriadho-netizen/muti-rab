@@ -1,7 +1,8 @@
 "use client";
 
 // Verifikasi Pagu Kepala Sekolah: melihat pengajuan pagu semua
-// bidang beserta rinciannya, menyetujui pagu, atau meminta revisi
+// bidang beserta rincian nama kebutuhan dan jumlah anggaran per
+// kegiatan (tanpa volume), menyetujui pagu, atau meminta revisi
 // dengan catatan. Kepala Sekolah juga melihat semua anggaran dan
 // mencetak laporan (menu Anggaran dan Laporan).
 
@@ -119,25 +120,24 @@ export default function VerifikasiPaguKepalaSekolah() {
                   </p>
                 </div>
               </div>
-              <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal"]}>
+              <Tabel kolom={["Nama Kebutuhan", "Jumlah Anggaran"]}>
                 {k.rincian.length === 0 ? (
-                  <tr><td colSpan={5} className="py-5 text-center text-sm text-[#5F7166]">
+                  <tr><td colSpan={2} className="py-5 text-center text-sm text-[#5F7166]">
                     Belum ada rincian kebutuhan untuk kegiatan ini.
                   </td></tr>
                 ) : null}
                 {k.rincian.map((r, j) => (
                   <tr key={r.idDetailAlokasi ?? j}>
                     <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
-                    <td className="text-right tabular-nums">{r.volume}</td>
-                    <td>{r.satuan}</td>
-                    <td className="text-right tabular-nums">{formatRupiah(r.hargaSatuan)}</td>
-                    <td className="text-right font-semibold tabular-nums">{formatRupiah(r.subtotal)}</td>
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                      {formatRupiah(r.jumlahAnggaran)}
+                    </td>
                   </tr>
                 ))}
                 <tr>
-                  <td colSpan={4} className="text-right font-extrabold">Subtotal Kegiatan</td>
+                  <td className="text-right font-extrabold">Subtotal Kegiatan</td>
                   <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
-                    {formatRupiah(k.anggaranKegiatan || subtotalKegiatan(k))}
+                    {formatRupiah(subtotalKegiatan(k))}
                   </td>
                 </tr>
               </Tabel>
@@ -154,7 +154,7 @@ export default function VerifikasiPaguKepalaSekolah() {
           <label className="block">
             <span className={kelasLabel}>Catatan Verifikasi Pagu</span>
             <input className={kelasInput} value={catatan}
-              placeholder="Wajib diisi bila meminta revisi, contoh: Kurangi volume cetak spanduk"
+              placeholder="Wajib diisi bila meminta revisi, contoh: Kurangi jumlah anggaran cetak spanduk"
               onChange={(e) => setCatatan(e.target.value)} />
           </label>
           <div className="mt-4 flex flex-wrap gap-3">
