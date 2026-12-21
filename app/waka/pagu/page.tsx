@@ -242,7 +242,7 @@ export default function AlokasiWaka() {
         </div>
 
         {bisaEdit && kegiatan.length > 0 ? (
-          <div className="mt-5 flex justify-start">
+          <div className="mt-5 flex justify-end">
             <button type="button" className={kelasTombolKedua}
               onClick={() => setKegiatan((lama) => [
                 ...lama, kegiatanKosong(lama.length + 1),
