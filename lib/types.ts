@@ -31,6 +31,10 @@ export interface Pengguna {
   isAktif: boolean;
 }
 
+// Status pagu alokasi Waka: disusun Waka (draft), diajukan ke
+// Kepala Sekolah, disetujui Kepala Sekolah, atau diminta revisi.
+export type StatusPagu = "Draft" | "Diajukan" | "Disetujui" | "Revisi";
+
 export interface PaguAnggaran {
   idPagu: number;
   tahunAnggaran: string;
@@ -38,6 +42,19 @@ export interface PaguAnggaran {
   jumlahPagu: number;
   totalTerpakai: number;
   sisaPagu: number;
+  statusPagu: StatusPagu;
+  catatanVerifikasiPagu?: string | null;
+}
+
+// Satu baris rincian alokasi pagu yang disusun Waka bidangnya;
+// total pagu adalah jumlah subtotal rincian ini.
+export interface DetailAlokasiPagu {
+  idDetailAlokasi?: number;
+  kebutuhan: string;
+  volume: number;
+  satuan: string;
+  hargaSatuan: number;
+  subtotal: number;
 }
 
 export interface DetailRAB {

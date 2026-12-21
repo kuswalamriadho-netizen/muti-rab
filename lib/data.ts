@@ -50,11 +50,11 @@ export const DAFTAR_KELOMPOK_ITEM = [
 ];
 
 export const paguAnggaran: PaguAnggaran[] = [
-  { idPagu: 1, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Sarana Prasarana", jumlahPagu: 35000000, totalTerpakai: 29750000, sisaPagu: 5250000 },
-  { idPagu: 2, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Ismuba", jumlahPagu: 15000000, totalTerpakai: 8250000, sisaPagu: 6750000 },
-  { idPagu: 3, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Kesiswaan", jumlahPagu: 18000000, totalTerpakai: 10800000, sisaPagu: 7200000 },
-  { idPagu: 4, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Kurikulum", jumlahPagu: 22000000, totalTerpakai: 7700000, sisaPagu: 14300000 },
-  { idPagu: 5, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Humas", jumlahPagu: 9000000, totalTerpakai: 6500000, sisaPagu: 2500000 },
+  { idPagu: 1, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Sarana Prasarana", jumlahPagu: 35000000, totalTerpakai: 29750000, sisaPagu: 5250000, statusPagu: "Disetujui" },
+  { idPagu: 2, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Ismuba", jumlahPagu: 15000000, totalTerpakai: 8250000, sisaPagu: 6750000, statusPagu: "Disetujui" },
+  { idPagu: 3, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Kesiswaan", jumlahPagu: 18000000, totalTerpakai: 10800000, sisaPagu: 7200000, statusPagu: "Disetujui" },
+  { idPagu: 4, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Kurikulum", jumlahPagu: 22000000, totalTerpakai: 7700000, sisaPagu: 14300000, statusPagu: "Disetujui" },
+  { idPagu: 5, tahunAnggaran: TAHUN_ANGGARAN, bidang: "Humas", jumlahPagu: 9000000, totalTerpakai: 6500000, sisaPagu: 2500000, statusPagu: "Disetujui" },
 ];
 
 export const totalPagu = paguAnggaran.reduce((s, p) => s + p.jumlahPagu, 0); // 99.000.000

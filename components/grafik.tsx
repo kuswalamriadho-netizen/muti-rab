@@ -4,7 +4,7 @@
 import { paguAnggaran as paguDummy } from "@/lib/data";
 import type { PaguAnggaran } from "@/lib/types";
 import { formatRupiah } from "@/lib/format";
-import { JudulKartu, Kartu, ProgressPagu, Tabel } from "./ui";
+import { BadgeStatusPagu, JudulKartu, Kartu, ProgressPagu, Tabel } from "./ui";
 
 export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
   const paguAnggaran = data;
@@ -39,8 +39,8 @@ export function GrafikPagu({ data = paguDummy }: { data?: PaguAnggaran[] }) {
 export function TabelRekapPagu({ denganTahun = false, data = paguDummy }: { denganTahun?: boolean; data?: PaguAnggaran[] }) {
   const paguAnggaran = data;
   const kolom = denganTahun
-    ? ["Tahun Anggaran", "Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai"]
-    : ["Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai"];
+    ? ["Tahun Anggaran", "Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai", "Status Pagu"]
+    : ["Bidang", "Jumlah Pagu", "Total Terpakai", "Sisa Pagu", "Persentase Terpakai", "Status Pagu"];
   return (
     <Tabel kolom={kolom}>
       {paguAnggaran.map((p) => (
@@ -50,7 +50,8 @@ export function TabelRekapPagu({ denganTahun = false, data = paguDummy }: { deng
           <td className="text-right tabular-nums">{formatRupiah(p.jumlahPagu)}</td>
           <td className="text-right tabular-nums">{formatRupiah(p.totalTerpakai)}</td>
           <td className="text-right font-semibold tabular-nums">{formatRupiah(p.sisaPagu)}</td>
-          <td><ProgressPagu persen={Math.round((p.totalTerpakai / p.jumlahPagu) * 100)} /></td>
+          <td><ProgressPagu persen={p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>
+          <td><BadgeStatusPagu status={p.statusPagu} /></td>
         </tr>
       ))}
     </Tabel>

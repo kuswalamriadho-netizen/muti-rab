@@ -33,13 +33,13 @@ type StatusAkses =
 export const MENU_PERAN: Record<Role, MenuItem[]> = {
   Bendahara: [
     { label: "Dashboard", href: "/bendahara", ikon: "dashboard" },
-    { label: "Pagu Anggaran", href: "/bendahara/pagu", ikon: "wallet" },
+    { label: "Rincian Terpakai", href: "/bendahara/pagu", ikon: "wallet" },
     { label: "Pengguna", href: "/bendahara/pengguna", ikon: "users" },
     { label: "Laporan", href: "/bendahara/laporan", ikon: "file" },
   ],
   Waka: [
     { label: "Dashboard", href: "/waka", ikon: "dashboard" },
-    { label: "Pagu Anggaran", href: "/waka/pagu", ikon: "wallet" },
+    { label: "Alokasi Anggaran", href: "/waka/pagu", ikon: "wallet" },
     { label: "Anggaran", href: "/waka/anggaran", ikon: "folder" },
     { label: "Laporan", href: "/waka/laporan", ikon: "file" },
   ],
@@ -50,7 +50,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
   "Kepala Sekolah": [
     { label: "Dashboard", href: "/kepala-sekolah", ikon: "dashboard" },
-    { label: "Pagu Anggaran", href: "/kepala-sekolah/pagu", ikon: "wallet" },
+    { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "wallet" },
     { label: "Anggaran", href: "/kepala-sekolah/anggaran", ikon: "folder" },
     { label: "Laporan", href: "/kepala-sekolah/laporan", ikon: "file" },
   ],

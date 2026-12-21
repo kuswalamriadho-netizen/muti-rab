@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Ikon, WARNA_IKON, type NamaIkon } from "./icons";
-import type { StatusRAB } from "@/lib/types";
+import type { StatusPagu, StatusRAB } from "@/lib/types";
 
 export const kelasTombolUtama =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50";
@@ -69,6 +69,26 @@ export function BadgeStatus({ status }: { status: StatusRAB }) {
   return (
     <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${gayaStatus[status]}`}>
       {status}
+    </span>
+  );
+}
+
+const gayaStatusPagu: Record<StatusPagu, string> = {
+  Draft: "bg-[#F1F5F9] text-[#475569]",
+  Diajukan: "bg-[#DBEAFE] text-[#1D4ED8]",
+  Disetujui: "bg-[#DCFCE7] text-[#15803D]",
+  Revisi: "bg-[#FEF3C7] text-[#B45309]",
+};
+
+export function BadgeStatusPagu({ status }: { status: StatusPagu }) {
+  const label =
+    status === "Diajukan" ? "Menunggu Persetujuan Kepala Sekolah"
+    : status === "Revisi" ? "Diminta Revisi"
+    : status === "Disetujui" ? "Disetujui Kepala Sekolah"
+    : "Draft Alokasi";
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${gayaStatusPagu[status]}`}>
+      {label}
     </span>
   );
 }
