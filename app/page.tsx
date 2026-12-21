@@ -29,13 +29,14 @@ export default function HalamanLogin() {
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [sedangMasuk, setSedangMasuk] = useState(false);
   const [pesanInfoSandi, setPesanInfoSandi] = useState<string | null>(null);
+  const [ingatSaya, setIngatSaya] = useState(false);
 
   const masuk = async () => {
     if (sedangMasuk) return;
     setPesanError(null);
     setSedangMasuk(true);
     try {
-      const hasil = await masukSupabase(username, kataSandi);
+      const hasil = await masukSupabase(username, kataSandi, ingatSaya);
       if (hasil.berhasil) {
         router.push(hasil.tujuan);
       } else {
@@ -97,7 +98,7 @@ export default function HalamanLogin() {
 
           <form className="mt-7 space-y-5" onSubmit={(e) => { e.preventDefault(); void masuk(); }}>
             <label className="block">
-              <span className="mb-1.5 block text-[13px] font-semibold">Username / NIP</span>
+              <span className="mb-1.5 block text-[13px] font-semibold">Username</span>
               <span className="relative block">
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                   <Ikon nama="user" className="h-[18px] w-[18px]" />
@@ -128,7 +129,7 @@ export default function HalamanLogin() {
             </label>
             <div className="flex items-center justify-between text-sm">
               <label className="flex cursor-pointer items-center gap-2 text-[#5F7166]">
-                <input type="checkbox" className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya
+                <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya
               </label>
               <button type="button"
                 onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Bendahara sekolah untuk mereset kata sandi akun Anda, lalu login dengan kata sandi baru dari Bendahara.")}

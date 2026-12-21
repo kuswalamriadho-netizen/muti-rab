@@ -1,9 +1,12 @@
 // Logika murni tahap login MUTI-RAB (tanpa sambungan Supabase),
-// dipisah supaya pemetaan username dan role bisa diuji
+// dipisah supaya pemetaan username dan pencocokan role bisa diuji
 // tanpa kredensial asli.
 //
-// Username dipetakan ke email internal Supabase Auth
-// "<username>@muti-rab.local"; role diambil dari profil database.
+// Login tetap Username/NIP sesuai desain, tanpa pilihan Role:
+// role ditentukan dari tabel pengguna berdasarkan akun yang login
+// (authorization), bukan dipilih/dipalsukan dari form. Di belakang
+// layar, username dipetakan ke email internal Supabase Auth
+// "<username>@muti-rab.local".
 
 import type { Role } from "./types";
 
@@ -17,22 +20,30 @@ export interface ProfilLogin {
   role: RoleDb;
   bidang: string | null; // hanya terisi untuk Waka
   nbm: string | null;
+  wajibGantiSandi?: boolean;
 }
 
 export const DOMAIN_EMAIL_INTERNAL = "muti-rab.local";
 
 /**
  * Username yang diketik -> email internal Supabase Auth.
- * Spasi pinggir dibuang dan huruf dijadikan kecil. Bila pengguna
- * mengetik email lengkap (mengandung "@"), dipakai apa adanya.
+ * Spasi pinggir dibuang dan huruf dijadikan kecil. "bendahara"
+ * maupun "bendahara@muti-rab.local" sama-sama diterima: domain
+ * internal yang ikut diketik dibuang dulu, lalu dipasang lagi.
+ * Email domain lain dipakai apa adanya.
  */
 export function emailDariUsername(username: string): string {
-  const bersih = username.trim().toLowerCase();
+  let bersih = username.trim().toLowerCase();
+  if (!bersih) return "";
+  const akhiranInternal = `@${DOMAIN_EMAIL_INTERNAL}`;
+  if (bersih.endsWith(akhiranInternal)) {
+    bersih = bersih.slice(0, -akhiranInternal.length);
+  }
   if (!bersih) return "";
   return bersih.includes("@") ? bersih : `${bersih}@${DOMAIN_EMAIL_INTERNAL}`;
 }
 
-/** Role database -> label peran pada tampilan. */
+/** Role database -> label peran untuk tampilan. */
 export function peranDariRoleDb(role: RoleDb): Role {
   switch (role) {
     case "bendahara":
@@ -46,7 +57,7 @@ export function peranDariRoleDb(role: RoleDb): Role {
   }
 }
 
-/** Label peran formulir pengelolaan pengguna -> role database. */
+/** Label peran tampilan -> role database (dipakai Kelola Pengguna). */
 export function roleDbDariPeran(peran: Role): RoleDb {
   switch (peran) {
     case "Bendahara":

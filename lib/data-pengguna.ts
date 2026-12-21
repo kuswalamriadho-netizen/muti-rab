@@ -11,9 +11,9 @@
 // Bila database belum terbaca, data contoh tampil berlabel jujur dan
 // perubahan tidak diklaim tersimpan.
 
-import { DAFTAR_BIDANG, pengguna as penggunaDummy } from "./data";
+import { DAFTAR_BIDANG } from "./data";
 import { peranDariRoleDb, roleDbDariPeran, roleDbValid } from "./auth-logika";
-import { supabase } from "./supabase";
+import { ambilSemuaBaris, supabase } from "./supabase";
 import type { Bidang, Pengguna, Role } from "./types";
 
 export type SumberDataPengguna = "memuat" | "supabase" | "dummy";
@@ -26,7 +26,7 @@ export interface HasilPengguna {
 export function labelSumberPengguna(sumber: SumberDataPengguna): string {
   if (sumber === "supabase") return "Data pengguna asli dari database Supabase";
   if (sumber === "memuat") return "Memuat data pengguna dari database…";
-  return "Data pengguna contoh (database Supabase belum terhubung)";
+  return "Data pengguna belum bisa dibaca dari database; aksi dinonaktifkan";
 }
 
 interface BarisPengguna {
@@ -58,41 +58,22 @@ function petakanBaris(b: BarisPengguna): Pengguna | null {
 }
 
 export async function ambilPengguna(): Promise<HasilPengguna> {
-  const cadangan: HasilPengguna = { daftar: penggunaDummy, sumber: "dummy" };
+  const cadangan: HasilPengguna = { daftar: [], sumber: "dummy" };
   if (!supabase) return cadangan;
   try {
     const { data: sesi } = await supabase.auth.getSession();
     if (!sesi.session) return cadangan;
-    const { data, error } = await supabase
+    const { data, error } = await ambilSemuaBaris((dari, sampai) => supabase!
       .from("pengguna")
       .select("id_pengguna, nip, nbm, nama, username, role, bidang, is_aktif")
-      .order("id_pengguna", { ascending: true });
-    if (error || !data || data.length === 0) return cadangan;
+      .order("id_pengguna", { ascending: true }).range(dari, sampai));
+    if (error || !data) return cadangan;
     const daftar = (data as BarisPengguna[])
-      .map(petakanBaris)
-      .filter((p): p is Pengguna => p !== null);
-    return daftar.length > 0 ? { daftar, sumber: "supabase" } : cadangan;
-  } catch {
-    return cadangan;
-  }
+      .map(petakanBaris).filter((x): x is Pengguna => x !== null);
+    return { daftar, sumber: "supabase" };
+  } catch { return cadangan; }
 }
 
-async function idPenggunaLoginSendiri(): Promise<number | null> {
-  if (!supabase) return null;
-  const { data: sesi } = await supabase.auth.getSession();
-  if (!sesi.session) return null;
-  const { data } = await supabase
-    .from("pengguna")
-    .select("id_pengguna")
-    .eq("auth_user_id", sesi.session.user.id)
-    .maybeSingle();
-  return data?.id_pengguna ?? null;
-}
-
-const PESAN_BELUM_SIAP =
-  "Perubahan pengguna belum bisa disimpan ke database. Pastikan skrip " +
-  "Kebijakan_Penyelesaian_MUTI-RAB.sql sudah dijalankan di SQL Editor " +
-  "Supabase dan Anda masuk sebagai Bendahara, lalu coba lagi.";
 
 export interface MasukanProfilPengguna {
   nama: string;
@@ -102,84 +83,23 @@ export interface MasukanProfilPengguna {
   bidang: Bidang | null; // hanya terisi untuk Waka
 }
 
-/** Perbarui data profil pengguna. Username diganti terpisah lewat
- *  gantiUsernamePengguna agar email internal akun Auth ikut berubah. */
-export async function ubahProfilPengguna(
-  idPengguna: number,
-  masukan: MasukanProfilPengguna,
+/** Perbarui profil lewat API server (validasi + audit + cabut sesi). */
+export function ubahProfilPengguna(
+  idPengguna: number, masukan: MasukanProfilPengguna,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-  try {
-    // Bendahara tidak boleh menurunkan role akunnya sendiri, supaya
-    // tidak terkunci dari akses pengelolaan pengguna.
-    if (masukan.role !== "Bendahara" && idPengguna === (await idPenggunaLoginSendiri())) {
-      return {
-        berhasil: false,
-        pesan:
-          "Role akun Anda sendiri tidak bisa diturunkan dari Bendahara. " +
-          "Minta Bendahara lain mengubahnya bila memang diperlukan.",
-      };
-    }
-    const { data: berubah, error } = await supabase
-      .from("pengguna")
-      .update({
-        nama: masukan.nama.trim(),
-        nip: masukan.nip.trim() && masukan.nip.trim() !== "-" ? masukan.nip.trim() : null,
-        nbm: masukan.nbm.trim() && masukan.nbm.trim() !== "-" ? masukan.nbm.trim() : null,
-        role: roleDbDariPeran(masukan.role),
-        bidang: masukan.role === "Waka" ? masukan.bidang : null,
-      })
-      .eq("id_pengguna", idPengguna)
-      .select("id_pengguna");
-    if (error) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-    if (!berubah || berubah.length === 0) {
-      return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-    }
-    return {
-      berhasil: true,
-      pesan: `Data pengguna ${masukan.nama.trim()} diperbarui dan tersimpan di database.`,
-    };
-  } catch {
-    return {
-      berhasil: false,
-      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
-    };
-  }
+  return panggilApiPengguna({
+    aksi: "ubah-profil", idPengguna, nama: masukan.nama,
+    nip: masukan.nip, nbm: masukan.nbm,
+    role: roleDbDariPeran(masukan.role),
+    bidang: masukan.role === "Waka" ? masukan.bidang : null,
+  });
 }
 
-/** Aktifkan / nonaktifkan akun. Pengguna nonaktif ditolak login. */
-export async function ubahAktifPengguna(
+/** Aktif/nonaktif lewat API server (ban Auth + cabut sesi + audit). */
+export function ubahAktifPengguna(
   pengguna: Pengguna,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-  try {
-    if (pengguna.isAktif && pengguna.idPengguna === (await idPenggunaLoginSendiri())) {
-      return {
-        berhasil: false,
-        pesan: "Akun Anda sendiri tidak bisa dinonaktifkan. Minta Bendahara lain melakukannya bila memang diperlukan.",
-      };
-    }
-    const { data: berubah, error } = await supabase
-      .from("pengguna")
-      .update({ is_aktif: !pengguna.isAktif })
-      .eq("id_pengguna", pengguna.idPengguna)
-      .select("id_pengguna");
-    if (error) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-    if (!berubah || berubah.length === 0) {
-      return { berhasil: false, pesan: PESAN_BELUM_SIAP };
-    }
-    return {
-      berhasil: true,
-      pesan: pengguna.isAktif
-        ? `Akun ${pengguna.nama} dinonaktifkan dan tersimpan di database. Akun ini tidak bisa login sampai diaktifkan kembali.`
-        : `Akun ${pengguna.nama} diaktifkan kembali dan tersimpan di database.`,
-    };
-  } catch {
-    return {
-      berhasil: false,
-      pesan: "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.",
-    };
-  }
+  return panggilApiPengguna({ aksi: "ubah-aktif", idPengguna: pengguna.idPengguna });
 }
 
 async function panggilApiPengguna(

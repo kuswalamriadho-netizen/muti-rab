@@ -20,8 +20,9 @@ import {
   type ProfilLogin,
 } from "@/lib/auth";
 import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
-import { ambilNotifikasiSaya } from "@/lib/data-notifikasi";
-import type { NotifikasiUmum, Role } from "@/lib/types";
+import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
+import { supabase } from "@/lib/supabase";
+import type { Role } from "@/lib/types";
 
 export interface MenuItem { label: string; href: string; ikon: NamaIkon }
 
@@ -73,34 +74,30 @@ export default function AppShell({
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   const [kataCari, setKataCari] = useState("");
-  const [notifikasi, setNotifikasi] = useState<NotifikasiUmum[]>([]);
-  // Lonceng semua role: badge jumlah notifikasi belum dibaca,
-  // klik menuju halaman Notifikasi role itu (tidak menandai
-  // dibaca otomatis).
+  const [belumDibaca, setBelumDibaca] = useState(0);
   useEffect(() => {
-    ambilNotifikasiSaya(peran).then(setNotifikasi);
-  }, [peran, pathname]);
-  const belumDibaca = notifikasi.filter((n) => !n.dibacaPada).length;
+    if (akses.status !== "diizinkan") return;
+    let aktif = true;
+    ambilNotifikasiSayaHasil(peran, 1, 0).then((hasil) => {
+      if (aktif) setBelumDibaca(hasil.totalBelumDibaca);
+    });
+    return () => { aktif = false; };
+  }, [peran, pathname, akses.status]);
   const hrefNotifikasi = menu.find((m) => m.label === "Notifikasi")?.href;
   const bukaNotifikasi = () => {
     if (hrefNotifikasi) router.push(hrefNotifikasi);
   };
-  // Pencarian header menyaring baris tabel halaman aktif secara
-  // langsung; dikosongkan berarti semua baris tampil lagi.
-  useEffect(() => {
-    const kata = kataCari.trim().toLowerCase();
-    const baris = document.querySelectorAll<HTMLTableRowElement>("main tbody tr");
-    baris.forEach((tr) => {
-      tr.style.display = !kata || (tr.textContent ?? "").toLowerCase().includes(kata) ? "" : "none";
-    });
-    return () => baris.forEach((tr) => { tr.style.display = ""; });
-  }, [kataCari, pathname]);
+  const menuHasilCari = kataCari.trim()
+    ? menu.filter((m) => m.label.toLowerCase()
+        .includes(kataCari.trim().toLowerCase()))
+    : [];
   useEffect(() => {
     let aktif = true;
-    periksaSesiLogin().then((hasil) => {
+    const periksa = () => periksaSesiLogin().then((hasil) => {
       if (!aktif) return;
-      if (!hasil) {
-        setAkses({ status: "belum-masuk" });
+      if (!hasil) { setAkses({ status: "belum-masuk" }); return; }
+      if (hasil.wajibGantiSandi) {
+        router.replace("/ganti-kata-sandi");
         return;
       }
       setAkses({
@@ -108,10 +105,21 @@ export default function AppShell({
         profil: hasil,
       });
     });
+    void periksa();
+    const langganan = supabase?.auth.onAuthStateChange((kejadian) => {
+      if (kejadian === "SIGNED_OUT") setAkses({ status: "belum-masuk" });
+      else if (kejadian === "TOKEN_REFRESHED" || kejadian === "USER_UPDATED") {
+        void periksa();
+      }
+    });
+    const fokus = () => { void periksa(); };
+    window.addEventListener("focus", fokus);
     return () => {
       aktif = false;
+      langganan?.data.subscription.unsubscribe();
+      window.removeEventListener("focus", fokus);
     };
-  }, [peran, router]);
+  }, [peran, router, pathname]);
   useEffect(() => {
     if (!menuTerbuka) return;
 
@@ -212,6 +220,10 @@ export default function AppShell({
           ))}
         </nav>
         <div className="px-4 pb-6">
+          <Link href="/ganti-kata-sandi"
+            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+            <Ikon nama="lock" /> Ganti Kata Sandi
+          </Link>
           <button type="button" suppressHydrationWarning onClick={() => void keluar()}
             className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
             <Ikon nama="logout" /> Keluar
@@ -292,9 +304,22 @@ export default function AppShell({
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                 <Ikon nama="search" className="h-[18px] w-[18px]" />
               </span>
-              <input placeholder="Cari di halaman ini..." aria-label="Cari di halaman ini"
+              <input placeholder="Cari menu..." aria-label="Cari menu"
                 value={kataCari} onChange={(e) => setKataCari(e.target.value)}
                 className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F]" />
+              {kataCari.trim() ? (
+                <span className="absolute right-0 top-[48px] z-30 block w-56 rounded-xl border border-[#DCE8DF] bg-white p-2 shadow-lg">
+                  {menuHasilCari.length === 0 ? (
+                    <span className="block px-3 py-2 text-sm text-[#5F7166]">Menu tidak ditemukan</span>
+                  ) : menuHasilCari.map((m) => (
+                    <Link key={m.href} href={m.href}
+                      onClick={() => setKataCari("")}
+                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[#EEF5F0]">
+                      <Ikon nama={m.ikon} /> {m.label}
+                    </Link>
+                  ))}
+                </span>
+              ) : null}
             </span>
             <span className="relative">
               <button type="button" suppressHydrationWarning aria-label="Notifikasi"

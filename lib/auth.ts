@@ -14,14 +14,13 @@
 
 import {
   emailDariUsername,
-  labelPeranProfil,
   peranDariRoleDb,
   roleDbValid,
   tujuanDariRoleDb,
   type ProfilLogin,
 } from "./auth-logika";
 import { bersihCachePagu } from "./data-pagu";
-import { supabase } from "./supabase";
+import { aturIngatSaya, ingatSayaAktif, supabase } from "./supabase";
 import type { Role } from "./types";
 
 export type { ProfilLogin, RoleDb } from "./auth-logika";
@@ -40,7 +39,23 @@ interface BarisPengguna {
   bidang: string | null;
   nbm: string | null;
   is_aktif: boolean;
+  wajib_ganti_sandi?: boolean | null;
 }
+const PILIH_PROFIL =
+  "nama, username, role, bidang, nbm, is_aktif, wajib_ganti_sandi";
+function profilDariBaris(pengguna: BarisPengguna): ProfilLogin {
+  return {
+    nama: pengguna.nama, username: pengguna.username,
+    role: pengguna.role as ProfilLogin["role"], bidang: pengguna.bidang,
+    nbm: pengguna.nbm, wajibGantiSandi: Boolean(pengguna.wajib_ganti_sandi),
+  };
+}
+export function kataSandiKuatValid(sandi: string): boolean {
+  return sandi.length >= 8 && sandi.length <= 72
+    && /[a-z]/.test(sandi) && /[A-Z]/.test(sandi) && /\d/.test(sandi);
+}
+export const PESAN_SANDI_KUAT =
+  "Kata sandi minimal 8 karakter dan wajib memuat huruf kecil, huruf besar, dan angka.";
 
 const PESAN_PROFIL_BELUM_TERHUBUNG =
   "Kata sandi benar, tetapi profil pengguna belum terhubung ke akun ini. " +
@@ -50,7 +65,8 @@ const PESAN_PROFIL_BELUM_TERHUBUNG =
 /** Simpan profil login agar header menampilkan pengguna yang sebenarnya. */
 export function simpanProfilLogin(profil: ProfilLogin): void {
   try {
-    window.localStorage.setItem(KUNCI_PROFIL, JSON.stringify(profil));
+    (ingatSayaAktif() ? window.localStorage : window.sessionStorage)
+      .setItem(KUNCI_PROFIL, JSON.stringify(profil));
   } catch {
     // Penyimpanan browser tidak tersedia: login tetap berhasil,
     // header memakai tampilan cadangan.
@@ -60,7 +76,8 @@ export function simpanProfilLogin(profil: ProfilLogin): void {
 /** Baca profil login tersimpan; null bila belum login / datanya rusak. */
 export function ambilProfilLogin(): ProfilLogin | null {
   try {
-    const mentah = window.localStorage.getItem(KUNCI_PROFIL);
+    const mentah = (ingatSayaAktif()
+      ? window.localStorage : window.sessionStorage).getItem(KUNCI_PROFIL);
     if (!mentah) return null;
     const data = JSON.parse(mentah) as Partial<ProfilLogin>;
     if (
@@ -76,6 +93,7 @@ export function ambilProfilLogin(): ProfilLogin | null {
       role: data.role,
       bidang: typeof data.bidang === "string" ? data.bidang : null,
       nbm: typeof data.nbm === "string" ? data.nbm : null,
+      wajibGantiSandi: Boolean(data.wajibGantiSandi),
     };
   } catch {
     return null;
@@ -86,6 +104,7 @@ export function ambilProfilLogin(): ProfilLogin | null {
 export function hapusProfilLogin(): void {
   try {
     window.localStorage.removeItem(KUNCI_PROFIL);
+    window.sessionStorage.removeItem(KUNCI_PROFIL);
   } catch {
     // Abaikan: tidak ada yang perlu dibersihkan bila penyimpanan gagal.
   }
@@ -97,7 +116,7 @@ export async function keluar(): Promise<void> {
   bersihCachePagu();
   if (!supabase) return;
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   } catch {
     // Sesi lokal sudah dibersihkan; tetap kembali ke halaman login.
   }
@@ -111,7 +130,9 @@ export async function keluar(): Promise<void> {
 export async function masuk(
   username: string,
   kataSandi: string,
+  ingatSaya = false,
 ): Promise<HasilMasuk> {
+  aturIngatSaya(ingatSaya);
   if (!username.trim() || !kataSandi) {
     return { berhasil: false, pesan: "Username/NIP dan kata sandi wajib diisi." };
   }
@@ -162,7 +183,7 @@ export async function masuk(
   // Kata sandi benar: sekarang profilnya yang menentukan boleh masuk.
   const { data: baris, error: errorProfil } = await supabase
     .from("pengguna")
-    .select("nama, username, role, bidang, nbm, is_aktif")
+    .select(PILIH_PROFIL)
     .eq("auth_user_id", sesi.user.id)
     .maybeSingle();
 
@@ -182,13 +203,7 @@ export async function masuk(
     return tolak(PESAN_PROFIL_BELUM_TERHUBUNG);
   }
 
-  const profil: ProfilLogin = {
-    nama: pengguna.nama,
-    username: pengguna.username,
-    role: pengguna.role,
-    bidang: pengguna.bidang,
-    nbm: pengguna.nbm,
-  };
+  const profil = profilDariBaris(pengguna);
 
   if (!pengguna.is_aktif) {
     return tolak(
@@ -197,7 +212,9 @@ export async function masuk(
   }
 
   simpanProfilLogin(profil);
-  return { berhasil: true, profil, tujuan: tujuanDariRoleDb(profil.role) };
+  return { berhasil: true, profil,
+    tujuan: profil.wajibGantiSandi
+      ? "/ganti-kata-sandi" : tujuanDariRoleDb(profil.role) };
 }
 
 /**
@@ -215,19 +232,13 @@ export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
     if (errorAuth || !penggunaAuth.user) return null;
     const { data: baris, error: errorProfil } = await supabase
       .from("pengguna")
-      .select("nama, username, role, bidang, nbm, is_aktif")
+      .select(PILIH_PROFIL)
       .eq("auth_user_id", penggunaAuth.user.id)
       .maybeSingle();
     if (errorProfil || !baris) return null;
     const pengguna = baris as BarisPengguna;
     if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) return null;
-    const profil: ProfilLogin = {
-      nama: pengguna.nama,
-      username: pengguna.username,
-      role: pengguna.role,
-      bidang: pengguna.bidang,
-      nbm: pengguna.nbm,
-    };
+    const profil = profilDariBaris(pengguna);
     simpanProfilLogin(profil);
     return profil;
   } catch {
@@ -247,4 +258,36 @@ export async function periksaSesiPeran(
   const profil = await periksaSesiLogin();
   if (!profil) return null;
   return peranDariRoleDb(profil.role) === peran ? profil : null;
+}
+
+/** Ganti kata sandi sendiri dengan re-autentikasi sandi lama. */
+export async function gantiKataSandiSendiri(
+  sandiLama: string, sandiBaru: string,
+): Promise<{ berhasil: boolean; pesan: string; tujuan?: string }> {
+  if (!supabase) return { berhasil: false, pesan: "Database belum terhubung." };
+  if (!kataSandiKuatValid(sandiBaru))
+    return { berhasil: false, pesan: PESAN_SANDI_KUAT };
+  if (sandiLama === sandiBaru)
+    return { berhasil: false, pesan: "Kata sandi baru tidak boleh sama dengan kata sandi lama." };
+  const profil = await periksaSesiLogin();
+  if (!profil) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
+  const { data: sesi } = await supabase.auth.getSession();
+  const email = sesi.session?.user.email;
+  if (!email) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
+  const { error: errorLama } = await supabase.auth.signInWithPassword({
+    email, password: sandiLama,
+  });
+  if (errorLama)
+    return { berhasil: false, pesan: "Kata sandi lama salah." };
+  const { error } = await supabase.auth.updateUser({ password: sandiBaru });
+  if (error) return { berhasil: false, pesan: "Kata sandi gagal diganti. Coba lagi." };
+  const { error: errorTandai } = await supabase.rpc("tandai_sandi_diganti");
+  if (errorTandai)
+    return { berhasil: false, pesan:
+      "Kata sandi sudah diganti, tetapi status wajib ganti belum tercatat. " +
+      "Jalankan SQL 20 lalu masuk lagi dengan kata sandi baru." };
+  const segar = await periksaSesiLogin();
+  return { berhasil: true,
+    pesan: "Kata sandi berhasil diganti.",
+    tujuan: segar ? tujuanDariRoleDb(segar.role) : "/" };
 }

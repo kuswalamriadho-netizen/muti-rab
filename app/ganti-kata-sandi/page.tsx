@@ -1,0 +1,52 @@
+"use client";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { gantiKataSandiSendiri, periksaSesiLogin, PESAN_SANDI_KUAT } from "@/lib/auth";
+
+export default function GantiKataSandi() {
+  const router = useRouter();
+  const [siap, setSiap] = useState(false);
+  const [lama, setLama] = useState("");
+  const [baru, setBaru] = useState("");
+  const [konfirmasi, setKonfirmasi] = useState("");
+  const [pesan, setPesan] = useState<string | null>(null);
+  const [menyimpan, setMenyimpan] = useState(false);
+  useEffect(() => {
+    periksaSesiLogin().then((profil) => {
+      if (!profil) router.replace("/");
+      else setSiap(true);
+    });
+  }, [router]);
+  const simpan = async () => {
+    if (menyimpan) return;
+    if (baru !== konfirmasi) { setPesan("Konfirmasi kata sandi baru tidak sama."); return; }
+    setMenyimpan(true); setPesan(null);
+    const hasil = await gantiKataSandiSendiri(lama, baru);
+    setMenyimpan(false);
+    if (!hasil.berhasil) { setPesan(hasil.pesan); return; }
+    router.push(hasil.tujuan ?? "/");
+  };
+  const kelas = "w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 py-3";
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-[#F2F8F4] p-6">
+      <section className="w-full max-w-md rounded-3xl bg-white p-8 shadow-sm">
+        <h1 className="text-2xl font-extrabold text-[#06392B]">Ganti Kata Sandi</h1>
+        <p className="mt-2 text-sm text-[#5F7166]">
+          Kata sandi awal/reset wajib diganti sendiri. {PESAN_SANDI_KUAT}
+        </p>
+        {!siap ? <p className="mt-6">Memeriksa sesi…</p> : (
+          <div className="mt-6 grid gap-4">
+            <label>Kata sandi lama<input type="password" autoComplete="current-password" className={kelas} value={lama} onChange={(e) => setLama(e.target.value)} /></label>
+            <label>Kata sandi baru<input type="password" autoComplete="new-password" className={kelas} value={baru} onChange={(e) => setBaru(e.target.value)} /></label>
+            <label>Konfirmasi kata sandi baru<input type="password" autoComplete="new-password" className={kelas} value={konfirmasi} onChange={(e) => setKonfirmasi(e.target.value)} /></label>
+            {pesan ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{pesan}</p> : null}
+            <button type="button" disabled={menyimpan} onClick={() => void simpan()}
+              className="rounded-xl bg-[#0B6B4F] px-4 py-3 font-bold text-white disabled:opacity-60">
+              {menyimpan ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}

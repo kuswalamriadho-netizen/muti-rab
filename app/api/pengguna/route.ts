@@ -1,16 +1,7 @@
-// API route server-side Kelola Pengguna MUTI-RAB.
-//
-// Membuat akun Supabase Auth dan reset kata sandi butuh secret key,
-// yang TIDAK BOLEH ada di browser. Route ini berjalan di server
-// Next.js dan membaca SUPABASE_SERVICE_ROLE_KEY dari .env.local
-// laptop pemilik sistem (variabel tanpa awalan NEXT_PUBLIC_, jadi
-// tidak pernah terkirim ke browser). Secret key disalin sendiri oleh
-// pemilik sistem dari dashboard Supabase ke .env.local; kunci itu
-// tidak pernah ditulis di kode, README, atau chat.
-//
-// Pengaman: setiap permintaan wajib membawa token sesi login, dan
-// profil pemanggil di tabel pengguna harus Bendahara aktif. Tanpa
-// itu permintaan ditolak sebelum secret key dipakai.
+// API server Kelola Pengguna. Secret key hanya di server.
+// Bendahara tidak dapat membuat/mengambil alih akun Bendahara atau
+// Kepala Sekolah; akun privileged dikelola admin sistem di Supabase.
+// Semua mutasi divalidasi, diaudit, dan sesi lama dicabut bila perlu.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
@@ -18,325 +9,327 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const DAFTAR_BIDANG = [
-  "Sarana Prasarana",
-  "Ismuba",
-  "Kesiswaan",
-  "Kurikulum",
-  "Humas",
-];
-const DAFTAR_ROLE = ["bendahara", "waka", "staf_guru", "kepala_sekolah"];
+const DAFTAR_BIDANG = ["Sarana Prasarana", "Ismuba", "Kesiswaan", "Kurikulum", "Humas"];
+const ROLE_BOLEH_DIKELOLA = ["waka", "staf_guru"];
+const ROLE_PRIVILEGED = ["bendahara", "kepala_sekolah"];
 
 function gagal(status: number, pesan: string) {
-  return NextResponse.json({ pesan }, { status });
+  return NextResponse.json({ pesan }, {
+    status, headers: { "Cache-Control": "no-store" },
+  });
 }
-
-const PESAN_SECRET_BELUM_DIPASANG =
-  "Kunci server belum dipasang, jadi akun pengguna baru belum bisa " +
-  "dibuat dari aplikasi. Salin secret key dari dashboard Supabase " +
-  "(Project Settings > API Keys) ke file .env.local sebagai baris " +
-  "SUPABASE_SERVICE_ROLE_KEY=... lalu mulai ulang npm run dev. " +
-  "Jangan bagikan kunci itu ke siapa pun, termasuk lewat chat.";
+function berhasil(pesan: string, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ pesan, ...extra }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
+const PESAN_SECRET =
+  "Kunci server belum dipasang. Salin secret key dari dashboard Supabase " +
+  "ke .env.local sebagai SUPABASE_SERVICE_ROLE_KEY, lalu mulai ulang npm run dev. " +
+  "Jangan bagikan kunci itu ke siapa pun.";
 
 interface KlienSiap {
   admin: SupabaseClient;
-  idPenggunaPemanggil: number;
+  idPemanggil: number;
+  usernamePemanggil: string;
 }
 
-async function siapkanKlienBendahara(
-  request: Request,
-): Promise<KlienSiap | NextResponse> {
+async function siapkan(request: Request): Promise<KlienSiap | NextResponse> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !publishableKey) {
-    return gagal(
-      500,
-      "Alamat Supabase belum terpasang di .env.local. Periksa " +
-        "NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, " +
-        "lalu mulai ulang npm run dev.",
-    );
-  }
+  if (!url || !publishableKey) return gagal(500, "Alamat Supabase belum terpasang di .env.local.");
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) {
-    return gagal(401, "Sesi login tidak ditemukan. Keluar lalu masuk lagi sebagai Bendahara.");
-  }
-
-  // Verifikasi pemanggil memakai publishable key + token sesinya,
-  // bukan secret key, supaya RLS tetap berlaku untuk pemeriksaan ini.
+  if (!token) return gagal(401, "Sesi login tidak ditemukan. Keluar lalu masuk lagi sebagai Bendahara.");
   const klienPemanggil = createClient(url, publishableKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const { data: pemakai, error: errorPemakai } =
-    await klienPemanggil.auth.getUser(token);
-  if (errorPemakai || !pemakai.user) {
-    return gagal(401, "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Bendahara.");
-  }
+  const { data: pemakai, error } = await klienPemanggil.auth.getUser(token);
+  if (error || !pemakai.user) return gagal(401, "Sesi login sudah berakhir.");
   const { data: profil, error: errorProfil } = await klienPemanggil
     .from("pengguna")
-    .select("id_pengguna, role, is_aktif")
-    .eq("auth_user_id", pemakai.user.id)
-    .maybeSingle();
-  if (errorProfil || !profil) {
-    return gagal(
-      403,
-      "Profil pengguna Anda belum terhubung. Pastikan skrip data pengguna " +
-        "sudah dijalankan dan tabel pengguna sudah diekspos di Data API.",
-    );
-  }
-  if (profil.role !== "bendahara" || !profil.is_aktif) {
+    .select("id_pengguna, username, role, is_aktif, wajib_ganti_sandi")
+    .eq("auth_user_id", pemakai.user.id).maybeSingle();
+  if (errorProfil || !profil) return gagal(403, "Profil pengguna belum terhubung.");
+  if (profil.role !== "bendahara" || !profil.is_aktif)
     return gagal(403, "Hanya akun Bendahara aktif yang bisa mengelola pengguna.");
-  }
-  // Secret key baru diperiksa setelah pemanggil terbukti Bendahara
-  // aktif, supaya status konfigurasi server tidak bocor ke siapa pun.
-  if (!secretKey) return gagal(501, PESAN_SECRET_BELUM_DIPASANG);
-
-  const admin = createClient(url, secretKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-  return { admin, idPenggunaPemanggil: profil.id_pengguna };
+  if (profil.wajib_ganti_sandi)
+    return gagal(403, "Ganti kata sandi Anda terlebih dahulu sebelum mengelola pengguna.");
+  if (!secretKey) return gagal(501, PESAN_SECRET);
+  return {
+    admin: createClient(url, secretKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    }),
+    idPemanggil: profil.id_pengguna,
+    usernamePemanggil: profil.username,
+  };
 }
 
-function teksBersih(nilai: unknown): string {
-  return typeof nilai === "string" ? nilai.trim() : "";
+function teks(nilai: unknown, maks: number): string | null {
+  if (typeof nilai !== "string") return null;
+  const bersih = nilai.trim();
+  return bersih.length <= maks ? bersih : null;
 }
-
-function kosongJadiNull(nilai: string): string | null {
+function kosongNull(nilai: string | null): string | null {
   return nilai && nilai !== "-" ? nilai : null;
 }
-
+function usernameSah(username: string): boolean {
+  return /^[a-z0-9][a-z0-9._-]{1,58}[a-z0-9]$/.test(username)
+    || /^[a-z0-9]{2,60}$/.test(username);
+}
 function normalisasiUsername(nilai: unknown): string {
-  let bersih = teksBersih(nilai).toLowerCase();
-  const akhiranInternal = "@muti-rab.local";
-  if (bersih.endsWith(akhiranInternal)) {
-    bersih = bersih.slice(0, -akhiranInternal.length);
-  }
+  let bersih = typeof nilai === "string" ? nilai.trim().toLowerCase() : "";
+  if (bersih.endsWith("@muti-rab.local")) bersih = bersih.slice(0, -15);
   return bersih;
 }
+function sandiKuat(sandi: unknown): sandi is string {
+  return typeof sandi === "string" && sandi.length >= 8 && sandi.length <= 72
+    && /[a-z]/.test(sandi) && /[A-Z]/.test(sandi) && /\d/.test(sandi);
+}
+const PESAN_SANDI =
+  "Kata sandi minimal 8 karakter dan wajib memuat huruf kecil, huruf besar, dan angka.";
 
-async function buatPengguna(admin: SupabaseClient, isi: Record<string, unknown>) {
-  const nama = teksBersih(isi.nama);
-  const nip = kosongJadiNull(teksBersih(isi.nip));
-  const nbm = kosongJadiNull(teksBersih(isi.nbm));
-  const username = normalisasiUsername(isi.username);
-  const role = teksBersih(isi.role);
-  const bidang = teksBersih(isi.bidang) || null;
-  const kataSandiAwal =
-    typeof isi.kataSandiAwal === "string" ? isi.kataSandiAwal : "";
+async function audit(admin: SupabaseClient, idPemanggil: number,
+  aksi: string, idTarget: number | null, rincian: Record<string, unknown>) {
+  await admin.from("audit_pengguna").insert({
+    id_pelaku: idPemanggil, aksi, id_target: idTarget, rincian,
+  });
+}
+async function cekDuplikat(admin: SupabaseClient, kolom: string,
+  nilai: string | null, kecualiId?: number): Promise<boolean> {
+  if (!nilai) return false;
+  let q = admin.from("pengguna").select("id_pengguna").ilike(kolom, nilai);
+  if (kecualiId) q = q.neq("id_pengguna", kecualiId);
+  const { data } = await q.limit(1);
+  return Boolean(data?.length);
+}
+async function cekWakaBidang(admin: SupabaseClient, bidang: string,
+  kecualiId?: number): Promise<boolean> {
+  let q = admin.from("pengguna").select("id_pengguna")
+    .eq("role", "waka").eq("bidang", bidang).eq("is_aktif", true);
+  if (kecualiId) q = q.neq("id_pengguna", kecualiId);
+  const { data } = await q.limit(1);
+  return Boolean(data?.length);
+}
 
-  if (!nama || !username) return gagal(400, "Nama dan username wajib diisi.");
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(username)) {
-    return gagal(
-      400,
-      "Username hanya boleh huruf kecil, angka, titik, garis bawah, dan tanda hubung, tanpa spasi. Contoh: rina.guru",
-    );
-  }
-  if (!DAFTAR_ROLE.includes(role)) return gagal(400, "Role pengguna tidak dikenal.");
-  if (role === "waka" && (!bidang || !DAFTAR_BIDANG.includes(bidang))) {
+interface IsianProfil {
+  nama: string; nip: string | null; nbm: string | null;
+  role: string; bidang: string | null;
+}
+function bacaProfil(isi: Record<string, unknown>): IsianProfil | NextResponse {
+  const nama = teks(isi.nama, 120);
+  const nip = kosongNull(teks(isi.nip ?? "", 30));
+  const nbm = kosongNull(teks(isi.nbm ?? "", 30));
+  const role = teks(isi.role, 30) ?? "";
+  const bidang = teks(isi.bidang ?? "", 60) || null;
+  if (!nama) return gagal(400, "Nama wajib diisi (maksimal 120 karakter).");
+  if (isi.nip !== undefined && teks(isi.nip, 30) === null)
+    return gagal(400, "NIP maksimal 30 karakter.");
+  if (isi.nbm !== undefined && teks(isi.nbm, 30) === null)
+    return gagal(400, "NBM maksimal 30 karakter.");
+  if (nip && !/^[0-9][0-9 .\-/]*$/.test(nip)) return gagal(400, "Format NIP tidak dikenal.");
+  if (nbm && !/^[0-9][0-9 .\-/]*$/.test(nbm)) return gagal(400, "Format NBM tidak dikenal.");
+  if (!ROLE_BOLEH_DIKELOLA.includes(role))
+    return gagal(403, "Bendahara hanya dapat mengelola akun Waka dan Staf/Guru. Akun Bendahara/Kepala Sekolah dikelola admin sistem.");
+  if (role === "waka" && (!bidang || !DAFTAR_BIDANG.includes(bidang)))
     return gagal(400, "Pengguna Waka wajib memilih bidang yang dipimpinnya.");
-  }
-  if (kataSandiAwal.length < 6) {
-    return gagal(400, "Kata sandi awal minimal 6 karakter.");
-  }
-
-  const { data: sudahAda } = await admin
-    .from("pengguna")
-    .select("id_pengguna")
-    .eq("username", username)
-    .maybeSingle();
-  if (sudahAda) {
-    return gagal(409, `Username ${username} sudah dipakai pengguna lain. Pilih username lain.`);
-  }
-
-  const email = `${username}@muti-rab.local`;
-  const { data: akun, error: errorAkun } = await admin.auth.admin.createUser({
-    email,
-    password: kataSandiAwal,
-    email_confirm: true,
-    user_metadata: { nama, username, role },
-  });
-  if (errorAkun || !akun.user) {
-    const asli = (errorAkun?.message ?? "").toLowerCase();
-    if (asli.includes("already") || asli.includes("exists")) {
-      return gagal(409, `Username ${username} sudah terdaftar sebagai akun login. Pilih username lain.`);
-    }
-    return gagal(502, "Akun login gagal dibuat di Supabase Auth. Periksa koneksi, lalu coba lagi.");
-  }
-
-  const { error: errorBaris } = await admin.from("pengguna").insert({
-    auth_user_id: akun.user.id,
-    nip,
-    nbm,
-    nama,
-    username,
-    role,
-    bidang: role === "waka" ? bidang : null,
-    is_aktif: true,
-  });
-  if (errorBaris) {
-    // Batalkan akun Auth yang profilnya gagal tersimpan, supaya tidak
-    // ada akun login tanpa profil pengguna.
-    await admin.auth.admin.deleteUser(akun.user.id).catch(() => undefined);
-    return gagal(
-      502,
-      "Profil pengguna gagal disimpan ke database, akun login dibatalkan. Coba lagi sebentar lagi.",
-    );
-  }
-
-  return NextResponse.json({
-    pesan:
-      `Pengguna ${nama} ditambahkan dan tersimpan di database. ` +
-      `Ia bisa login dengan username ${username} dan kata sandi awal yang Anda buat.`,
-  });
+  return { nama, nip, nbm, role, bidang: role === "waka" ? bidang : null };
 }
 
-async function resetKataSandi(admin: SupabaseClient, isi: Record<string, unknown>) {
-  const idPengguna = Number(isi.idPengguna);
-  const kataSandiBaru =
-    typeof isi.kataSandiBaru === "string" ? isi.kataSandiBaru : "";
-  if (!Number.isInteger(idPengguna) || idPengguna <= 0) {
-    return gagal(400, "Pengguna yang kata sandinya direset tidak dikenal.");
-  }
-  if (kataSandiBaru.length < 6) {
-    return gagal(400, "Kata sandi baru minimal 6 karakter.");
-  }
-  const { data: baris, error: errorBaris } = await admin
-    .from("pengguna")
-    .select("nama, username, auth_user_id")
-    .eq("id_pengguna", idPengguna)
-    .maybeSingle();
-  if (errorBaris || !baris) return gagal(404, "Pengguna tidak ditemukan di database.");
-  if (!baris.auth_user_id) {
-    return gagal(409, `Pengguna ${baris.nama} belum terhubung ke akun login, kata sandinya belum bisa direset.`);
-  }
-  const { error } = await admin.auth.admin.updateUserById(baris.auth_user_id, {
-    password: kataSandiBaru,
-  });
-  if (error) {
-    return gagal(502, "Kata sandi gagal direset di Supabase Auth. Periksa koneksi, lalu coba lagi.");
-  }
-  return NextResponse.json({
-    pesan:
-      `Kata sandi ${baris.nama} sudah direset. Berikan kata sandi baru itu ` +
-      `kepadanya untuk login berikutnya dengan username ${baris.username}.`,
-  });
-}
-
-async function gantiUsername(
-  admin: SupabaseClient,
-  idPenggunaPemanggil: number,
-  isi: Record<string, unknown>,
-) {
-  const idPengguna = Number(isi.idPengguna);
-  const usernameBaru = normalisasiUsername(isi.usernameBaru);
-  if (!Number.isInteger(idPengguna) || idPengguna <= 0) {
-    return gagal(400, "Pengguna yang username-nya diganti tidak dikenal.");
-  }
-  if (!usernameBaru) return gagal(400, "Username wajib diisi.");
-  if (!/^[a-z0-9][a-z0-9._-]*$/.test(usernameBaru)) {
-    return gagal(
-      400,
-      "Username hanya boleh huruf kecil, angka, titik, garis bawah, dan tanda hubung, tanpa spasi. Contoh: rina.guru",
-    );
-  }
-  const { data: baris, error: errorBaris } = await admin
-    .from("pengguna")
-    .select("nama, username, auth_user_id")
-    .eq("id_pengguna", idPengguna)
-    .maybeSingle();
-  if (errorBaris || !baris) return gagal(404, "Pengguna tidak ditemukan di database.");
-  const usernameLama = String(baris.username).toLowerCase();
-  if (usernameBaru === usernameLama) {
-    // Tidak berubah: simpan biasa, tanpa panggilan Auth.
-    return NextResponse.json({
-      pesan: `Username ${baris.nama} tetap ${usernameLama}, tidak ada yang diganti.`,
-      username: usernameLama,
-      berubah: false,
-    });
-  }
-  if (!baris.auth_user_id) {
-    return gagal(409, `Pengguna ${baris.nama} belum terhubung ke akun login, username-nya belum bisa diganti.`);
-  }
-  const { data: sudahAda } = await admin
-    .from("pengguna")
-    .select("id_pengguna")
-    .eq("username", usernameBaru)
-    .neq("id_pengguna", idPengguna)
-    .maybeSingle();
-  if (sudahAda) {
+async function buat(siap: KlienSiap, isi: Record<string, unknown>) {
+  const profil = bacaProfil(isi);
+  if (profil instanceof NextResponse) return profil;
+  const username = normalisasiUsername(isi.username);
+  if (!usernameSah(username)) return gagal(400, "Username 2-60 karakter huruf kecil/angka/titik/garis bawah/tanda hubung, diawali dan diakhiri huruf atau angka.");
+  if (!sandiKuat(isi.kataSandiAwal)) return gagal(400, PESAN_SANDI);
+  if (await cekDuplikat(siap.admin, "username", username))
     return gagal(409, "Username sudah dipakai pengguna lain.");
-  }
-
-  // Urutan aman: email akun Auth dulu; bila gagal, tabel tidak diubah.
-  const { error: errorAuth } = await admin.auth.admin.updateUserById(
-    baris.auth_user_id,
-    { email: `${usernameBaru}@muti-rab.local`, email_confirm: true },
-  );
-  if (errorAuth) {
-    const asli = errorAuth.message.toLowerCase();
-    if (asli.includes("already") || asli.includes("exists") || asli.includes("registered")) {
-      return gagal(409, "Username sudah dipakai pengguna lain.");
-    }
-    return gagal(502, "Username gagal diganti di Supabase Auth, data pengguna tidak diubah. Periksa koneksi, lalu coba lagi.");
-  }
-
-  const { data: berubah, error: errorTabel } = await admin
-    .from("pengguna")
-    .update({ username: usernameBaru })
-    .eq("id_pengguna", idPengguna)
-    .eq("username", baris.username)
-    .select("id_pengguna, username");
-  if (errorTabel || !berubah || berubah.length === 0) {
-    // Kembalikan email Auth lama supaya login lama tetap bisa dipakai.
-    const { error: errorRollback } = await admin.auth.admin.updateUserById(
-      baris.auth_user_id,
-      { email: `${usernameLama}@muti-rab.local`, email_confirm: true },
-    );
-    if (errorRollback) {
-      return gagal(
-        502,
-        `Username di tabel gagal disimpan dan email login gagal dikembalikan. ` +
-          `Akun ${baris.nama} sekarang login dengan username ${usernameBaru}; ` +
-          `periksa tabel pengguna di Supabase lalu samakan username-nya.`,
-      );
-    }
-    const asli = (errorTabel?.message ?? "").toLowerCase();
-    if (asli.includes("duplicate") || asli.includes("unique")) {
-      return gagal(409, "Username sudah dipakai pengguna lain.");
-    }
-    return gagal(502, "Username gagal disimpan ke database, email login dikembalikan seperti semula. Coba lagi sebentar lagi.");
-  }
-
-  const diriSendiri = idPengguna === idPenggunaPemanggil;
-  return NextResponse.json({
-    pesan: diriSendiri
-      ? `Username Anda diganti dari ${usernameLama} menjadi ${usernameBaru}. ` +
-        `Sesi ini tetap berjalan; login berikutnya pakai username baru ${usernameBaru} ` +
-        `dengan kata sandi yang sama.`
-      : `Username ${baris.nama} diganti dari ${usernameLama} menjadi ${usernameBaru}. ` +
-        `Login berikutnya ia memakai username baru itu dengan kata sandi yang sama, ` +
-        `riwayat pengajuannya tetap.`,
-    username: usernameBaru,
-    berubah: true,
+  if (await cekDuplikat(siap.admin, "nip", profil.nip))
+    return gagal(409, "NIP sudah dipakai pengguna lain.");
+  if (await cekDuplikat(siap.admin, "nbm", profil.nbm))
+    return gagal(409, "NBM sudah dipakai pengguna lain.");
+  if (profil.role === "waka" && profil.bidang
+      && await cekWakaBidang(siap.admin, profil.bidang))
+    return gagal(409, `Sudah ada Waka aktif bidang ${profil.bidang}. Nonaktifkan Waka lama terlebih dahulu.`);
+  const { data: akun, error: errorAkun } = await siap.admin.auth.admin.createUser({
+    email: `${username}@muti-rab.local`,
+    password: isi.kataSandiAwal,
+    email_confirm: true,
+    user_metadata: { nama: profil.nama, username },
   });
+  if (errorAkun || !akun.user)
+    return gagal(409, "Akun login gagal dibuat atau username sudah terdaftar.");
+  const { data: baris, error: errorBaris } = await siap.admin.from("pengguna")
+    .insert({
+      auth_user_id: akun.user.id, nip: profil.nip, nbm: profil.nbm,
+      nama: profil.nama, username, role: profil.role,
+      bidang: profil.bidang, is_aktif: true, wajib_ganti_sandi: true,
+    }).select("id_pengguna").single();
+  if (errorBaris || !baris) {
+    await siap.admin.auth.admin.deleteUser(akun.user.id).catch(() => undefined);
+    return gagal(502, "Profil gagal disimpan, akun login dibatalkan.");
+  }
+  await audit(siap.admin, siap.idPemanggil, "buat_pengguna", baris.id_pengguna,
+    { username, role: profil.role, bidang: profil.bidang });
+  return berhasil(
+    `Pengguna ${profil.nama} ditambahkan. Kata sandi awal wajib diganti sendiri saat login pertama.`);
+}
+
+async function ambilTarget(siap: KlienSiap, isi: Record<string, unknown>) {
+  const id = Number(isi.idPengguna);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const { data } = await siap.admin.from("pengguna")
+    .select("id_pengguna, nama, username, role, bidang, is_aktif, auth_user_id")
+    .eq("id_pengguna", id).maybeSingle();
+  return data;
+}
+
+async function reset(siap: KlienSiap, isi: Record<string, unknown>) {
+  const target = await ambilTarget(siap, isi);
+  if (!target) return gagal(404, "Pengguna tidak ditemukan.");
+  if (ROLE_PRIVILEGED.includes(target.role))
+    return gagal(403, "Kata sandi Bendahara/Kepala Sekolah tidak dapat direset Bendahara. Gunakan Ganti Kata Sandi sendiri atau admin sistem.");
+  if (!sandiKuat(isi.kataSandiBaru)) return gagal(400, PESAN_SANDI);
+  if (!target.auth_user_id) return gagal(409, "Pengguna belum terhubung ke akun login.");
+  const { error } = await siap.admin.auth.admin.updateUserById(target.auth_user_id, {
+    password: isi.kataSandiBaru,
+    user_metadata: { nama: target.nama, username: target.username },
+  });
+  if (error) return gagal(502, "Kata sandi gagal direset.");
+  await siap.admin.from("pengguna").update({
+    wajib_ganti_sandi: true,
+    sesi_berlaku_sejak: new Date().toISOString(),
+  }).eq("id_pengguna", target.id_pengguna);
+  await audit(siap.admin, siap.idPemanggil, "reset_kata_sandi",
+    target.id_pengguna, { username: target.username });
+  return berhasil(
+    `Kata sandi ${target.nama} direset, sesi lamanya dicabut, dan kata sandi baru wajib diganti saat login.`);
+}
+
+async function gantiUsername(siap: KlienSiap, isi: Record<string, unknown>) {
+  const target = await ambilTarget(siap, isi);
+  if (!target) return gagal(404, "Pengguna tidak ditemukan.");
+  if (ROLE_PRIVILEGED.includes(target.role)
+      && target.id_pengguna !== siap.idPemanggil)
+    return gagal(403, "Username Bendahara/Kepala Sekolah lain tidak dapat diganti Bendahara.");
+  const usernameBaru = normalisasiUsername(isi.usernameBaru);
+  if (!usernameSah(usernameBaru)) return gagal(400, "Format username tidak sah.");
+  const usernameLama = String(target.username).toLowerCase();
+  if (usernameBaru === usernameLama)
+    return berhasil(`Username ${target.nama} tetap ${usernameLama}.`,
+      { username: usernameLama, berubah: false });
+  if (!target.auth_user_id) return gagal(409, "Pengguna belum terhubung ke akun login.");
+  if (await cekDuplikat(siap.admin, "username", usernameBaru, target.id_pengguna))
+    return gagal(409, "Username sudah dipakai pengguna lain.");
+  const { error: errorAuth } = await siap.admin.auth.admin.updateUserById(
+    target.auth_user_id,
+    { email: `${usernameBaru}@muti-rab.local`, email_confirm: true,
+      user_metadata: { nama: target.nama, username: usernameBaru } });
+  if (errorAuth) return gagal(409, "Username gagal diganti atau sudah dipakai.");
+  const { data: berubah, error } = await siap.admin.from("pengguna")
+    .update({ username: usernameBaru,
+      sesi_berlaku_sejak: new Date().toISOString() })
+    .eq("id_pengguna", target.id_pengguna).eq("username", target.username)
+    .select("id_pengguna");
+  if (error || !berubah?.length) {
+    await siap.admin.auth.admin.updateUserById(target.auth_user_id, {
+      email: `${usernameLama}@muti-rab.local`, email_confirm: true,
+      user_metadata: { nama: target.nama, username: usernameLama },
+    }).catch(() => undefined);
+    return gagal(502, "Username gagal disimpan, email login dikembalikan.");
+  }
+  await audit(siap.admin, siap.idPemanggil, "ganti_username",
+    target.id_pengguna, { dari: usernameLama, menjadi: usernameBaru });
+  return berhasil(
+    `Username ${target.nama} diganti menjadi ${usernameBaru}; sesi lama dicabut, login berikutnya memakai username baru.`,
+    { username: usernameBaru, berubah: true });
+}
+
+async function ubahProfil(siap: KlienSiap, isi: Record<string, unknown>) {
+  const target = await ambilTarget(siap, isi);
+  if (!target) return gagal(404, "Pengguna tidak ditemukan.");
+  const diriSendiri = target.id_pengguna === siap.idPemanggil;
+  if (ROLE_PRIVILEGED.includes(target.role) && !diriSendiri)
+    return gagal(403, "Profil Bendahara/Kepala Sekolah lain tidak dapat diubah Bendahara.");
+  // Diri sendiri: hanya nama/NIP/NBM, role/bidang tetap.
+  const profil = diriSendiri
+    ? bacaProfil({ ...isi, role: "staf_guru", bidang: null })
+    : bacaProfil(isi);
+  if (profil instanceof NextResponse) return profil;
+  if (await cekDuplikat(siap.admin, "nip", profil.nip, target.id_pengguna))
+    return gagal(409, "NIP sudah dipakai pengguna lain.");
+  if (await cekDuplikat(siap.admin, "nbm", profil.nbm, target.id_pengguna))
+    return gagal(409, "NBM sudah dipakai pengguna lain.");
+  const roleBaru = diriSendiri ? target.role : profil.role;
+  const bidangBaru = diriSendiri ? target.bidang : profil.bidang;
+  if (!diriSendiri && roleBaru === "waka" && bidangBaru && target.is_aktif
+      && await cekWakaBidang(siap.admin, bidangBaru, target.id_pengguna))
+    return gagal(409, `Sudah ada Waka aktif bidang ${bidangBaru}.`);
+  const berubahAkses = roleBaru !== target.role || bidangBaru !== target.bidang;
+  const { data: berubah, error } = await siap.admin.from("pengguna").update({
+    nama: profil.nama, nip: profil.nip, nbm: profil.nbm,
+    role: roleBaru, bidang: bidangBaru,
+    ...(berubahAkses
+      ? { sesi_berlaku_sejak: new Date().toISOString() } : {}),
+  }).eq("id_pengguna", target.id_pengguna).select("id_pengguna");
+  if (error || !berubah?.length) return gagal(502, "Profil gagal disimpan.");
+  await audit(siap.admin, siap.idPemanggil, "ubah_profil", target.id_pengguna,
+    { role_dari: target.role, role_menjadi: roleBaru,
+      bidang_dari: target.bidang, bidang_menjadi: bidangBaru });
+  return berhasil(`Data pengguna ${profil.nama} diperbarui.`
+    + (berubahAkses ? " Sesi lamanya dicabut; ia perlu login ulang." : ""));
+}
+
+async function ubahAktif(siap: KlienSiap, isi: Record<string, unknown>) {
+  const target = await ambilTarget(siap, isi);
+  if (!target) return gagal(404, "Pengguna tidak ditemukan.");
+  if (target.id_pengguna === siap.idPemanggil)
+    return gagal(403, "Akun Anda sendiri tidak bisa dinonaktifkan.");
+  if (ROLE_PRIVILEGED.includes(target.role))
+    return gagal(403, "Bendahara/Kepala Sekolah tidak dapat dinonaktifkan Bendahara.");
+  const aktifBaru = !target.is_aktif;
+  if (aktifBaru && target.role === "waka" && target.bidang
+      && await cekWakaBidang(siap.admin, target.bidang, target.id_pengguna))
+    return gagal(409, `Sudah ada Waka aktif bidang ${target.bidang}.`);
+  if (target.auth_user_id) {
+    const { error } = await siap.admin.auth.admin.updateUserById(
+      target.auth_user_id,
+      { ban_duration: aktifBaru ? "none" : "876000h" });
+    if (error) return gagal(502, "Status akun login gagal diubah.");
+  }
+  const { data: berubah, error } = await siap.admin.from("pengguna").update({
+    is_aktif: aktifBaru, sesi_berlaku_sejak: new Date().toISOString(),
+  }).eq("id_pengguna", target.id_pengguna).select("id_pengguna");
+  if (error || !berubah?.length) return gagal(502, "Status pengguna gagal disimpan.");
+  await audit(siap.admin, siap.idPemanggil,
+    aktifBaru ? "aktifkan_pengguna" : "nonaktifkan_pengguna",
+    target.id_pengguna, { username: target.username });
+  return berhasil(aktifBaru
+    ? `Akun ${target.nama} diaktifkan kembali; login ulang diperlukan.`
+    : `Akun ${target.nama} dinonaktifkan dan sesi berjalannya dicabut.`);
 }
 
 export async function POST(request: Request) {
-  const siap = await siapkanKlienBendahara(request);
+  if (!(request.headers.get("content-type") ?? "").includes("application/json"))
+    return gagal(415, "Permintaan harus berformat JSON.");
+  const siap = await siapkan(request);
   if (siap instanceof NextResponse) return siap;
-
-  let isi: Record<string, unknown>;
-  try {
-    isi = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return gagal(400, "Permintaan tidak terbaca. Muat ulang halaman, lalu coba lagi.");
+  const mentah = await request.text();
+  if (mentah.length > 16384) return gagal(413, "Permintaan terlalu besar.");
+  let isi: unknown;
+  try { isi = JSON.parse(mentah); } catch {
+    return gagal(400, "Permintaan tidak terbaca.");
   }
-
-  if (isi.aksi === "buat") return buatPengguna(siap.admin, isi);
-  if (isi.aksi === "reset") return resetKataSandi(siap.admin, isi);
-  if (isi.aksi === "ganti-username") {
-    return gantiUsername(siap.admin, siap.idPenggunaPemanggil, isi);
+  if (!isi || typeof isi !== "object" || Array.isArray(isi))
+    return gagal(400, "Permintaan tidak sah.");
+  const data = isi as Record<string, unknown>;
+  switch (data.aksi) {
+    case "buat": return buat(siap, data);
+    case "reset": return reset(siap, data);
+    case "ganti-username": return gantiUsername(siap, data);
+    case "ubah-profil": return ubahProfil(siap, data);
+    case "ubah-aktif": return ubahAktif(siap, data);
+    default: return gagal(400, "Aksi tidak dikenal.");
   }
-  return gagal(400, "Permintaan tidak dikenal.");
 }

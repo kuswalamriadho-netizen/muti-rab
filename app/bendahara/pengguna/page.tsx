@@ -7,7 +7,7 @@ import {
   BadgeAktif, BarisKosong, CariFilter, JudulKartu, Kartu, PesanError, PesanSukses,
   PilihFilter, Tabel, kelasInput, kelasLabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
-import { DAFTAR_BIDANG, pengguna as penggunaAwal } from "@/lib/data";
+import { DAFTAR_BIDANG } from "@/lib/data";
 import { ambilProfilLogin } from "@/lib/auth";
 import {
   ambilPengguna, gantiUsernamePengguna, labelSumberPengguna, resetKataSandiPengguna,
@@ -17,9 +17,11 @@ import {
 import type { Bidang, Pengguna, Role } from "@/lib/types";
 
 const DAFTAR_ROLE: Role[] = ["Bendahara", "Waka", "Staf/Guru", "Kepala Sekolah"];
+const ROLE_DIKELOLA: Role[] = ["Waka", "Staf/Guru"];
+const privileged = (r: Role) => r === "Bendahara" || r === "Kepala Sekolah";
 
 export default function KelolaPengguna() {
-  const [daftar, setDaftar] = useState<Pengguna[]>(penggunaAwal);
+  const [daftar, setDaftar] = useState<Pengguna[]>([]);
   const [cari, setCari] = useState("");
   const [role, setRole] = useState("Semua Role");
   const [bidang, setBidang] = useState("Semua Bidang");
@@ -40,7 +42,6 @@ export default function KelolaPengguna() {
   useEffect(() => {
     void muatUlangDaftar();
     setUsernameSaya(ambilProfilLogin()?.username ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [form, setForm] = useState({ nama: "", nip: "", nbm: "", username: "", role: "Staf/Guru" as Role, bidang: "Humas" as Bidang, sandi: "", konfirmasi: "" });
   const [lihatSandi, setLihatSandi] = useState(false);
@@ -95,7 +96,9 @@ export default function KelolaPengguna() {
     }
     const sandiDiisi = form.sandi.length > 0 || form.konfirmasi.length > 0;
     if (editId === null || sandiDiisi) {
-      if (form.sandi.length < 6) { setPesanError("Kata sandi minimal 6 karakter."); return; }
+      if (!(form.sandi.length >= 8 && /[a-z]/.test(form.sandi) && /[A-Z]/.test(form.sandi) && /\d/.test(form.sandi))) {
+        setPesanError("Kata sandi minimal 8 karakter dan wajib memuat huruf kecil, huruf besar, dan angka."); return;
+      }
       if (form.sandi !== form.konfirmasi) { setPesanError("Konfirmasi kata sandi tidak sama, periksa lagi ya."); return; }
     }
     if (sumber !== "supabase") {
@@ -158,6 +161,7 @@ export default function KelolaPengguna() {
       setPesanError("Data pengguna asli belum terbaca dari database, perubahan belum bisa disimpan.");
       return;
     }
+    if (!window.confirm(`${u.isAktif ? "Nonaktifkan" : "Aktifkan"} akun ${u.nama}? Sesi berjalannya akan dicabut.`)) return;
     setMenyimpan(true);
     const hasil = await ubahAktifPengguna(u);
     setMenyimpan(false);
@@ -172,9 +176,9 @@ export default function KelolaPengguna() {
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       <Kartu>
-        <JudulKartu judul="Daftar Pengguna" keterangan="Akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah dibuat dan dikelola oleh Bendahara."
+        <JudulKartu judul="Daftar Pengguna" keterangan="Bendahara mengelola akun Waka dan Staf/Guru. Akun Bendahara/Kepala Sekolah dikelola admin sistem agar tidak bisa diambil alih."
           kanan={
-            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setTampilForm(true); } }} className={kelasTombolUtama}>
+            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setTampilForm(true); } }} disabled={sumber !== "supabase"} className={kelasTombolUtama}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Pengguna
             </button>
           } />
@@ -202,8 +206,10 @@ export default function KelolaPengguna() {
                 ) : null}</label>
               <label className="block"><span className={kelasLabel}>Role</span>
                 <select className={kelasInput} value={form.role}
+                  disabled={privileged(form.role)}
                   onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>
-                  {DAFTAR_ROLE.map((r) => <option key={r}>{r}</option>)}
+                  {(privileged(form.role) ? [form.role] : ROLE_DIKELOLA)
+                    .map((r) => <option key={r}>{r}</option>)}
                 </select></label>
               <label className="block"><span className={kelasLabel}>Bidang / Waka Pembina</span>
                 <select className={kelasInput} value={form.bidang}
@@ -222,7 +228,7 @@ export default function KelolaPengguna() {
               <label className="block"><span className={kelasLabel}>{editId !== null ? "Kata Sandi Baru" : "Kata Sandi Awal"}</span>
                 <span className="relative block">
                   <input className={kelasInput} type={lihatSandi ? "text" : "password"} value={form.sandi}
-                    placeholder={editId !== null ? "Kosongkan bila tidak diganti" : "Minimal 6 karakter"} autoComplete="new-password"
+                    placeholder={editId !== null ? "Kosongkan bila tidak diganti" : "Min. 8, huruf besar/kecil + angka"} autoComplete="new-password"
                     onChange={(e) => setForm({ ...form, sandi: e.target.value })} />
                   <button type="button" onClick={() => setLihatSandi((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#0B6B4F] hover:underline">
@@ -231,8 +237,8 @@ export default function KelolaPengguna() {
                 </span>
                 <span className="mt-1.5 block text-xs leading-relaxed text-[#5F7166]">
                   {editId !== null
-                    ? "Isi hanya bila kata sandi pengguna ini mau direset; berikan kata sandi barunya kepadanya."
-                    : "Kata sandi awal diberikan Bendahara ke pengguna untuk login pertama, lalu diganti sendiri oleh pengguna."}
+                    ? "Reset hanya untuk Waka/Staf-Guru; sesi lama dicabut dan kata sandi baru wajib diganti saat login."
+                    : "Kata sandi awal wajib diganti sendiri oleh pengguna pada login pertama."}
                 </span></label>
               <label className="block"><span className={kelasLabel}>Konfirmasi Kata Sandi</span>
                 <span className="relative block">
@@ -276,14 +282,20 @@ export default function KelolaPengguna() {
               <td><BadgeAktif aktif={u.isAktif} /></td>
               <td>
                 <span className="flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => mulaiEdit(u)}
-                    className="rounded-lg bg-[#E6F4EC] px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">Edit</button>
-                  <button type="button" onClick={() => mulaiEdit(u, true)}
-                    className="rounded-lg bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#B45309] hover:bg-[#FDE68A]">Reset Kata Sandi</button>
-                  <button type="button" onClick={() => ubahAktif(u)} disabled={menyimpan}
-                    className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">
-                    {u.isAktif ? "Nonaktifkan" : "Aktifkan"}
-                  </button>
+                  {(!privileged(u.role) || u.username === usernameSaya) ? (
+                    <button type="button" onClick={() => mulaiEdit(u)} disabled={sumber !== "supabase" || menyimpan}
+                      className="rounded-lg bg-[#E6F4EC] px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-50">Edit</button>
+                  ) : <span className="text-xs text-[#5F7166]">Admin sistem</span>}
+                  {!privileged(u.role) ? (
+                    <>
+                      <button type="button" onClick={() => mulaiEdit(u, true)} disabled={sumber !== "supabase" || menyimpan}
+                        className="rounded-lg bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#B45309] hover:bg-[#FDE68A] disabled:opacity-50">Reset Kata Sandi</button>
+                      <button type="button" onClick={() => ubahAktif(u)} disabled={menyimpan || sumber !== "supabase"}
+                        className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA] disabled:opacity-50">
+                        {u.isAktif ? "Nonaktifkan" : "Aktifkan"}
+                      </button>
+                    </>
+                  ) : null}
                 </span>
               </td>
             </tr>
