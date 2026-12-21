@@ -1,88 +1,228 @@
 "use client";
 
-// Rincian Anggaran Terpakai Bendahara: Bendahara hanya memonitoring
-// semua bidang, mengelola pengguna, dan melihat rincian anggaran
-// yang sudah terpakai. Bendahara tidak menetapkan/mengedit pagu
-// (itu alokasi Waka yang disetujui Kepala Sekolah) dan tidak
-// memverifikasi RAB maupun pagu.
+// Rincian Anggaran Terpakai Bendahara: monitoring rincian uang
+// terpakai setiap Waka/bidang dan kegiatan, rekap, rincian RAB
+// terverifikasi pembentuk terpakai, cetak PDF/Excel. Bendahara
+// tidak menetapkan pagu dan tidak memverifikasi apa pun.
 
+import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
+import KopSekolah from "@/components/KopSekolah";
+import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, BadgeStatusPagu, JudulKartu, Kartu, KartuRingkasan,
-  ProgressPagu, Tabel,
+  PilihFilter, ProgressPagu, Tabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG, pengajuanRAB } from "@/lib/data";
-import { labelSumberPagu, paguBidangDari, totalDari } from "@/lib/data-pagu";
+import {
+  ambilNotifikasiBendahara, ambilSemuaKegiatan, labelSumberPagu,
+  tandaiNotifikasiDibaca,
+} from "@/lib/data-pagu";
+import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
+import type { KegiatanAlokasiPagu, NotifikasiBendahara } from "@/lib/types";
 
 export default function RincianTerpakaiBendahara() {
   const { daftar, sumber } = usePaguAnggaran();
-  const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(daftar);
   const { daftar: daftarPengajuan } = usePengajuan(pengajuanRAB);
+  const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
+  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
+  const [filterBidang, setFilterBidang] = useState("Semua Bidang");
+  const [filterSemester, setFilterSemester] = useState("Semua Semester");
+  const [filterKegiatan, setFilterKegiatan] = useState("Semua Kegiatan");
+  const [idRincian, setIdRincian] = useState<number | null>(null);
+  const [tanggalCetak, setTanggalCetak] = useState("");
+
+  useEffect(() => {
+    setTanggalCetak(formatTanggal(new Date().toISOString().slice(0, 10)));
+    ambilNotifikasiBendahara().then(setNotifikasi);
+  }, []);
+  useEffect(() => {
+    if (daftar.length > 0) ambilSemuaKegiatan(daftar).then(setKegiatan);
+  }, [daftar]);
+
+  const namaKegiatan = useMemo(
+    () => [...new Set(kegiatan.map((k) => k.namaKegiatan))].sort(), [kegiatan]);
+  const hasil = kegiatan.filter((k) =>
+    (filterBidang === "Semua Bidang" || k.bidang === filterBidang)
+    && (filterSemester === "Semua Semester" || k.semester === filterSemester)
+    && (filterKegiatan === "Semua Kegiatan" || k.namaKegiatan === filterKegiatan));
   const terverifikasi = daftarPengajuan.filter((r) => r.status === "Terverifikasi");
+  const pengajuanHasil = terverifikasi.filter((r) =>
+    hasil.some((k) => k.idKegiatan && k.idKegiatan === r.idKegiatanSumber));
+  const kegiatanRincian = kegiatan.find((k) => k.idKegiatan === idRincian);
+  const rincianRAB = kegiatanRincian
+    ? terverifikasi.filter((r) => r.idKegiatanSumber === kegiatanRincian.idKegiatan)
+    : [];
+  const totalAnggaran = hasil.reduce((s, k) => s + k.anggaranKegiatan, 0);
+  const totalTerpakai = hasil.reduce((s, k) => s + k.totalTerpakaiKegiatan, 0);
+  const totalSisa = hasil.reduce((s, k) => s + k.sisaAnggaranKegiatan, 0);
+
+  const cetakPDF = () => {
+    void catatCetakLaporan({ idRAB: null,
+      jenisLaporan: "Rekap Rincian Terpakai per Kegiatan",
+      periode: `${filterBidang} — ${filterSemester} — ${filterKegiatan}` });
+    window.print();
+  };
+  const exportExcel = async () => {
+    const { unduhExcelRekapKegiatan } = await import("@/lib/export-excel");
+    await unduhExcelRekapKegiatan(hasil, pengajuanHasil,
+      `Rekap_Terpakai_per_Kegiatan_${filterBidang.replaceAll(" ", "_")}.xlsx`);
+  };
+  const tandaiDibaca = async (id: number) => {
+    await tandaiNotifikasiDibaca(id);
+    setNotifikasi((lama) => lama.map((n) => n.idNotifikasi === id
+      ? { ...n, dibacaPada: new Date().toISOString() } : n));
+  };
 
   return (
     <AppShell peran="Bendahara" judul="Rincian Anggaran Terpakai"
       breadcrumb="Beranda / Rincian Terpakai • Monitoring semua bidang">
-      <p className="-mt-2 text-sm text-[#5F7166]">
-        Bendahara memonitoring anggaran semua bidang dan mengelola pengguna.
-        Pagu disusun Waka tiap bidang dan disetujui Kepala Sekolah; halaman ini
-        hanya menampilkan rincian yang sudah terpakai. {labelSumberPagu(sumber)}.
-      </p>
-      <div className="grid gap-5 sm:grid-cols-3">
-        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Sudah Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1}
-          keterangan={totalPagu === 0 && totalTerpakai > 0
-            ? "Riwayat pengajuan terverifikasi; pagu belum disusun Waka" : undefined} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
-      </div>
-
-      <Kartu>
-        <JudulKartu judul="Rincian Terpakai per Bidang"
-          keterangan="Pagu, pemakaian, dan sisa pagu seluruh bidang Waka Tahun Anggaran 2026/2027" />
-        <Tabel kolom={["Bidang", "Pagu Disetujui", "Sudah Terpakai", "Sisa Pagu", "Persentase Terpakai", "Status Pagu"]}>
-          {DAFTAR_BIDANG.map((b) => {
-            const p = paguBidangDari(daftar, b, sumber);
-            return (
-              <tr key={b}>
-                <td className="font-semibold text-[#0F2E24]">{b}</td>
-                <td className="text-right tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.jumlahPagu : 0)}</td>
-                <td className="text-right tabular-nums">{formatRupiah(p.totalTerpakai)}</td>
-                <td className="text-right font-semibold tabular-nums">{formatRupiah(p.sisaPagu)}</td>
-                <td><ProgressPagu persen={p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>
-                <td><BadgeStatusPagu status={p.statusPagu} /></td>
+      <section className="lembar-laporan hidden bg-white text-black print:block">
+        <KopSekolah />
+        <div className="mt-7 text-center">
+          <h2 className="text-[19px] font-extrabold uppercase tracking-wide">
+            Rekap Rincian Anggaran Terpakai per Kegiatan
+          </h2>
+          <p className="mt-1.5 text-[13.5px] font-bold text-[#333]">
+            {filterBidang} — {filterSemester} — Tahun Anggaran 2026/2027
+          </p>
+          <p className="text-[13px]">Dicetak {tanggalCetak} oleh Bendahara</p>
+        </div>
+        <table className="tabel-data mt-6 w-full border-collapse text-[12.5px] text-black">
+          <thead><tr className="bg-white text-left">
+            {["No", "Bidang / Waka", "Kegiatan", "Semester", "Anggaran", "Terpakai", "Sisa"].map((h) => (
+              <th key={h} className="border border-black px-2.5 py-2.5 font-bold uppercase tracking-wide">{h}</th>
+            ))}
+          </tr></thead>
+          <tbody>
+            {hasil.map((k, i) => (
+              <tr key={k.idKegiatan ?? i} className="bg-white">
+                <td className="border border-black px-2.5 py-2.5 text-center">{i + 1}</td>
+                <td className="border border-black px-2.5 py-2.5">{k.bidang}</td>
+                <td className="border border-black px-2.5 py-2.5">{k.namaKegiatan}</td>
+                <td className="border border-black px-2.5 py-2.5">{k.semester}</td>
+                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
+                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
+                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
               </tr>
-            );
-          })}
-        </Tabel>
-      </Kartu>
+            ))}
+          </tbody>
+          <tfoot><tr className="bg-white font-extrabold uppercase">
+            <td colSpan={4} className="border border-black px-2.5 py-2.5 text-right">Total</td>
+            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(totalAnggaran)}</td>
+            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(totalTerpakai)}</td>
+            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(totalSisa)}</td>
+          </tr></tfoot>
+        </table>
+      </section>
 
-      <Kartu>
-        <JudulKartu judul="Rincian Pengajuan Terverifikasi"
-          keterangan="Pengajuan RAB yang sudah terverifikasi Waka dan memakai pagu bidangnya" />
-        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang", "Pengaju", "Tanggal", "Total Biaya", "Status"]}>
-          {terverifikasi.length === 0 ? (
-            <tr><td colSpan={7} className="py-6 text-center text-sm text-[#5F7166]">
-              Belum ada pengajuan terverifikasi.
-            </td></tr>
-          ) : null}
-          {terverifikasi.map((r) => (
-            <tr key={r.idRAB}>
-              <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
-              <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
-              <td>{r.bidang}</td>
-              <td>{r.pengaju}</td>
-              <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
-              <td className="whitespace-nowrap text-right font-semibold tabular-nums">
-                {formatRupiah(r.totalBiaya)}
-              </td>
-              <td><BadgeStatus status={r.status} /></td>
-            </tr>
-          ))}
-        </Tabel>
-      </Kartu>
+      <div className="no-print space-y-6">
+        <p className="-mt-2 text-sm text-[#5F7166]">
+          Bendahara memonitoring rincian terpakai setiap Waka dan kegiatan,
+          mengelola pengguna, merekap anggaran, dan mencetak laporan.
+          Pagu disusun Waka dan disetujui Kepala Sekolah. {labelSumberPagu(sumber)}.
+        </p>
+        {notifikasi.slice(0, 3).map((n) => (
+          <div key={n.idNotifikasi}
+            className={`rounded-2xl border px-5 py-4 ${n.dibacaPada ? "border-[#DCE8DF] bg-white" : "border-[#F59E0B] bg-[#FFFBEB]"}`}>
+            <p className="text-sm font-extrabold text-[#0F2E24]">
+              {n.judul}{n.dibacaPada ? "" : " (baru)"}
+            </p>
+            <p className="mt-1 text-sm text-[#5F7166]">{n.pesan}</p>
+            {!n.dibacaPada ? (
+              <button type="button" onClick={() => void tandaiDibaca(n.idNotifikasi)}
+                className="mt-2 rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F]">
+                Tandai Dibaca
+              </button>
+            ) : null}
+          </div>
+        ))}
+        <Kartu>
+          <JudulKartu judul="Filter Rekap"
+            keterangan="Rekap, cetak PDF, dan Export Excel mengikuti filter ini."
+            kanan={(
+              <div className="flex gap-2">
+                <button type="button" onClick={() => void exportExcel()} className={kelasTombolKedua}>
+                  <Ikon nama="download" className="h-[18px] w-[18px]" /> Export Excel
+                </button>
+                <button type="button" onClick={cetakPDF} className={kelasTombolUtama}>
+                  <Ikon nama="printer" className="h-[18px] w-[18px]" /> Cetak PDF
+                </button>
+              </div>
+            )} />
+          <div className="flex flex-wrap items-end gap-4">
+            <PilihFilter label="Bidang / Waka" nilai={filterBidang}
+              onChange={setFilterBidang} opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
+            <PilihFilter label="Semester" nilai={filterSemester}
+              onChange={setFilterSemester} opsi={["Semua Semester", "Ganjil", "Genap"]} />
+            <PilihFilter label="Kegiatan" nilai={filterKegiatan}
+              onChange={setFilterKegiatan} opsi={["Semua Kegiatan", ...namaKegiatan]} />
+          </div>
+        </Kartu>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          <KartuRingkasan label="Anggaran Kegiatan" nilai={formatRupiah(totalAnggaran)} ikon="wallet" indeksWarna={0} />
+          <KartuRingkasan label="Sudah Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
+          <KartuRingkasan label="Sisa Anggaran" nilai={formatRupiah(totalSisa)} ikon="calculator" indeksWarna={2} />
+          <KartuRingkasan label="Kegiatan Terpantau" nilai={String(hasil.length)} ikon="file" indeksWarna={3} />
+        </div>
+        <Kartu>
+          <JudulKartu judul="Rekap Terpakai per Waka dan Kegiatan"
+            keterangan="Anggaran, pemakaian, dan sisa tiap kegiatan Tahun Anggaran 2026/2027" />
+          <Tabel kolom={["Bidang / Waka", "Kegiatan", "Semester", "Anggaran", "Terpakai", "Sisa", "Persentase", "Status Pagu", "Aksi"]}>
+            {hasil.length === 0 ? (
+              <tr><td colSpan={9} className="py-6 text-center text-sm text-[#5F7166]">
+                Belum ada kegiatan yang cocok dengan filter. Kegiatan tampil
+                setelah Waka menyusun alokasinya.
+              </td></tr>
+            ) : null}
+            {hasil.map((k) => (
+              <tr key={k.idKegiatan ?? `${k.bidang}-${k.namaKegiatan}`}
+                className={k.idKegiatan === idRincian ? "bg-[#E6F4EC]" : undefined}>
+                <td className="font-semibold text-[#0F2E24]">{k.bidang}</td>
+                <td className="font-semibold text-[#0F2E24]">{k.namaKegiatan}</td>
+                <td>{k.semester}</td>
+                <td className="text-right tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
+                <td className="text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
+                <td className="text-right font-semibold tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
+                <td><ProgressPagu persen={k.anggaranKegiatan > 0 ? Math.round((k.totalTerpakaiKegiatan / k.anggaranKegiatan) * 100) : 0} /></td>
+                <td>{k.statusPagu ? <BadgeStatusPagu status={k.statusPagu} /> : "-"}</td>
+                <td>
+                  <button type="button" onClick={() => setIdRincian(k.idKegiatan ?? null)}
+                    className="rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                    Rincian
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </Tabel>
+        </Kartu>
+        {kegiatanRincian ? (
+          <Kartu>
+            <JudulKartu judul={`Rincian Terpakai ${kegiatanRincian.namaKegiatan}`}
+              keterangan={`Bidang ${kegiatanRincian.bidang}, Semester ${kegiatanRincian.semester} — RAB terverifikasi yang memakai anggaran kegiatan ini. Total terpakai ${formatRupiah(kegiatanRincian.totalTerpakaiKegiatan)}.`} />
+            <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal", "Total Biaya", "Status"]}>
+              {rincianRAB.length === 0 ? (
+                <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
+                  Belum ada RAB terverifikasi yang memakai anggaran kegiatan ini.
+                </td></tr>
+              ) : null}
+              {rincianRAB.map((r) => (
+                <tr key={r.idRAB}>
+                  <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
+                  <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
+                  <td>{r.pengaju}</td>
+                  <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
+                  <td><BadgeStatus status={r.status} /></td>
+                </tr>
+              ))}
+            </Tabel>
+          </Kartu>
+        ) : null}
+      </div>
     </AppShell>
   );
 }

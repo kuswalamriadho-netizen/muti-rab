@@ -1,10 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { GrafikPagu, TabelRekapPagu } from "@/components/grafik";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
 import { JUMLAH_PENGAJUAN, pengajuanRAB } from "@/lib/data";
-import { labelSumberPagu, totalDari } from "@/lib/data-pagu";
+import {
+  ambilNotifikasiBendahara, labelSumberPagu, tandaiNotifikasiDibaca, totalDari,
+} from "@/lib/data-pagu";
+import type { NotifikasiBendahara } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -14,6 +18,13 @@ export default function DashboardBendahara() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(pagu);
   const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan(pengajuanRAB);
+  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
+  useEffect(() => { ambilNotifikasiBendahara().then(setNotifikasi); }, []);
+  const tandaiDibaca = async (id: number) => {
+    await tandaiNotifikasiDibaca(id);
+    setNotifikasi((lama) => lama.map((n) => n.idNotifikasi === id
+      ? { ...n, dibacaPada: new Date().toISOString() } : n));
+  };
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -22,6 +33,25 @@ export default function DashboardBendahara() {
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Jumlah Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
       </div>
+
+      {notifikasi.slice(0, 3).map((n) => (
+        <div key={n.idNotifikasi}
+          className={`rounded-2xl border px-5 py-4 ${n.dibacaPada ? "border-[#DCE8DF] bg-white" : "border-[#F59E0B] bg-[#FFFBEB]"}`}>
+          <p className="text-sm font-extrabold text-[#0F2E24]">
+            {n.judul}{n.dibacaPada ? "" : " (baru)"}
+          </p>
+          <p className="mt-1 text-sm text-[#5F7166]">{n.pesan}</p>
+          <p className="mt-1 text-[13px] text-[#5F7166]">
+            Bendahara hanya memonitoring notifikasi pengalihan ini, tanpa tombol aksi.
+          </p>
+          {!n.dibacaPada ? (
+            <button type="button" onClick={() => void tandaiDibaca(n.idNotifikasi)}
+              className="mt-2 rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F]">
+              Tandai Dibaca
+            </button>
+          ) : null}
+        </div>
+      ))}
 
       <GrafikPagu data={pagu} />
 

@@ -113,7 +113,7 @@ export default function LaporanPage({
     "Kode RAB", "Judul Kegiatan",
     ...(tampilkanBidang ? [kolomBidang] : []),
     ...(peran === "Staf/Guru" ? [] : ["Pengaju"]),
-    "Tanggal", "Total Biaya", "Status",
+    "Kegiatan Sumber", "Tanggal", "Total Biaya", "Status",
     ...(tampilkanCatatan ? ["Catatan Waka"] : []),
     ...(bolehCetak ? ["Aksi"] : []),
   ];
@@ -185,7 +185,7 @@ export default function LaporanPage({
           <table className="tabel-data mt-6 w-full border-collapse text-[12.5px] text-black">
             <thead>
               <tr className="bg-white text-left">
-                {["No", "Kode RAB", "Judul Kegiatan", "Pengaju", "Bidang / Waka Tujuan", "Tanggal", "Status", "Total Biaya"].map((h) => (
+                {["No", "Kode RAB", "Judul Kegiatan", "Pengaju", "Bidang / Waka Tujuan", "Kegiatan Sumber", "Tanggal", "Status", "Total Biaya"].map((h) => (
                   <th key={h} className={`border border-black px-2.5 py-2.5 font-bold uppercase tracking-wide ${h === "No" ? "text-center" : ""} ${h === "Total Biaya" ? "text-right" : ""}`}>
                     {h}
                   </th>
@@ -200,6 +200,7 @@ export default function LaporanPage({
                   <td className="border border-black px-2.5 py-2.5">{r.judulKegiatan}</td>
                   <td className="border border-black px-2.5 py-2.5">{r.pengaju}</td>
                   <td className="border border-black px-2.5 py-2.5">{r.bidang}</td>
+                  <td className="border border-black px-2.5 py-2.5">{r.kegiatanSumber ? `${r.kegiatanSumber} (${r.semesterKegiatanSumber ?? "-"})` : "-"}</td>
                   <td className="whitespace-nowrap border border-black px-2.5 py-2.5">{formatTanggal(r.tanggalPengajuan)}</td>
                   <td className="border border-black px-2.5 py-2.5 font-extrabold uppercase tracking-wide">{r.status}</td>
                   <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(r.totalBiaya)}</td>
@@ -208,7 +209,7 @@ export default function LaporanPage({
             </tbody>
             <tfoot>
               <tr className="bg-white font-extrabold uppercase">
-                <td colSpan={7} className="border border-black px-2.5 py-2.5 text-right">
+                <td colSpan={8} className="border border-black px-2.5 py-2.5 text-right">
                   Total Biaya Seluruh Pengajuan
                 </td>
                 <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">
@@ -290,6 +291,7 @@ export default function LaporanPage({
               <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
               {tampilkanBidang ? <td>{r.bidang}</td> : null}
               {peran === "Staf/Guru" ? null : <td>{r.pengaju}</td>}
+              <td>{r.kegiatanSumber ? `${r.kegiatanSumber} (${r.semesterKegiatanSumber ?? "-"})` : "-"}</td>
               <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
               <td><BadgeStatus status={r.status} /></td>

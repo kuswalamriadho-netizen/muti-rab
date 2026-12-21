@@ -124,6 +124,9 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     ["Nama Kegiatan", rab.judulKegiatan],
     ["Unit / Jurusan", rab.unitJurusan],
     ["Kategori", rab.kategori],
+    ...(rab.kegiatanSumber
+      ? [["Sumber Anggaran", `${rab.kegiatanSumber} (Semester ${rab.semesterKegiatanSumber ?? "-"})`] as [string, string]]
+      : []),
   ];
   const metaKanan: [string, string][] = [
     ["Pengaju", rab.pengaju],

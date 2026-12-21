@@ -20,7 +20,10 @@ import {
   type ProfilLogin,
 } from "@/lib/auth";
 import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
-import type { Role } from "@/lib/types";
+import {
+  ambilNotifikasiBendahara, tandaiNotifikasiDibaca,
+} from "@/lib/data-pagu";
+import type { NotifikasiBendahara, Role } from "@/lib/types";
 
 export interface MenuItem { label: string; href: string; ikon: NamaIkon }
 
@@ -68,6 +71,23 @@ export default function AppShell({
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   const [kataCari, setKataCari] = useState("");
+  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
+  const [notifTerbuka, setNotifTerbuka] = useState(false);
+  // Lonceng Bendahara: notifikasi pengalihan anggaran antar
+  // kegiatan, badge jumlah belum dibaca, klik membuka daftarnya.
+  useEffect(() => {
+    if (peran === "Bendahara") ambilNotifikasiBendahara().then(setNotifikasi);
+  }, [peran, pathname]);
+  const belumDibaca = notifikasi.filter((n) => !n.dibacaPada).length;
+  const bukaNotifikasi = async () => {
+    setNotifTerbuka((v) => !v);
+    if (peran === "Bendahara" && belumDibaca > 0) {
+      await tandaiNotifikasiDibaca();
+      setNotifikasi((lama) => lama.map((n) => ({
+        ...n, dibacaPada: n.dibacaPada ?? new Date().toISOString(),
+      })));
+    }
+  };
   // Pencarian header menyaring baris tabel halaman aktif secara
   // langsung; dikosongkan berarti semua baris tampil lagi.
   useEffect(() => {
@@ -279,11 +299,33 @@ export default function AppShell({
                 value={kataCari} onChange={(e) => setKataCari(e.target.value)}
                 className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F]" />
             </span>
-            <button type="button" suppressHydrationWarning aria-label="Notifikasi"
-              className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
-              <Ikon nama="bell" />
-              <span className="absolute right-2.5 top-2.5 h-2 w-2 rounded-full bg-[#22C55E]" />
-            </button>
+            <span className="relative">
+              <button type="button" suppressHydrationWarning aria-label="Notifikasi"
+                onClick={() => void bukaNotifikasi()}
+                className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
+                <Ikon nama="bell" />
+                {belumDibaca > 0 ? (
+                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">
+                    {belumDibaca}
+                  </span>
+                ) : null}
+              </button>
+              {notifTerbuka ? (
+                <span className="absolute right-0 top-[50px] z-30 block w-[340px] max-w-[85vw] rounded-2xl border border-[#DCE8DF] bg-white p-4 shadow-xl">
+                  <span className="block text-sm font-extrabold text-[#0F2E24]">Notifikasi</span>
+                  {peran !== "Bendahara" || notifikasi.length === 0 ? (
+                    <span className="mt-2 block text-sm text-[#5F7166]">
+                      Belum ada notifikasi.
+                    </span>
+                  ) : notifikasi.slice(0, 5).map((n) => (
+                    <span key={n.idNotifikasi} className="mt-3 block border-t border-[#EEF5F0] pt-3">
+                      <span className="block text-sm font-bold text-[#0F2E24]">{n.judul}</span>
+                      <span className="mt-0.5 block text-[13px] text-[#5F7166]">{n.pesan}</span>
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+            </span>
             <span className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
               {pengguna.inisial}
             </span>

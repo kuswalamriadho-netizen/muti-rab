@@ -46,7 +46,23 @@ Editor Supabase, tabel `detail_alokasi_pagu` diekspos di Data API
 mengosongkan pagu menjadi Rp 0 status draft pada jalan pertamanya
 supaya Waka menyusun kegiatannya dari nol; pengguna, pengajuan,
 verifikasi, laporan, dan `total_terpakai` riwayat tidak dihapus, dan
-sisa pagu tidak ditampilkan negatif.
+sisa pagu tidak ditampilkan negatif. **Logika anggaran kegiatan:**
+tiap kegiatan punya **semester** (Ganjil/Genap) dan anggaran sendiri
+per semester. Guru tetap mengajukan RAB langsung ke Waka tujuan
+**tanpa memilih kegiatan**; Waka saat menyetujui wajib memilih
+**Sumber Anggaran Kegiatan**, total RAB divalidasi terhadap sisa
+kegiatan itu, dan setelah terverifikasi sisa kegiatan sumber serta
+sisa pagu bidang berkurang sedangkan kegiatan lain tidak. Waka bisa
+**mengalihkan** kelebihan anggaran satu kegiatan ke kegiatan lain
+yang kekurangan (langsung berlaku, total pagu tetap, riwayat
+tercatat); Bendahara hanya melihat **notifikasi** pengalihan yang
+kelihatan langsung di dashboard dan dari klik lonceng, tanpa tombol
+aksi. Bendahara merekap rincian terpakai per Waka dan per kegiatan,
+membuka rincian RAB pembentuk terpakai, dan mencetak PDF/Excel
+mengikuti filter. Fitur ini membutuhkan skrip
+`Logika_Anggaran_Kegiatan_MUTI-RAB.sql` (SQL 11) dijalankan sekali,
+lalu tabel `pengalihan_anggaran` dan `notifikasi_bendahara`
+diekspos di Data API (10 of 10).
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
 kata sandi awal dari form), mengedit data pengguna termasuk
@@ -79,11 +95,16 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Bendahara: Dashboard, Rincian Terpakai, Kelola Pengguna, Laporan.
-  Hanya monitoring semua bidang; tidak menetapkan pagu, tidak memverifikasi.
-- Waka: Dashboard, Alokasi Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
-  Bidang mengikuti profil akun yang login; Waka menyusun rincian alokasi
-  dan mengajukan pagu bidangnya sendiri, serta memverifikasi RAB guru.
+- Bendahara: Dashboard (notifikasi pengalihan kelihatan langsung dan
+  dari lonceng), Rincian Terpakai per Waka/kegiatan dengan filter dan
+  cetak PDF/Excel, Kelola Pengguna, Laporan. Hanya monitoring,
+  kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
+  tidak memverifikasi apa pun.
+- Waka: Dashboard, Alokasi Anggaran per kegiatan per semester,
+  Anggaran, Verifikasi Pengajuan, Laporan. Bidang mengikuti profil
+  akun yang login; Waka menyusun kegiatan dan rincian, mengajukan
+  pagu, memilih kegiatan sumber saat menyetujui RAB guru, dan
+  mengalihkan anggaran antar kegiatan bidangnya.
 - Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
@@ -170,7 +191,11 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    per kegiatan, jalankan juga `Alokasi_Per_Kegiatan_MUTI-RAB.sql`
    (SQL 09), lalu ekspos tabel `kegiatan_alokasi_pagu` di Data API
    (menjadi 8 of 8); pagu dikosongkan menjadi Rp 0 draft pada jalan
-   pertama SQL 09.
+   pertama SQL 09. Untuk logika anggaran kegiatan per semester,
+   kegiatan sumber RAB, pengalihan antar kegiatan, dan notifikasi
+   Bendahara, jalankan juga `Logika_Anggaran_Kegiatan_MUTI-RAB.sql`
+   (SQL 11), lalu ekspos tabel `pengalihan_anggaran` dan
+   `notifikasi_bendahara` di Data API (menjadi 10 of 10).
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)
@@ -182,8 +207,8 @@ project ini.
 
 | Username | Role di database | Nama di profil | Keterangan |
 |---|---|---|---|
-| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, kelola pengguna, rincian terpakai, laporan semua bidang |
-| `waka.humas` | Waka | Waka Humas | Alokasi pagu bidang Humas, verifikasi RAB Setujui/Revisi/Tolak |
+| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, notifikasi pengalihan, kelola pengguna, rekap terpakai per kegiatan, cetak PDF/Excel |
+| `waka.humas` | Waka | Waka Humas | Alokasi kegiatan per semester bidang Humas, pilih kegiatan sumber saat menyetujui RAB, alihkan anggaran antar kegiatan |
 | `guru` | Staf/Guru | Guru Contoh | Buat RAB, hitung otomatis, validasi pagu |
 | `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Verifikasi pagu semua bidang, lihat dan cetak laporan |
 
