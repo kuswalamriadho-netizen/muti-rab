@@ -28,7 +28,16 @@ export default function DashboardWaka() {
   const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan(dummyBidang);
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
-  const [terbuka, setTerbuka] = useState<number | null>(null);
+  // Beberapa rincian kegiatan bisa terbuka bersamaan: klik baris hanya
+  // membuka/menutup baris itu, kegiatan lain tidak ikut tertutup.
+  const [terbuka, setTerbuka] = useState<ReadonlySet<number>>(new Set());
+  const alihkanTerbuka = (kunci: number) =>
+    setTerbuka((sebelumnya) => {
+      const berikutnya = new Set(sebelumnya);
+      if (berikutnya.has(kunci)) berikutnya.delete(kunci);
+      else berikutnya.add(kunci);
+      return berikutnya;
+    });
   const [pembukuan, setPembukuan] = useState<Map<number, PembukuanKegiatan[]>>(new Map());
   useEffect(() => {
     if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
@@ -67,7 +76,21 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul="Rekap Anggaran Kegiatan"
-          keterangan="Klik baris kegiatan untuk membuka rincian kebutuhannya, klik lagi untuk menutup. Pengalihan dan tambahan anggaran tercatat di pembukuan dalam rincian tiap kegiatan." />
+          keterangan="Klik baris kegiatan untuk membuka rincian kebutuhannya, klik lagi untuk menutup baris itu saja — beberapa kegiatan bisa terbuka bersamaan. Pengalihan dan tambahan anggaran tercatat di pembukuan dalam rincian tiap kegiatan." />
+        {kegiatan.length > 0 ? (
+          <div className="mb-3 flex flex-wrap justify-end gap-2">
+            <button type="button"
+              onClick={() => setTerbuka(new Set(kegiatan.map((k, i) => k.idKegiatan ?? i)))}
+              className="rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
+              Buka Semua Rincian
+            </button>
+            <button type="button"
+              onClick={() => setTerbuka(new Set())}
+              className="rounded-lg border border-[#0B6B4F] bg-white px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#F2F8F4]">
+              Tutup Semua
+            </button>
+          </div>
+        ) : null}
         <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
           {kegiatan.length === 0 ? (
             <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
@@ -77,10 +100,10 @@ export default function DashboardWaka() {
           {kegiatan.map((k, i) => {
             const awal = k.anggaranAwalKegiatan ?? k.anggaranKegiatan;
             const kunci = k.idKegiatan ?? i;
-            const iniTerbuka = terbuka === kunci;
+            const iniTerbuka = terbuka.has(kunci);
             return (
               <Fragment key={kunci}>
-                <tr onClick={() => setTerbuka(iniTerbuka ? null : kunci)}
+                <tr onClick={() => alihkanTerbuka(kunci)}
                   className="cursor-pointer hover:bg-[#F2F8F4]"
                   aria-expanded={iniTerbuka}>
                   <td className="font-semibold text-[#0F2E24]">
