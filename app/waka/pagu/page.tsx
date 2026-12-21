@@ -100,6 +100,13 @@ export default function AlokasiWaka() {
   }, [pagu.statusPagu, kegiatan.length, bidang]);
 
   const total = kegiatan.reduce((s, k) => s + subtotalKegiatan(k), 0);
+  // Tambahan yang sudah disetujui Kepala Sekolah sudah masuk daftar
+  // kegiatan utama di atas (kegiatan baru menjadi kegiatan berikutnya,
+  // tambahan existing menambah anggaran kegiatannya), jadi bagian
+  // Tambahan Pagu hanya menampilkan yang belum disetujui:
+  // Draft, Diajukan, dan Revisi.
+  const tambahanBelumDisetujui = tambahan.filter(
+    (t) => t.status !== "Disetujui");
 
   const ubahKegiatan = (i: number, patch: Partial<KegiatanAlokasiPagu>) =>
     setKegiatan((lama) => lama.map((k, j) => (j === i ? { ...k, ...patch } : k)));
@@ -224,8 +231,8 @@ export default function AlokasiWaka() {
       {pesanError ? <PesanError pesan={pesanError} /> : null}
 
       <Kartu>
-        <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang}`}
-          keterangan="Pecah alokasi per kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya tanpa volume; total pagu adalah jumlah subtotal semua kegiatan."
+        <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang} (${kegiatan.length} kegiatan)`}
+          keterangan="Semua kegiatan bidang ini, termasuk kegiatan baru dari tambahan pagu yang sudah disetujui Kepala Sekolah. Pecah alokasi per kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya tanpa volume; total pagu adalah jumlah subtotal semua kegiatan."
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
@@ -421,7 +428,7 @@ export default function AlokasiWaka() {
       {pagu.statusPagu === "Disetujui" ? (
         <Kartu>
           <JudulKartu judul="Tambahan Pagu"
-            keterangan="Kegiatan yang muncul kemudian atau penambahan anggaran kegiatan yang sudah disetujui diajukan sebagai tambahan pagu ke Kepala Sekolah. Sesudah disetujui total pagu bertambah; edit langsung hanya saat draft/revisi tambahan."
+            keterangan="Kegiatan yang muncul kemudian atau penambahan anggaran kegiatan diajukan sebagai tambahan pagu ke Kepala Sekolah. Sesudah disetujui, kegiatan baru masuk daftar kegiatan utama di atas dan tambahan existing menambah anggaran kegiatannya, jadi bagian ini hanya menampilkan tambahan yang belum disetujui (draft, diajukan, revisi)."
             kanan={(
               <button type="button" className={kelasTombolUtama}
                 onClick={bukaTambahanBaru}>
@@ -429,14 +436,14 @@ export default function AlokasiWaka() {
                 Tambah Kegiatan Baru
               </button>
             )} />
-          {tambahan.length === 0 && !formTambahan ? (
+          {tambahanBelumDisetujui.length === 0 && !formTambahan ? (
             <p className="rounded-xl bg-[#F2F8F4] px-4 py-5 text-center text-sm text-[#5F7166]">
-              Belum ada pengajuan tambahan pagu. Klik Tambah Kegiatan Baru,
+              Tidak ada tambahan pagu yang menunggu persetujuan. Klik Tambah Kegiatan Baru,
               atau Ajukan Tambahan Anggaran pada kegiatan yang sudah ada.
             </p>
           ) : null}
           <div className="grid gap-4">
-            {tambahan.map((t) => (
+            {tambahanBelumDisetujui.map((t) => (
               <section key={t.idTambahan}
                 className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
