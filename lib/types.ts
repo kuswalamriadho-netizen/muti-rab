@@ -93,6 +93,19 @@ export interface PengalihanAnggaran {
   tanggal: string;
 }
 
+// Satu baris pembukuan di dalam rincian kegiatan dashboard Waka:
+// pengalihan keluar/masuk antar kegiatan dan tambahan anggaran
+// kegiatan yang sudah disetujui Kepala Sekolah. Jumlah bertanda:
+// negatif mengurangi anggaran kegiatan, positif menambah.
+export interface PembukuanKegiatan {
+  idPembukuan: string;
+  jenis: "Pengalihan Keluar" | "Pengalihan Masuk" | "Tambahan Disetujui";
+  keterangan: string;
+  alasan: string;
+  tanggal: string;
+  jumlah: number;
+}
+
 // Pengajuan tambahan pagu sesudah pagu awal disetujui Kepala
 // Sekolah: kegiatan baru, atau tambahan anggaran kegiatan yang
 // sudah ada. Status sama seperti pagu: Draft, Diajukan ke Kepala

@@ -8,8 +8,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, ProgressPagu, Tabel } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
-import { ambilKegiatanAlokasi, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
-import type { KegiatanAlokasiPagu } from "@/lib/types";
+import { ambilKegiatanAlokasi, ambilPembukuanKegiatan, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
+import type { KegiatanAlokasiPagu, PembukuanKegiatan } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -29,9 +29,14 @@ export default function DashboardWaka() {
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   const [terbuka, setTerbuka] = useState<number | null>(null);
+  const [pembukuan, setPembukuan] = useState<Map<number, PembukuanKegiatan[]>>(new Map());
   useEffect(() => {
     if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
   }, [pagu.idPagu]);
+  useEffect(() => {
+    if (bidang && kegiatan.length > 0)
+      ambilPembukuanKegiatan(bidang, kegiatan).then(setPembukuan);
+  }, [bidang, kegiatan]);
   const totalAwal = kegiatan.reduce(
     (s, k) => s + (k.anggaranAwalKegiatan ?? k.anggaranKegiatan), 0);
   const totalSekarang = kegiatan.reduce((s, k) => s + k.anggaranKegiatan, 0);
@@ -62,16 +67,15 @@ export default function DashboardWaka() {
 
       <Kartu>
         <JudulKartu judul="Rekap Anggaran Kegiatan"
-          keterangan="Klik baris kegiatan untuk membuka rincian kebutuhannya, klik lagi untuk menutup. Angka lama berubah menjadi angka baru sesudah pengalihan atau tambahan pagu disetujui." />
-        <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Pengalihan / Tambahan (+/-)", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
+          keterangan="Klik baris kegiatan untuk membuka rincian kebutuhannya, klik lagi untuk menutup. Pengalihan dan tambahan anggaran tercatat di pembukuan dalam rincian tiap kegiatan." />
+        <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
           {kegiatan.length === 0 ? (
-            <tr><td colSpan={7} className="py-6 text-center text-sm text-[#5F7166]">
+            <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
               Belum ada kegiatan alokasi. Susun kegiatan di menu Alokasi Anggaran.
             </td></tr>
           ) : null}
           {kegiatan.map((k, i) => {
             const awal = k.anggaranAwalKegiatan ?? k.anggaranKegiatan;
-            const perubahan = k.anggaranKegiatan - awal;
             const kunci = k.idKegiatan ?? i;
             const iniTerbuka = terbuka === kunci;
             return (
@@ -87,17 +91,13 @@ export default function DashboardWaka() {
                   </td>
                   <td className="whitespace-nowrap">{k.semester} 2026/2027</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(awal)}</td>
-                  <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${perubahan < 0 ? "text-[#B91C1C]" : perubahan > 0 ? "text-[#0B6B4F]" : ""}`}>
-                    {perubahan === 0 ? formatRupiah(0)
-                      : `${perubahan > 0 ? "+" : "−"}${formatRupiah(Math.abs(perubahan))}`}
-                  </td>
                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
                 </tr>
                 {iniTerbuka ? (
                   <tr>
-                    <td colSpan={7} className="bg-[#F2F8F4]">
+                    <td colSpan={6} className="bg-[#F2F8F4]">
                       <div className="px-2 py-2">
                         <p className="mb-2 text-sm font-extrabold text-[#0F2E24]">
                           Rincian {k.namaKegiatan} — Semester {k.semester} 2026/2027
@@ -114,12 +114,57 @@ export default function DashboardWaka() {
                                 </tr>
                               ))}
                               <tr>
-                                <td className="py-1.5 text-right font-extrabold">Subtotal Kegiatan</td>
+                                <td className="py-1.5 text-right font-extrabold">Subtotal Rincian Awal</td>
                                 <td className="py-1.5 text-right font-extrabold tabular-nums">{formatRupiah(subtotalKegiatan(k))}</td>
                               </tr>
                             </tbody>
                           </table>
                         )}
+                        <div className="mt-3 rounded-xl border border-[#DCE8DF] bg-white p-3">
+                          <p className="mb-2 text-sm font-extrabold text-[#0F2E24]">
+                            Pembukuan Pengalihan / Tambahan
+                          </p>
+                          {(k.idKegiatan ? pembukuan.get(k.idKegiatan) ?? [] : []).length === 0 ? (
+                            <p className="text-sm text-[#5F7166]">
+                              Belum ada pengalihan atau tambahan anggaran untuk kegiatan ini.
+                            </p>
+                          ) : (
+                            <table className="w-full text-sm">
+                              <tbody>
+                                {(k.idKegiatan ? pembukuan.get(k.idKegiatan) ?? [] : []).map((b) => (
+                                  <tr key={b.idPembukuan} className="border-b border-[#DCE8DF]">
+                                    <td className="py-1.5">
+                                      <span className="font-semibold text-[#0F2E24]">{b.keterangan}</span>
+                                      <span className="block text-xs text-[#5F7166]">
+                                        {formatTanggal(b.tanggal.slice(0, 10))}
+                                        {b.alasan ? ` — ${b.alasan}` : ""}
+                                      </span>
+                                    </td>
+                                    <td className={`py-1.5 text-right font-semibold tabular-nums ${b.jumlah < 0 ? "text-[#B91C1C]" : "text-[#0B6B4F]"}`}>
+                                      {b.jumlah < 0 ? "−" : "+"}{formatRupiah(Math.abs(b.jumlah))}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                          <table className="mt-2 w-full text-sm">
+                            <tbody>
+                              <tr>
+                                <td className="py-1 text-right font-extrabold">Anggaran Sekarang</td>
+                                <td className="py-1 text-right font-extrabold tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
+                              </tr>
+                              <tr>
+                                <td className="py-1 text-right text-[#5F7166]">Terpakai</td>
+                                <td className="py-1 text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
+                              </tr>
+                              <tr>
+                                <td className="py-1 text-right font-semibold text-[#0B6B4F]">Sisa</td>
+                                <td className="py-1 text-right font-semibold tabular-nums text-[#0B6B4F]">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
                         {pagu.statusPagu === "Disetujui" && k.idKegiatan ? (
                           <Link href={`/waka/pagu?tambahan=${k.idKegiatan}`}
                             className="mt-3 inline-block rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
@@ -138,10 +183,6 @@ export default function DashboardWaka() {
               <td>Total</td>
               <td />
               <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalAwal)}</td>
-              <td className="whitespace-nowrap text-right tabular-nums">
-                {totalSekarang - totalAwal === 0 ? formatRupiah(0)
-                  : `${totalSekarang - totalAwal > 0 ? "+" : "−"}${formatRupiah(Math.abs(totalSekarang - totalAwal))}`}
-              </td>
               <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalSekarang)}</td>
               <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalTerpakaiKegiatan)}</td>
               <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalSisaKegiatan)}</td>

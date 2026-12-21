@@ -134,7 +134,8 @@ memberi label jujur di halamannya.
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
 - Waka: Dashboard dengan tabel Rekap Anggaran Kegiatan yang barisnya
-  bisa diklik membuka rincian, Alokasi Anggaran per kegiatan per
+  bisa diklik membuka rincian beserta pembukuan pengalihan/tambahan
+  di dalam rincian tiap kegiatan, Alokasi Anggaran per kegiatan per
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
   Anggaran sesudah pagu disetujui), Anggaran, Verifikasi Pengajuan,
   Laporan. Bidang mengikuti profil akun yang login; Waka menyusun

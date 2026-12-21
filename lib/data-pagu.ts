@@ -30,6 +30,7 @@ import { formatRupiah } from "./format";
 import { supabase } from "./supabase";
 import type {
   Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu, NotifikasiBendahara,
+  PembukuanKegiatan,
   PaguAnggaran, SemesterKegiatan, StatusPagu,
 } from "./types";
 
@@ -695,6 +696,74 @@ export async function alihkanAnggaranKegiatan(
       `Pengalihan anggaran sebesar ${formatRupiah(jumlah)} langsung berlaku, ` +
       "total pagu bidang tetap, dan notifikasinya terkirim ke Bendahara." };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
+}
+
+/**
+ * Riwayat pembukuan per kegiatan bidang ini untuk rincian rekap
+ * dashboard Waka: pengalihan keluar/masuk antar kegiatan
+ * (pengalihan_anggaran) dan tambahan anggaran kegiatan existing
+ * yang sudah disetujui Kepala Sekolah (pengajuan_tambahan_pagu).
+ * Kembalikan peta id kegiatan -> baris pembukuan urut tanggal.
+ * Tabel yang belum ada (SQL 11/14 belum dijalankan) menghasilkan
+ * daftar kosong, bukan error.
+ */
+export async function ambilPembukuanKegiatan(
+  bidang: Bidang, kegiatan: KegiatanAlokasiPagu[],
+): Promise<Map<number, PembukuanKegiatan[]>> {
+  const hasil = new Map<number, PembukuanKegiatan[]>();
+  if (!supabase) return hasil;
+  const namaKegiatan = new Map(
+    kegiatan.filter((k) => k.idKegiatan)
+      .map((k) => [k.idKegiatan as number, k.namaKegiatan]));
+  const tambah = (idKegiatan: number, baris: PembukuanKegiatan) => {
+    const daftar = hasil.get(idKegiatan) ?? [];
+    daftar.push(baris);
+    hasil.set(idKegiatan, daftar);
+  };
+  try {
+    const { data: pengalihan } = await supabase
+      .from("pengalihan_anggaran")
+      .select("id_pengalihan, id_kegiatan_asal, id_kegiatan_tujuan, jumlah, alasan, created_at")
+      .eq("bidang", bidang)
+      .order("created_at", { ascending: true });
+    for (const p of pengalihan ?? []) {
+      const jumlah = Number(p.jumlah);
+      tambah(p.id_kegiatan_asal, {
+        idPembukuan: `pengalihan-keluar-${p.id_pengalihan}`,
+        jenis: "Pengalihan Keluar",
+        keterangan: `Pengalihan ke ${namaKegiatan.get(p.id_kegiatan_tujuan) ?? "kegiatan lain"}`,
+        alasan: p.alasan, tanggal: p.created_at, jumlah: -jumlah,
+      });
+      tambah(p.id_kegiatan_tujuan, {
+        idPembukuan: `pengalihan-masuk-${p.id_pengalihan}`,
+        jenis: "Pengalihan Masuk",
+        keterangan: `Pengalihan dari ${namaKegiatan.get(p.id_kegiatan_asal) ?? "kegiatan lain"}`,
+        alasan: p.alasan, tanggal: p.created_at, jumlah,
+      });
+    }
+  } catch { /* tabel pengalihan belum ada */ }
+  try {
+    const { data: tambahan } = await supabase
+      .from("pengajuan_tambahan_pagu")
+      .select("id_tambahan, id_kegiatan, total_tambahan, alasan, tgl_persetujuan, created_at")
+      .eq("bidang", bidang).eq("jenis", "tambahan_kegiatan")
+      .eq("status", "disetujui")
+      .order("created_at", { ascending: true });
+    for (const t of tambahan ?? []) {
+      if (!t.id_kegiatan) continue;
+      tambah(t.id_kegiatan, {
+        idPembukuan: `tambahan-${t.id_tambahan}`,
+        jenis: "Tambahan Disetujui",
+        keterangan: "Tambahan anggaran disetujui Kepala Sekolah",
+        alasan: t.alasan ?? "",
+        tanggal: t.tgl_persetujuan ?? t.created_at,
+        jumlah: Number(t.total_tambahan),
+      });
+    }
+  } catch { /* tabel tambahan belum ada */ }
+  for (const daftar of hasil.values())
+    daftar.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  return hasil;
 }
 
 /** Notifikasi pengalihan untuk Bendahara (terbaru dulu). */
