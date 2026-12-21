@@ -18,7 +18,7 @@ export default function DashboardKepalaSekolah() {
     <AppShell peran="Kepala Sekolah" judul="Dashboard Kepala Sekolah"
       breadcrumb="Beranda / Dashboard • Verifikasi pagu dan anggaran semua bidang">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pagu Sekolah" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Total Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Total Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />

@@ -33,7 +33,9 @@ export default function RincianTerpakaiBendahara() {
       </p>
       <div className="grid gap-5 sm:grid-cols-3">
         <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Sudah Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
+        <KartuRingkasan label="Sudah Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1}
+          keterangan={totalPagu === 0 && totalTerpakai > 0
+            ? "Riwayat pengajuan terverifikasi; pagu belum disusun Waka" : undefined} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
       </div>
 
@@ -46,7 +48,7 @@ export default function RincianTerpakaiBendahara() {
             return (
               <tr key={b}>
                 <td className="font-semibold text-[#0F2E24]">{b}</td>
-                <td className="text-right tabular-nums">{formatRupiah(p.jumlahPagu)}</td>
+                <td className="text-right tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.jumlahPagu : 0)}</td>
                 <td className="text-right tabular-nums">{formatRupiah(p.totalTerpakai)}</td>
                 <td className="text-right font-semibold tabular-nums">{formatRupiah(p.sisaPagu)}</td>
                 <td><ProgressPagu persen={p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>

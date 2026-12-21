@@ -27,9 +27,11 @@ dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
 status `ditarik`, dan kebijakan RLS penarikan).
 Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
 laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
-Waka menyusun **Alokasi Anggaran** bidangnya sendiri (rincian kebutuhan
-dulu, total pagu adalah jumlah rincian di tabel `detail_alokasi_pagu`),
-lalu mengajukan pagunya; **Kepala Sekolah memverifikasi pagu** semua
+Waka menyusun **Alokasi Anggaran** bidangnya sendiri per **Kegiatan**
+(tabel `kegiatan_alokasi_pagu`): kegiatan dipecah dulu, di dalam tiap
+kegiatan dirincikan kebutuhan anggarannya di tabel
+`detail_alokasi_pagu`, subtotal per kegiatan, lalu Total Pagu Diajukan
+adalah jumlah subtotal semua kegiatan, dan pagu itu diajukan; **Kepala Sekolah memverifikasi pagu** semua
 bidang (Setujui Pagu / Minta Revisi dengan catatan), melihat semua
 anggaran, serta melihat dan mencetak laporan; **Bendahara hanya
 memantau**, mengelola pengguna, dan melihat rincian anggaran terpakai,
@@ -37,9 +39,14 @@ tidak menetapkan/mengedit pagu dan tidak memverifikasi apa pun. Status
 pagu: draft, diajukan, disetujui, revisi; pagu yang sudah disetujui
 terkunci sampai Kepala Sekolah meminta revisi, dan pengajuan RAB guru
 hanya bisa diajukan ke bidang yang pagunya disetujui. Fitur ini
-membutuhkan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) dijalankan
-sekali di SQL Editor Supabase dan tabel `detail_alokasi_pagu` diekspos
-di Data API (7 of 7); pagu lama dimigrasi menjadi disetujui.
+membutuhkan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) dan
+`Alokasi_Per_Kegiatan_MUTI-RAB.sql` (SQL 09) dijalankan sekali di SQL
+Editor Supabase, tabel `detail_alokasi_pagu` diekspos di Data API
+(7 of 7) lalu `kegiatan_alokasi_pagu` diekspos (8 of 8). SQL 09
+mengosongkan pagu menjadi Rp 0 status draft pada jalan pertamanya
+supaya Waka menyusun kegiatannya dari nol; pengguna, pengajuan,
+verifikasi, laporan, dan `total_terpakai` riwayat tidak dihapus, dan
+sisa pagu tidak ditampilkan negatif.
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
 kata sandi awal dari form), mengedit data pengguna termasuk
@@ -159,7 +166,11 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    langkah 5 di atas. Untuk revisi peran pagu (alokasi Waka,
    verifikasi pagu Kepala Sekolah), jalankan juga skrip
    `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08), lalu ekspos tabel
-   `detail_alokasi_pagu` di Data API (menjadi 7 of 7).
+   `detail_alokasi_pagu` di Data API (menjadi 7 of 7). Untuk alokasi
+   per kegiatan, jalankan juga `Alokasi_Per_Kegiatan_MUTI-RAB.sql`
+   (SQL 09), lalu ekspos tabel `kegiatan_alokasi_pagu` di Data API
+   (menjadi 8 of 8); pagu dikosongkan menjadi Rp 0 draft pada jalan
+   pertama SQL 09.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)
@@ -233,11 +244,15 @@ muti-rab-frontend/
   Supabase dan pastikan tabel `verifikasi` sudah diekspos di Data API
   (5 of 6). Keputusan Revisi dan Tolak wajib disertai catatan.
 - **Alokasi / verifikasi pagu belum bisa disimpan**
-  Jalankan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) di SQL
-  Editor Supabase dan ekspos tabel `detail_alokasi_pagu` di Data API
-  (7 of 7). Alokasi hanya bisa disusun Waka bidangnya saat pagu
-  draft/revisi; pagu disetujui terkunci sampai Kepala Sekolah meminta
-  revisi, dan total alokasi tidak bisa di bawah total terpakai.
+  Jalankan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) dan
+  `Alokasi_Per_Kegiatan_MUTI-RAB.sql` (SQL 09) di SQL Editor Supabase,
+  ekspos tabel `detail_alokasi_pagu` (7 of 7) dan
+  `kegiatan_alokasi_pagu` (8 of 8) di Data API. Alokasi per kegiatan
+  hanya bisa disusun Waka bidangnya saat pagu draft/revisi; pagu
+  disetujui terkunci sampai Kepala Sekolah meminta revisi, tiap
+  kegiatan wajib bernama dan berisi minimal satu rincian sebelum
+  diajukan, dan total alokasi tidak bisa di bawah total terpakai
+  riwayat.
 - **Pengguna belum bisa disimpan**
   Jalankan skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql` di SQL Editor
   Supabase, ekspos tabel `laporan` di Data API (6 of 6), dan pastikan
