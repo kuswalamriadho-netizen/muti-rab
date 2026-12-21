@@ -304,6 +304,74 @@ export async function ambilKegiatanAlokasi(
   } catch { return []; }
 }
 
+export interface HasilKegiatanSumber {
+  kegiatan: KegiatanAlokasiPagu[];
+  /** Penjelasan jujur bila daftar kosong, null bila ada kegiatan. */
+  pesan: string | null;
+}
+
+/**
+ * Kegiatan sumber anggaran untuk verifikasi Waka, dibaca segar
+ * langsung dari database berdasarkan bidang pengajuan. Jalur ini
+ * sengaja tidak memakai cache daftar pagu dan tidak memakai id
+ * pagu data contoh: halaman verifikasi mulai dari pengajuan
+ * contoh dan daftar pagu contoh, sehingga efek lama yang hanya
+ * bergantung pada idPagu bisa membaca kegiatan sebelum pagu asli
+ * tiba lalu tidak pernah memuat ulang (dropdown kosong padahal
+ * pagu bidang sudah disetujui dan kegiatannya ada).
+ */
+export async function ambilKegiatanSumberBidang(
+  bidang: Bidang,
+): Promise<HasilKegiatanSumber> {
+  if (!supabase)
+    return { kegiatan: [], pesan:
+      "Database Supabase belum terhubung, kegiatan sumber anggaran " +
+      "belum bisa dimuat. Periksa sambungan lalu muat ulang." };
+  try {
+    let hasil = await supabase.from("pagu_anggaran")
+      .select("id_pagu, jumlah_pagu, status_pagu")
+      .eq("tahun_anggaran", TAHUN_ANGGARAN).eq("bidang", bidang)
+      .maybeSingle();
+    if (hasil.error) {
+      // Sebelum SQL 08 kolom status_pagu belum ada; pagu lama
+      // dianggap disetujui seperti statusPaguDariDb.
+      hasil = await supabase.from("pagu_anggaran")
+        .select("id_pagu, jumlah_pagu")
+        .eq("tahun_anggaran", TAHUN_ANGGARAN).eq("bidang", bidang)
+        .maybeSingle() as typeof hasil;
+    }
+    if (hasil.error)
+      return { kegiatan: [], pesan:
+        `Pagu bidang ${bidang} belum terbaca dari database. ` +
+        "Pastikan tabel pagu_anggaran dan kegiatan_alokasi_pagu sudah " +
+        "diekspos di Data API (10 of 10), lalu muat ulang." };
+    if (!hasil.data)
+      return { kegiatan: [], pesan:
+        `Pagu bidang ${bidang} tahun anggaran ${TAHUN_ANGGARAN} belum ` +
+        "ada di database, jadi belum ada kegiatan sumber anggaran. " +
+        `Waka ${bidang} perlu menyusun alokasi kegiatannya terlebih dahulu.` };
+    const status = statusPaguDariDb(
+      (hasil.data as { status_pagu?: string | null }).status_pagu);
+    if (status !== "Disetujui")
+      return { kegiatan: [], pesan:
+        `Pagu bidang ${bidang} berstatus ${status}, belum disetujui ` +
+        "Kepala Sekolah, jadi kegiatan sumber anggarannya belum bisa " +
+        "dipakai menyetujui RAB. Tunggu persetujuan pagu terlebih dahulu." };
+    const semua = await ambilKegiatanAlokasi(hasil.data.id_pagu);
+    const kegiatan = semua.filter((k) => k.idKegiatan);
+    if (kegiatan.length === 0)
+      return { kegiatan: [], pesan:
+        `Pagu bidang ${bidang} sudah disetujui sebesar ` +
+        `${formatRupiah(Number(hasil.data.jumlah_pagu))}, tetapi kegiatan ` +
+        "alokasinya belum terbaca dari database. Pastikan SQL 11 sudah " +
+        "dijalankan dan tabel kegiatan_alokasi_pagu diekspos di Data API " +
+        "(10 of 10), lalu klik Muat Ulang Kegiatan." };
+    return { kegiatan, pesan: null };
+  } catch {
+    return { kegiatan: [], pesan: PESAN_PUTUS };
+  }
+}
+
 /** Semua kegiatan semua bidang (Bendahara/Kepala Sekolah monitoring). */
 export async function ambilSemuaKegiatan(
   daftarPagu: PaguAnggaran[],

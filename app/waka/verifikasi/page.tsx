@@ -18,7 +18,7 @@ import {
 } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
 import { ambilProfilLogin } from "@/lib/auth";
-import { ambilKegiatanAlokasi, paguBidangDari } from "@/lib/data-pagu";
+import { ambilKegiatanSumberBidang, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import {
   ambilPengajuan, ambilSatuPengajuan, labelSumberPengajuan,
@@ -53,6 +53,9 @@ export default function VerifikasiWaka() {
   const [menyimpan, setMenyimpan] = useState(false);
   const [kegiatanSumber, setKegiatanSumber] = useState<KegiatanAlokasiPagu[]>([]);
   const [idSumber, setIdSumber] = useState(0);
+  const [memuatKegiatan, setMemuatKegiatan] = useState(false);
+  const [pesanKegiatan, setPesanKegiatan] = useState<string | null>(null);
+  const [muatUlangKegiatan, setMuatUlangKegiatan] = useState(0);
 
   useEffect(() => {
     let aktif = true;
@@ -91,9 +94,22 @@ export default function VerifikasiWaka() {
   }, []);
 
   const pagu = paguBidangDari(daftarPagu, rab.bidang, sumberPagu);
+  // Kegiatan sumber dibaca segar per bidang pengajuan setelah
+  // pengajuan asli termuat, bukan dari id pagu daftar contoh/cache:
+  // cara lama bisa membaca sebelum pagu asli tiba dan dropdown
+  // tetap kosong padahal pagu disetujui dan kegiatannya ada.
   useEffect(() => {
-    if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatanSumber);
-  }, [pagu.idPagu]);
+    if (sumber !== "supabase") return;
+    let aktif = true;
+    setMemuatKegiatan(true);
+    ambilKegiatanSumberBidang(rab.bidang).then((hasil) => {
+      if (!aktif) return;
+      setKegiatanSumber(hasil.kegiatan);
+      setPesanKegiatan(hasil.pesan);
+      setMemuatKegiatan(false);
+    });
+    return () => { aktif = false; };
+  }, [rab.bidang, sumber, muatUlangKegiatan]);
   const sumberTerpilih = kegiatanSumber.find((k) => k.idKegiatan === idSumber);
   const bisaPutuskan = status === "Diajukan" && !menyimpan;
 
@@ -123,6 +139,7 @@ export default function VerifikasiWaka() {
     setStatus(STATUS_HASIL[keputusan]);
     setPesan(hasil.pesan);
     segarkanPagu();
+    setMuatUlangKegiatan((n) => n + 1);
   };
 
   const info: [string, string][] = [
@@ -201,7 +218,11 @@ export default function VerifikasiWaka() {
           <select className={kelasInput} value={idSumber}
             disabled={!bisaPutuskan}
             onChange={(e) => setIdSumber(Number(e.target.value))}>
-            <option value={0}>Pilih kegiatan sumber anggaran</option>
+            <option value={0}>
+              {memuatKegiatan
+                ? "Memuat kegiatan sumber anggaran…"
+                : "Pilih kegiatan sumber anggaran"}
+            </option>
             {kegiatanSumber.map((k) => (
               <option key={k.idKegiatan} value={k.idKegiatan}>
                 {k.namaKegiatan} — Semester {k.semester} (anggaran {formatRupiah(k.anggaranKegiatan)}, sisa {formatRupiah(k.sisaAnggaranKegiatan)})
@@ -214,6 +235,16 @@ export default function VerifikasiWaka() {
             sisa pagu bidang berkurang, kegiatan lain tidak berkurang.
           </span>
         </label>
+        {!memuatKegiatan && kegiatanSumber.length === 0 && pesanKegiatan ? (
+          <div className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+            <p>{pesanKegiatan}</p>
+            <button type="button"
+              onClick={() => setMuatUlangKegiatan((n) => n + 1)}
+              className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-[13px] font-bold text-[#92400E] ring-1 ring-[#F59E0B] hover:bg-[#FFFBEB]">
+              <Ikon nama="refresh" className="h-4 w-4" /> Muat Ulang Kegiatan
+            </button>
+          </div>
+        ) : null}
         {sumberTerpilih ? (
           <div className="mb-4 rounded-xl bg-[#F2F8F4] px-4 py-3 text-sm">
             <p>
