@@ -13,9 +13,9 @@
 // membuat notifikasi untuk Bendahara.
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "./data";
-import { PESAN_SQL14, bersihCachePagu, semesterDariDb, semesterKeDb, statusPaguDariDb } from "./data-pagu";
+import { PESAN_SQL20, bersihCachePagu, semesterDariDb, semesterKeDb, statusPaguDariDb } from "./data-pagu";
 import { formatRupiah } from "./format";
-import { supabase } from "./supabase";
+import { ambilSemuaBaris, supabase } from "./supabase";
 import type {
   Bidang, JenisTambahanPagu, PengajuanTambahanPagu, RincianTambahanPagu,
   SemesterKegiatan,
@@ -44,25 +44,36 @@ function jenisKeDb(nilai: JenisTambahanPagu): string {
   return nilai === "Tambahan Kegiatan" ? "tambahan_kegiatan" : "kegiatan_baru";
 }
 
+export interface HasilTambahanPagu {
+  daftar: PengajuanTambahanPagu[];
+  error: string | null;
+}
 /** Semua pengajuan tambahan yang boleh dilihat akun login (RLS). */
-export async function ambilTambahanPagu(
+export async function ambilTambahanPaguHasil(
   bidang?: Bidang,
-): Promise<PengajuanTambahanPagu[]> {
-  if (!supabase) return [];
+): Promise<HasilTambahanPagu> {
+  if (!supabase) return { daftar: [], error: PESAN_SQL20 };
   try {
-    let q = supabase.from("pengajuan_tambahan_pagu").select(PILIH_TAMBAHAN);
-    if (bidang) q = q.eq("bidang", bidang);
-    const { data, error } = await q.order("id_tambahan", { ascending: true });
-    if (error || !data) return [];
-    const baris = data as unknown as BarisTambahan[];
-    if (baris.length === 0) return [];
-    const { data: rincianData } = await supabase
+    const hasil = await ambilSemuaBaris((dari, sampai) => {
+      let q = supabase!.from("pengajuan_tambahan_pagu").select(PILIH_TAMBAHAN);
+      if (bidang) q = q.eq("bidang", bidang);
+      return q.order("id_tambahan", { ascending: true }).range(dari, sampai);
+    });
+    if (hasil.error || !hasil.data) return { daftar: [], error: PESAN_SQL20 };
+    const baris = hasil.data as unknown as BarisTambahan[];
+    if (baris.length === 0) return { daftar: [], error: null };
+    const hasilRincian = await ambilSemuaBaris((dari, sampai) => supabase!
       .from("rincian_tambahan_pagu")
       .select("id_rincian_tambahan, id_tambahan, kebutuhan, jumlah_anggaran")
       .in("id_tambahan", baris.map((b) => b.id_tambahan))
-      .order("id_rincian_tambahan", { ascending: true });
+      .order("id_rincian_tambahan", { ascending: true }).range(dari, sampai));
+    if (hasilRincian.error || !hasilRincian.data)
+      return { daftar: [], error: PESAN_SQL20 };
     const rincianPerTambahan = new Map<number, RincianTambahanPagu[]>();
-    for (const r of rincianData ?? []) {
+    for (const r of hasilRincian.data as {
+      id_rincian_tambahan: number; id_tambahan: number;
+      kebutuhan: string; jumlah_anggaran: number | string;
+    }[]) {
       const daftar = rincianPerTambahan.get(r.id_tambahan) ?? [];
       daftar.push({
         idRincianTambahan: r.id_rincian_tambahan,
@@ -71,7 +82,7 @@ export async function ambilTambahanPagu(
       });
       rincianPerTambahan.set(r.id_tambahan, daftar);
     }
-    return baris
+    return { error: null, daftar: baris
       .filter((b) => (DAFTAR_BIDANG as string[]).includes(b.bidang))
       .map((b) => ({
         idTambahan: b.id_tambahan,
@@ -88,8 +99,13 @@ export async function ambilTambahanPagu(
         alasanPenarikan: b.alasan_penarikan,
         tanggalPengajuan: b.tgl_pengajuan,
         rincian: rincianPerTambahan.get(b.id_tambahan) ?? [],
-      }));
-  } catch { return []; }
+      })) };
+  } catch { return { daftar: [], error: PESAN_PUTUS }; }
+}
+export async function ambilTambahanPagu(
+  bidang?: Bidang,
+): Promise<PengajuanTambahanPagu[]> {
+  return (await ambilTambahanPaguHasil(bidang)).daftar;
 }
 
 export interface IsianTambahanPagu {
@@ -103,175 +119,121 @@ export interface IsianTambahanPagu {
   rincian: RincianTambahanPagu[];
 }
 
-/**
- * Simpan draft tambahan pagu atau ajukan ke Kepala Sekolah.
- * Hanya Waka bidangnya dan hanya saat pagu bidang sudah
- * Disetujui; tambahan yang sudah Diajukan/Disetujui terkunci.
- */
+function pesanRpc(error: { message?: string } | null): string {
+  const asli = error?.message?.trim();
+  if (!asli || /schema cache|function .* does not exist|could not find the function/i.test(asli)) return PESAN_SQL20;
+  return asli;
+}
+function kunciBaru(): string {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+}
+
+/** Simpan/ajukan tambahan lewat RPC atomik SQL 20. */
 export async function simpanTambahanPagu(
-  isian: IsianTambahanPagu, ajukan: boolean,
+  isian: IsianTambahanPagu & { kunciIdempotensi?: string }, ajukan: boolean,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_SQL14 };
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL20 };
   const namaKegiatan = isian.namaKegiatan.trim();
   const alasan = isian.alasan.trim();
-  const rincian = isian.rincian
-    .map((r) => ({
-      kebutuhan: r.kebutuhan.trim(),
-      jumlahAnggaran: Number(r.jumlahAnggaran),
-    }))
-    .filter((r) => r.kebutuhan || r.jumlahAnggaran > 0);
-  if (!namaKegiatan)
-    return { berhasil: false, pesan: "Nama kegiatan wajib diisi." };
+  const rincian = isian.rincian.map((r) => ({
+    kebutuhan: r.kebutuhan.trim(), jumlahAnggaran: Number(r.jumlahAnggaran),
+  })).filter((r) => r.kebutuhan || r.jumlahAnggaran > 0);
+  if (!namaKegiatan || namaKegiatan.length > 160)
+    return { berhasil: false, pesan: "Nama kegiatan wajib diisi (maksimal 160 karakter)." };
   if (isian.jenis === "Tambahan Kegiatan" && !isian.idKegiatan)
     return { berhasil: false, pesan: "Pilih kegiatan yang diajukan tambahannya terlebih dahulu." };
-  if (isian.jenis === "Tambahan Kegiatan" && !alasan)
-    return { berhasil: false, pesan: "Alasan tambahan anggaran wajib diisi." };
+  if (!alasan || alasan.length > 1000)
+    return { berhasil: false, pesan: "Alasan tambahan pagu wajib diisi (maksimal 1000 karakter)." };
   if (rincian.length === 0)
     return { berhasil: false, pesan: "Tambahkan minimal satu rincian kebutuhan terlebih dahulu." };
-  if (rincian.some((r) => !r.kebutuhan || !(r.jumlahAnggaran > 0)))
-    return { berhasil: false, pesan: "Setiap baris rincian wajib berisi nama kebutuhan dan jumlah anggaran yang lebih besar dari nol." };
-  const total = rincian.reduce((s, r) => s + r.jumlahAnggaran, 0);
+  const kunci = new Set<string>();
+  for (const r of rincian) {
+    if (!r.kebutuhan || r.kebutuhan.length > 160
+        || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
+      return { berhasil: false, pesan: "Setiap rincian wajib berisi nama kebutuhan dan jumlah anggaran rupiah bulat yang lebih besar dari nol." };
+    const k = r.kebutuhan.toLowerCase();
+    if (kunci.has(k))
+      return { berhasil: false, pesan: `Rincian "${r.kebutuhan}" dobel. Gabungkan jumlahnya menjadi satu baris.` };
+    kunci.add(k);
+  }
+  const total = rincian.reduce((sum, r) => sum + r.jumlahAnggaran, 0);
   try {
-    const { data: pagu, error: errorPagu } = await supabase
-      .from("pagu_anggaran")
-      .select("id_pagu, status_pagu")
-      .eq("tahun_anggaran", TAHUN_ANGGARAN).eq("bidang", isian.bidang)
-      .maybeSingle();
-    if (errorPagu || !pagu) return { berhasil: false, pesan: PESAN_SQL14 };
-    if (statusPaguDariDb(pagu.status_pagu) !== "Disetujui")
-      return { berhasil: false, pesan: `Tambahan pagu hanya bisa diajukan sesudah pagu awal bidang ${isian.bidang} disetujui Kepala Sekolah.` };
-
-    const kolom = {
-      id_pagu: pagu.id_pagu,
-      bidang: isian.bidang,
-      jenis: jenisKeDb(isian.jenis),
-      id_kegiatan: isian.jenis === "Tambahan Kegiatan"
-        ? isian.idKegiatan : null,
-      nama_kegiatan: namaKegiatan,
-      semester: semesterKeDb(isian.semester),
-      alasan: alasan || null,
-      total_tambahan: total,
-      // Selalu disimpan draft dulu: rincian diganti sesudahnya,
-      // baru status diajukan supaya trigger database memeriksa
-      // total terhadap rincian yang sudah baru.
-      status: "draft",
-      tgl_pengajuan: null,
-    };
-    let idTambahan = isian.idTambahan ?? 0;
-    if (idTambahan) {
-      const { data: berubah, error } = await supabase
-        .from("pengajuan_tambahan_pagu").update(kolom)
-        .eq("id_tambahan", idTambahan)
-        .in("status", ["draft", "revisi"])
-        .select("id_tambahan");
-      if (error) return { berhasil: false, pesan: PESAN_SQL14 };
-      if (!berubah || berubah.length === 0)
-        return { berhasil: false, pesan: "Tambahan pagu ini tidak bisa diubah karena statusnya sudah berubah. Muat ulang halaman ini." };
-    } else {
-      const { data: baru, error } = await supabase
-        .from("pengajuan_tambahan_pagu").insert(kolom)
-        .select("id_tambahan").single();
-      if (error || !baru) return { berhasil: false, pesan: PESAN_SQL14 };
-      idTambahan = baru.id_tambahan;
-    }
-    const { error: errorHapus } = await supabase
-      .from("rincian_tambahan_pagu").delete()
-      .eq("id_tambahan", idTambahan);
-    if (errorHapus) return { berhasil: false, pesan: PESAN_SQL14 };
-    const { error: errorRincian } = await supabase
-      .from("rincian_tambahan_pagu")
-      .insert(rincian.map((r) => ({
-        id_tambahan: idTambahan,
-        kebutuhan: r.kebutuhan,
-        jumlah_anggaran: r.jumlahAnggaran,
-      })));
-    if (errorRincian) return { berhasil: false, pesan: PESAN_SQL14 };
-    if (ajukan) {
-      const { data: diajukan, error: errorAjukan } = await supabase
-        .from("pengajuan_tambahan_pagu")
-        .update({ status: "diajukan",
-          tgl_pengajuan: new Date().toISOString(),
-          alasan_penarikan: null })
-        .eq("id_tambahan", idTambahan)
-        .in("status", ["draft", "revisi"])
-        .select("id_tambahan");
-      if (errorAjukan || !diajukan || diajukan.length === 0)
-        return { berhasil: false, pesan: PESAN_SQL14 };
-    }
+    const { data, error } = await supabase.rpc("simpan_tambahan_pagu", {
+      p_id_tambahan: isian.idTambahan ?? null,
+      p_bidang: isian.bidang,
+      p_tahun_anggaran: TAHUN_ANGGARAN,
+      p_jenis: jenisKeDb(isian.jenis),
+      p_id_kegiatan: isian.jenis === "Tambahan Kegiatan" ? isian.idKegiatan : null,
+      p_nama_kegiatan: namaKegiatan,
+      p_semester: semesterKeDb(isian.semester),
+      p_alasan: alasan,
+      p_ajukan: ajukan,
+      p_rincian: rincian.map((r) => ({
+        kebutuhan: r.kebutuhan, jumlah_anggaran: r.jumlahAnggaran,
+      })),
+      p_kunci_idempotensi: isian.kunciIdempotensi ?? kunciBaru(),
+    });
+    if (error || !data) return { berhasil: false, pesan: pesanRpc(error) };
+    const hasil = (Array.isArray(data) ? data[0] : data) as { status?: string };
     const sebutan = isian.jenis === "Kegiatan Baru"
       ? `Tambahan pagu kegiatan baru "${namaKegiatan}"`
       : `Tambahan anggaran kegiatan "${namaKegiatan}"`;
-    return { berhasil: true, pesan: ajukan
+    return { berhasil: true, pesan: hasil.status === "diajukan"
       ? `${sebutan} sebesar ${formatRupiah(total)} diajukan ke Kepala Sekolah dan tersimpan di database.`
-      : `Draft ${sebutan.toLowerCase()} tersimpan di database.` };
+      : hasil.status === "revisi"
+        ? `Perbaikan ${sebutan.toLowerCase()} tersimpan; status tetap Revisi sampai diajukan ulang.`
+        : `Draft ${sebutan.toLowerCase()} tersimpan di database.` };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 
-/** Hapus draft tambahan pagu yang belum diajukan. */
+/** Hapus draft/revisi tambahan lewat RPC. */
 export async function hapusTambahanPagu(
   idTambahan: number,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_SQL14 };
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL20 };
   try {
-    const { data: terhapus, error } = await supabase
-      .from("pengajuan_tambahan_pagu").delete()
-      .eq("id_tambahan", idTambahan)
-      .in("status", ["draft", "revisi"])
-      .select("id_tambahan");
-    if (error) return { berhasil: false, pesan: PESAN_SQL14 };
-    if (!terhapus || terhapus.length === 0)
-      return { berhasil: false, pesan: "Draft tambahan ini tidak bisa dihapus karena statusnya sudah berubah. Muat ulang halaman ini." };
+    const { error } = await supabase.rpc("hapus_tambahan_pagu", {
+      p_id_tambahan: idTambahan,
+    });
+    if (error) return { berhasil: false, pesan: pesanRpc(error) };
     return { berhasil: true, pesan: "Draft tambahan pagu dihapus." };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 
-/** Tarik tambahan pagu yang sedang Diajukan kembali menjadi Draft. */
+/** Tarik tambahan Diajukan lewat RPC + notifikasi Kepala Sekolah. */
 export async function tarikTambahanPagu(
   idTambahan: number, alasan: string,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_SQL14 };
-  if (!alasan.trim())
-    return { berhasil: false, pesan: "Alasan penarikan tambahan pagu wajib diisi." };
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL20 };
+  if (!alasan.trim() || alasan.trim().length > 1000)
+    return { berhasil: false, pesan: "Alasan penarikan tambahan pagu wajib diisi (maksimal 1000 karakter)." };
   try {
     const { error } = await supabase.rpc("tarik_tambahan_pagu", {
-      p_id_tambahan: idTambahan,
-      p_alasan: alasan.trim(),
+      p_id_tambahan: idTambahan, p_alasan: alasan.trim(),
     });
-    if (error) {
-      const asli = error.message ?? "";
-      if (/tidak bisa ditarik|status/i.test(asli))
-        return { berhasil: false, pesan: `Penarikan ditolak database: ${asli}` };
-      return { berhasil: false, pesan: PESAN_SQL14 };
-    }
+    if (error) return { berhasil: false, pesan: pesanRpc(error) };
     return { berhasil: true, pesan:
       "Pengajuan tambahan pagu ditarik dan kembali menjadi Draft. " +
-      "Rinciannya bisa diedit lagi, lalu diajukan ulang ke Kepala Sekolah." };
+      "Kepala Sekolah dinotifikasi; rinciannya bisa diedit lagi, lalu diajukan ulang." };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 
-/**
- * Keputusan Kepala Sekolah atas tambahan pagu lewat RPC atomik:
- * Setujui Tambahan menambah anggaran kegiatan/total pagu dan
- * mengaktifkan kegiatan baru; Minta Revisi catatan wajib.
- */
+/** Keputusan tambahan Kepala Sekolah lewat RPC atomik terkunci. */
 export async function putuskanTambahanPagu(
   idTambahan: number, keputusan: "setujui" | "revisi", catatan: string,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  if (!supabase) return { berhasil: false, pesan: PESAN_SQL14 };
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL20 };
   if (keputusan === "revisi" && !catatan.trim())
     return { berhasil: false, pesan: "Isi catatan revisi untuk Waka terlebih dahulu." };
+  if (catatan.trim().length > 1000)
+    return { berhasil: false, pesan: "Catatan verifikasi maksimal 1000 karakter." };
   try {
     const { error } = await supabase.rpc("putuskan_tambahan_pagu", {
-      p_id_tambahan: idTambahan,
-      p_keputusan: keputusan,
+      p_id_tambahan: idTambahan, p_keputusan: keputusan,
       p_catatan: catatan.trim() || null,
     });
-    if (error) {
-      const asli = error.message ?? "";
-      if (/status|catatan|Kepala Sekolah/i.test(asli))
-        return { berhasil: false, pesan: `Keputusan ditolak database: ${asli}` };
-      return { berhasil: false, pesan: PESAN_SQL14 };
-    }
+    if (error) return { berhasil: false, pesan: pesanRpc(error) };
     bersihCachePagu();
     return { berhasil: true, pesan: keputusan === "setujui"
       ? "Tambahan pagu disetujui: anggaran kegiatan dan total pagu bidang bertambah, notifikasinya terkirim ke Bendahara."
