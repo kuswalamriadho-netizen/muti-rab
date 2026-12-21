@@ -8,7 +8,7 @@
 // Pagu dimulai dari kosong (Rp 0). Pagu yang sudah Disetujui
 // terkunci sampai Kepala Sekolah meminta revisi.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
@@ -68,6 +68,27 @@ export default function AlokasiWaka() {
   const [modalTarikTambahan, setModalTarikTambahan] =
     useState<PengajuanTambahanPagu | null>(null);
   const [alasanTarikTambahan, setAlasanTarikTambahan] = useState("");
+  const formTambahanRef = useRef<HTMLElement | null>(null);
+
+  // Form tambahan dirender di kartu Tambahan Pagu, jauh di bawah
+  // daftar kegiatan. Tanpa digulir, klik Ajukan Tambahan Anggaran
+  // pada kegiatan di atas kelihatan tidak merespons karena formnya
+  // terbuka di luar layar. Gulir ke form dan fokuskan isian pertama.
+  const kunciFormTambahan = formTambahan
+    ? `${formTambahan.idTambahan ?? "baru"}-${formTambahan.jenis}-${formTambahan.idKegiatan ?? "-"}`
+    : null;
+  const kunciFormTerakhir = useRef<string | null>(null);
+  useEffect(() => {
+    if (!kunciFormTambahan) { kunciFormTerakhir.current = null; return; }
+    if (kunciFormTerakhir.current === kunciFormTambahan) return;
+    kunciFormTerakhir.current = kunciFormTambahan;
+    const el = formTambahanRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const isian = el.querySelector<HTMLElement>(
+      "input:not([disabled]), select:not([disabled])");
+    isian?.focus({ preventScroll: true });
+  }, [kunciFormTambahan]);
 
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
@@ -513,7 +534,8 @@ export default function AlokasiWaka() {
           </div>
 
           {formTambahan ? (
-            <section className="mt-5 rounded-2xl border-2 border-[#0B6B4F] bg-[#F2F8F4] p-5">
+            <section ref={formTambahanRef} id="form-tambahan-pagu"
+              className="mt-5 scroll-mt-24 rounded-2xl border-2 border-[#0B6B4F] bg-[#F2F8F4] p-5">
               <h3 className="text-base font-extrabold text-[#0F2E24]">
                 {formTambahan.jenis === "Kegiatan Baru"
                   ? "Tambah Kegiatan Baru"
