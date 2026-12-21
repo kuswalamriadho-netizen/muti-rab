@@ -15,18 +15,18 @@ import {
 } from "@/components/ui";
 import { DAFTAR_BIDANG } from "@/lib/data";
 import {
-  ambilDetailAlokasi, labelSumberPagu, paguBidangDari, totalDari,
-  verifikasiPaguKepalaSekolah,
+  ambilKegiatanAlokasi, labelSumberPagu, paguBidangDari,
+  subtotalKegiatan, totalDari, verifikasiPaguKepalaSekolah,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { formatRupiah } from "@/lib/format";
-import type { Bidang, DetailAlokasiPagu } from "@/lib/types";
+import type { Bidang, KegiatanAlokasiPagu } from "@/lib/types";
 
 export default function VerifikasiPaguKepalaSekolah() {
   const { daftar, sumber, segarkan } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(daftar);
   const [bidangTerpilih, setBidangTerpilih] = useState<Bidang>("Humas");
-  const [rincian, setRincian] = useState<DetailAlokasiPagu[]>([]);
+  const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   const [catatan, setCatatan] = useState("");
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function VerifikasiPaguKepalaSekolah() {
   const menunggu = daftar.filter((p) => p.statusPagu === "Diajukan").length;
 
   useEffect(() => {
-    ambilDetailAlokasi(pagu.idPagu).then(setRincian);
+    ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
   }, [pagu.idPagu]);
 
   const putuskan = async (keputusan: "setujui" | "revisi") => {
@@ -54,7 +54,7 @@ export default function VerifikasiPaguKepalaSekolah() {
     <AppShell peran="Kepala Sekolah" judul="Verifikasi Pagu"
       breadcrumb="Beranda / Verifikasi Pagu • Pengajuan pagu semua bidang">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pagu Sekolah" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Total Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Pagu Menunggu Persetujuan" nilai={String(menunggu)} ikon="clock" indeksWarna={3} />
@@ -90,26 +90,61 @@ export default function VerifikasiPaguKepalaSekolah() {
       </Kartu>
 
       <Kartu>
-        <JudulKartu judul={`Rincian Alokasi Pagu Bidang ${bidangTerpilih}`}
-          keterangan={`Total pagu diajukan ${formatRupiah(pagu.jumlahPagu)} — rincian kebutuhan yang disusun Waka ${bidangTerpilih}.`}
+        <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${bidangTerpilih}`}
+          keterangan={`Total pagu diajukan ${formatRupiah(pagu.jumlahPagu)} — kegiatan dan rincian kebutuhan yang disusun Waka ${bidangTerpilih}.`}
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
-        <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal"]}>
-          {rincian.length === 0 ? (
-            <tr><td colSpan={5} className="py-6 text-center text-sm text-[#5F7166]">
-              Belum ada rincian alokasi tersimpan untuk bidang ini. Pagu yang sudah
-              berjalan tetap berlaku sampai Waka menyusun rincian revisi berikutnya.
-            </td></tr>
-          ) : null}
-          {rincian.map((r, i) => (
-            <tr key={r.idDetailAlokasi ?? i}>
-              <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
-              <td className="text-right tabular-nums">{r.volume}</td>
-              <td>{r.satuan}</td>
-              <td className="text-right tabular-nums">{formatRupiah(r.hargaSatuan)}</td>
-              <td className="text-right font-semibold tabular-nums">{formatRupiah(r.subtotal)}</td>
-            </tr>
+        {kegiatan.length === 0 ? (
+          <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
+            Belum ada kegiatan alokasi tersimpan untuk bidang ini. Pagu dimulai
+            dari kosong sampai Waka menyusun kegiatan dan rinciannya.
+          </p>
+        ) : null}
+        <div className="grid gap-5">
+          {kegiatan.map((k, i) => (
+            <section key={k.idKegiatan ?? `kegiatan-${i}`}
+              className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+              <div className="mb-3 flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
+                  {i + 1}
+                </span>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
+                    Kegiatan {i + 1}
+                  </p>
+                  <h3 className="text-base font-extrabold text-[#0F2E24]">{k.namaKegiatan}</h3>
+                </div>
+              </div>
+              <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal"]}>
+                {k.rincian.length === 0 ? (
+                  <tr><td colSpan={5} className="py-5 text-center text-sm text-[#5F7166]">
+                    Belum ada rincian kebutuhan untuk kegiatan ini.
+                  </td></tr>
+                ) : null}
+                {k.rincian.map((r, j) => (
+                  <tr key={r.idDetailAlokasi ?? j}>
+                    <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
+                    <td className="text-right tabular-nums">{r.volume}</td>
+                    <td>{r.satuan}</td>
+                    <td className="text-right tabular-nums">{formatRupiah(r.hargaSatuan)}</td>
+                    <td className="text-right font-semibold tabular-nums">{formatRupiah(r.subtotal)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={4} className="text-right font-extrabold">Subtotal Kegiatan</td>
+                  <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                    {formatRupiah(subtotalKegiatan(k))}
+                  </td>
+                </tr>
+              </Tabel>
+            </section>
           ))}
-        </Tabel>
+        </div>
+        {kegiatan.length > 0 ? (
+          <p className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-right text-sm font-extrabold text-[#06392B]">
+            Total Pagu Diajukan: {formatRupiah(
+              kegiatan.reduce((s, k) => s + subtotalKegiatan(k), 0))}
+          </p>
+        ) : null}
         <div className="mt-5">
           <label className="block">
             <span className={kelasLabel}>Catatan Verifikasi Pagu</span>
@@ -133,7 +168,7 @@ export default function VerifikasiPaguKepalaSekolah() {
           <p className="mt-3 text-[13px] text-[#5F7166]">
             Setujui Pagu hanya untuk pagu yang diajukan Waka. Minta Revisi juga bisa
             untuk pagu yang sudah disetujui, supaya Waka dapat menyusun ulang
-            rinciannya; selama revisi, guru belum bisa mengajukan RAB baru ke bidang ini.
+            kegiatan dan rinciannya; selama revisi, guru belum bisa mengajukan RAB baru ke bidang ini.
           </p>
         </div>
       </Kartu>

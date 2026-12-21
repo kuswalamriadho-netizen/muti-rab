@@ -46,15 +46,26 @@ export interface PaguAnggaran {
   catatanVerifikasiPagu?: string | null;
 }
 
-// Satu baris rincian alokasi pagu yang disusun Waka bidangnya;
-// total pagu adalah jumlah subtotal rincian ini.
+// Satu baris rincian kebutuhan di dalam satu kegiatan alokasi;
+// subtotal kegiatan adalah jumlah rincian ini, dan total pagu
+// adalah jumlah subtotal semua kegiatan Waka bidang itu.
 export interface DetailAlokasiPagu {
   idDetailAlokasi?: number;
+  idKegiatan?: number | null;
   kebutuhan: string;
   volume: number;
   satuan: string;
   hargaSatuan: number;
   subtotal: number;
+}
+
+// Satu kegiatan dalam Alokasi Anggaran Waka (mis. Kegiatan Magang,
+// Publikasi PPDB) beserta rincian kebutuhan anggarannya.
+export interface KegiatanAlokasiPagu {
+  idKegiatan?: number;
+  namaKegiatan: string;
+  urutan: number;
+  rincian: DetailAlokasiPagu[];
 }
 
 export interface DetailRAB {

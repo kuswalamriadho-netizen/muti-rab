@@ -1,8 +1,10 @@
 "use client";
 
-// Alokasi Anggaran Waka: Waka menyusun rincian kebutuhan bidangnya
-// sendiri (rincian dulu, total pagu adalah jumlah rincian), lalu
-// mengajukan pagunya ke Kepala Sekolah. Pagu yang sudah Disetujui
+// Alokasi Anggaran Waka per Kegiatan: Waka memecah alokasi
+// bidangnya menjadi kegiatan-kegiatan, di dalam tiap kegiatan
+// dirincikan kebutuhan anggarannya, subtotal per kegiatan, lalu
+// Total Pagu Diajukan adalah jumlah subtotal semua kegiatan.
+// Pagu dimulai dari kosong (Rp 0). Pagu yang sudah Disetujui
 // terkunci sampai Kepala Sekolah meminta revisi.
 
 import { useEffect, useState } from "react";
@@ -14,16 +16,20 @@ import {
 } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
 import {
-  ambilDetailAlokasi, paguBidangAtauKosong, simpanAlokasiWaka,
+  ambilKegiatanAlokasi, paguBidangAtauKosong, simpanAlokasiWaka,
+  subtotalKegiatan,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { useBidangWaka } from "@/lib/use-profil";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { DetailAlokasiPagu } from "@/lib/types";
+import type { DetailAlokasiPagu, KegiatanAlokasiPagu } from "@/lib/types";
 
-const barisKosong = (): DetailAlokasiPagu => ({
+const rincianKosong = (): DetailAlokasiPagu => ({
   kebutuhan: "", volume: 0, satuan: "", hargaSatuan: 0, subtotal: 0,
+});
+const kegiatanKosong = (urutan: number): KegiatanAlokasiPagu => ({
+  namaKegiatan: "", urutan, rincian: [rincianKosong()],
 });
 
 export default function AlokasiWaka() {
@@ -32,7 +38,7 @@ export default function AlokasiWaka() {
   const { daftar, sumber, segarkan } = usePaguAnggaran();
   const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
   const bisaEdit = pagu.statusPagu === "Draft" || pagu.statusPagu === "Revisi";
-  const [rincian, setRincian] = useState<DetailAlokasiPagu[]>([barisKosong()]);
+  const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   const [sudahDimuat, setSudahDimuat] = useState(0);
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
@@ -41,22 +47,22 @@ export default function AlokasiWaka() {
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
     setSudahDimuat(pagu.idPagu);
-    ambilDetailAlokasi(pagu.idPagu).then((hasil) => {
-      if (hasil.length > 0) setRincian(hasil);
-    });
+    ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
   }, [pagu.idPagu, sudahDimuat]);
 
-  const total = rincian.reduce(
-    (s, r) => s + (Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0), 0,
-  );
+  const total = kegiatan.reduce((s, k) => s + subtotalKegiatan(k), 0);
 
-  const ubah = (i: number, patch: Partial<DetailAlokasiPagu>) =>
-    setRincian((lama) => lama.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const ubahKegiatan = (i: number, patch: Partial<KegiatanAlokasiPagu>) =>
+    setKegiatan((lama) => lama.map((k, j) => (j === i ? { ...k, ...patch } : k)));
+  const ubahRincian = (i: number, j: number, patch: Partial<DetailAlokasiPagu>) =>
+    setKegiatan((lama) => lama.map((k, a) => (a === i
+      ? { ...k, rincian: k.rincian.map((r, b) => (b === j ? { ...r, ...patch } : r)) }
+      : k)));
 
   const simpan = async (ajukan: boolean) => {
     if (!bidang) return;
     setPesan(null); setPesanError(null); setMenyimpan(true);
-    const hasil = await simpanAlokasiWaka(bidang, rincian, ajukan);
+    const hasil = await simpanAlokasiWaka(bidang, kegiatan, ajukan);
     setMenyimpan(false);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setPesan(hasil.pesan);
@@ -69,20 +75,22 @@ export default function AlokasiWaka() {
 
   return (
     <AppShell peran="Waka" judul={`Alokasi Anggaran Bidang ${namaBidang}`}
-      breadcrumb="Beranda / Alokasi Anggaran">
+      breadcrumb="Beranda / Alokasi Anggaran • Susun kegiatan Waka, rincikan kebutuhannya, total pagu terhitung otomatis">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Bidang" nilai={formatRupiah(pagu.jumlahPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1} />
+        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1}
+          keterangan={pagu.jumlahPagu === 0 && pagu.totalTerpakai > 0
+            ? "Riwayat pengajuan terverifikasi; pagu belum disusun" : undefined} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Total Rincian Alokasi" nilai={formatRupiah(total)} ikon="file" indeksWarna={3} />
+        <KartuRingkasan label="Total Pagu Diajukan" nilai={formatRupiah(total)} ikon="file" indeksWarna={3} />
       </div>
 
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
 
       <Kartu>
-        <JudulKartu judul={`Rincian Alokasi Pagu Bidang ${namaBidang}`}
-          keterangan="Susun rincian kebutuhan terlebih dahulu; total pagu yang diajukan adalah jumlah subtotal rincian ini."
+        <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang}`}
+          keterangan="Pecah alokasi per kegiatan, rincikan kebutuhan di dalam tiap kegiatan; total pagu adalah jumlah subtotal semua kegiatan."
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
@@ -93,69 +101,147 @@ export default function AlokasiWaka() {
           <p className="mb-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">
             {pagu.statusPagu === "Disetujui"
               ? "Pagu bidang ini sudah disetujui Kepala Sekolah dan terkunci. Perubahan alokasi baru bisa disusun setelah Kepala Sekolah meminta revisi."
-              : "Pagu bidang ini sedang menunggu persetujuan Kepala Sekolah, rincian belum bisa diubah."}
+              : "Pagu bidang ini sedang menunggu persetujuan Kepala Sekolah, kegiatan dan rincian belum bisa diubah."}
           </p>
         ) : null}
-        <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Aksi"]}>
-          {rincian.map((r, i) => (
-            <tr key={i}>
-              <td>
-                <input className={kelasInput} value={r.kebutuhan} disabled={!bisaEdit}
-                  placeholder="Contoh: Cetak spanduk PPDB"
-                  onChange={(e) => ubah(i, { kebutuhan: e.target.value })} />
-              </td>
-              <td className="w-28">
-                <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
-                  value={r.volume || ""} placeholder="0"
-                  onChange={(e) => ubah(i, { volume: Number(e.target.value) })} />
-              </td>
-              <td className="w-32">
-                <input className={kelasInput} value={r.satuan} disabled={!bisaEdit}
-                  placeholder="Paket"
-                  onChange={(e) => ubah(i, { satuan: e.target.value })} />
-              </td>
-              <td className="w-44">
-                <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
-                  value={r.hargaSatuan || ""} placeholder="0"
-                  onChange={(e) => ubah(i, { hargaSatuan: Number(e.target.value) })} />
-              </td>
-              <td className="whitespace-nowrap text-right font-semibold tabular-nums">
-                {formatRupiah((Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0))}
-              </td>
-              <td>
-                {bisaEdit && rincian.length > 1 ? (
+
+        {kegiatan.length === 0 ? (
+          <div className="rounded-xl border-2 border-dashed border-[#B9D8C6] bg-[#F2F8F4] px-6 py-8 text-center">
+            <p className="text-lg font-extrabold text-[#0F2E24]">Belum ada kegiatan</p>
+            <p className="mt-1 text-sm text-[#5F7166]">
+              Total pagu Rp 0 — mulai dengan kegiatan pertama Waka {namaBidang},
+              lalu rincikan kebutuhan anggarannya di dalam kegiatan itu.
+            </p>
+            {bisaEdit ? (
+              <button type="button" className={`${kelasTombolUtama} mt-4`}
+                onClick={() => setKegiatan([kegiatanKosong(1)])}>
+                <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan Pertama
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="grid gap-5">
+          {kegiatan.map((k, i) => (
+            <section key={k.idKegiatan ?? `baru-${i}`}
+              className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+              <div className="mb-4 flex flex-wrap items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B6B4F] text-base font-extrabold text-white">
+                  {i + 1}
+                </span>
+                <label className="min-w-[240px] flex-1">
+                  <span className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
+                    Kegiatan {i + 1}
+                  </span>
+                  <input className={`${kelasInput} mt-1 text-base font-bold`}
+                    value={k.namaKegiatan} disabled={!bisaEdit}
+                    placeholder="Nama kegiatan, contoh: Kegiatan Magang"
+                    onChange={(e) => ubahKegiatan(i, { namaKegiatan: e.target.value })} />
+                </label>
+                {bisaEdit ? (
                   <button type="button"
-                    onClick={() => setRincian((lama) => lama.filter((_, j) => j !== i))}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#FEE2E2] px-3 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">
-                    <Ikon nama="trash" className="h-3.5 w-3.5" /> Hapus
+                    onClick={() => setKegiatan((lama) => lama.filter((_, j) => j !== i))}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#FEE2E2] px-3 py-2 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">
+                    <Ikon nama="trash" className="h-3.5 w-3.5" /> Hapus Kegiatan
                   </button>
                 ) : null}
-              </td>
-            </tr>
+              </div>
+              <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Aksi"]}>
+                {k.rincian.length === 0 ? (
+                  <tr><td colSpan={6} className="py-5 text-center text-sm text-[#5F7166]">
+                    Belum ada rincian kebutuhan untuk kegiatan ini.
+                  </td></tr>
+                ) : null}
+                {k.rincian.map((r, j) => (
+                  <tr key={r.idDetailAlokasi ?? `baru-${j}`}>
+                    <td>
+                      <input className={kelasInput} value={r.kebutuhan} disabled={!bisaEdit}
+                        placeholder="Contoh: Transportasi pembimbing"
+                        onChange={(e) => ubahRincian(i, j, { kebutuhan: e.target.value })} />
+                    </td>
+                    <td className="w-28">
+                      <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
+                        value={r.volume || ""} placeholder="0"
+                        onChange={(e) => ubahRincian(i, j, { volume: Number(e.target.value) })} />
+                    </td>
+                    <td className="w-32">
+                      <input className={kelasInput} value={r.satuan} disabled={!bisaEdit}
+                        placeholder="Paket"
+                        onChange={(e) => ubahRincian(i, j, { satuan: e.target.value })} />
+                    </td>
+                    <td className="w-44">
+                      <input className={kelasInput} type="number" min="0" disabled={!bisaEdit}
+                        value={r.hargaSatuan || ""} placeholder="0"
+                        onChange={(e) => ubahRincian(i, j, { hargaSatuan: Number(e.target.value) })} />
+                    </td>
+                    <td className="whitespace-nowrap text-right font-semibold tabular-nums">
+                      {formatRupiah((Number(r.volume) || 0) * (Number(r.hargaSatuan) || 0))}
+                    </td>
+                    <td>
+                      {bisaEdit ? (
+                        <button type="button"
+                          onClick={() => ubahKegiatan(i, {
+                            rincian: k.rincian.filter((_, b) => b !== j),
+                          })}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#FEE2E2] px-3 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">
+                          <Ikon nama="trash" className="h-3.5 w-3.5" /> Hapus
+                        </button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={4} className="text-right font-extrabold">Subtotal Kegiatan</td>
+                  <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                    {formatRupiah(subtotalKegiatan(k))}
+                  </td>
+                  <td />
+                </tr>
+              </Tabel>
+              {bisaEdit ? (
+                <button type="button" className={`${kelasTombolKedua} mt-4`}
+                  onClick={() => ubahKegiatan(i, {
+                    rincian: [...k.rincian, rincianKosong()],
+                  })}>
+                  <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Rincian
+                </button>
+              ) : null}
+            </section>
           ))}
-          <tr>
-            <td colSpan={4} className="text-right font-extrabold uppercase">Total Pagu Diajukan</td>
-            <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
-              {formatRupiah(total)}
-            </td>
-            <td />
-          </tr>
-        </Tabel>
-        {bisaEdit ? (
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className={kelasTombolKedua}
-              onClick={() => setRincian((lama) => [...lama, barisKosong()])}>
-              <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Rincian
-            </button>
-            <button type="button" className={kelasTombolKedua} disabled={menyimpan}
-              onClick={() => simpan(false)}>
-              {menyimpan ? "Menyimpan…" : "Simpan Draft"}
-            </button>
-            <button type="button" className={kelasTombolUtama} disabled={menyimpan}
-              onClick={() => simpan(true)}>
-              <Ikon nama="check" className="h-[18px] w-[18px]" />
-              {menyimpan ? "Mengajukan…" : "Ajukan Pagu ke Kepala Sekolah"}
-            </button>
+        </div>
+
+        {kegiatan.length > 0 ? (
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-[#E6F4EC] px-5 py-4">
+            <div className="min-w-[220px] flex-1">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#5F7166]">
+                Total Pagu Diajukan
+              </p>
+              <p className="text-2xl font-extrabold tabular-nums text-[#06392B]">
+                {formatRupiah(total)}
+              </p>
+              <p className="text-[13px] text-[#5F7166]">
+                Jumlah subtotal {kegiatan.length} kegiatan bidang {namaBidang}.
+              </p>
+            </div>
+            {bisaEdit ? (
+              <>
+                <button type="button" className={kelasTombolKedua}
+                  onClick={() => setKegiatan((lama) => [
+                    ...lama, kegiatanKosong(lama.length + 1),
+                  ])}>
+                  <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan
+                </button>
+                <button type="button" className={kelasTombolKedua} disabled={menyimpan}
+                  onClick={() => simpan(false)}>
+                  {menyimpan ? "Menyimpan…" : "Simpan Draft"}
+                </button>
+                <button type="button" className={kelasTombolUtama} disabled={menyimpan}
+                  onClick={() => simpan(true)}>
+                  <Ikon nama="check" className="h-[18px] w-[18px]" />
+                  {menyimpan ? "Mengajukan…" : "Ajukan Pagu ke Kepala Sekolah"}
+                </button>
+              </>
+            ) : null}
           </div>
         ) : null}
       </Kartu>
