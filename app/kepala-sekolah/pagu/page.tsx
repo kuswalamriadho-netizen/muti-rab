@@ -112,6 +112,11 @@ export default function VerifikasiPaguKepalaSekolah() {
                     Kegiatan {i + 1}
                   </p>
                   <h3 className="text-base font-extrabold text-[#0F2E24]">{k.namaKegiatan}</h3>
+                  <p className="text-[13px] text-[#5F7166]">
+                    Semester {k.semester} 2026/2027 — anggaran {formatRupiah(k.anggaranKegiatan)},
+                    terpakai {formatRupiah(k.totalTerpakaiKegiatan)},
+                    sisa {formatRupiah(k.sisaAnggaranKegiatan)}
+                  </p>
                 </div>
               </div>
               <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal"]}>
@@ -132,7 +137,7 @@ export default function VerifikasiPaguKepalaSekolah() {
                 <tr>
                   <td colSpan={4} className="text-right font-extrabold">Subtotal Kegiatan</td>
                   <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
-                    {formatRupiah(subtotalKegiatan(k))}
+                    {formatRupiah(k.anggaranKegiatan || subtotalKegiatan(k))}
                   </td>
                 </tr>
               </Tabel>
@@ -142,7 +147,7 @@ export default function VerifikasiPaguKepalaSekolah() {
         {kegiatan.length > 0 ? (
           <p className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-right text-sm font-extrabold text-[#06392B]">
             Total Pagu Diajukan: {formatRupiah(
-              kegiatan.reduce((s, k) => s + subtotalKegiatan(k), 0))}
+              kegiatan.reduce((s, k) => s + (k.anggaranKegiatan || subtotalKegiatan(k)), 0))}
           </p>
         ) : null}
         <div className="mt-5">

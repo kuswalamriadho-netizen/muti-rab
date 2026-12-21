@@ -12,12 +12,13 @@ import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatusPagu, JudulKartu, Kartu, KartuRingkasan, PesanError,
-  PesanSukses, Tabel, kelasInput, kelasTombolKedua, kelasTombolUtama,
+  PesanSukses, ProgressPagu, Tabel, kelasInput, kelasLabel,
+  kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
 import {
-  ambilKegiatanAlokasi, paguBidangAtauKosong, simpanAlokasiWaka,
-  subtotalKegiatan,
+  alihkanAnggaranKegiatan, ambilKegiatanAlokasi, paguBidangAtauKosong,
+  simpanAlokasiWaka, subtotalKegiatan,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -29,7 +30,9 @@ const rincianKosong = (): DetailAlokasiPagu => ({
   kebutuhan: "", volume: 0, satuan: "", hargaSatuan: 0, subtotal: 0,
 });
 const kegiatanKosong = (urutan: number): KegiatanAlokasiPagu => ({
-  namaKegiatan: "", urutan, rincian: [rincianKosong()],
+  namaKegiatan: "", semester: "Ganjil", urutan,
+  anggaranKegiatan: 0, totalTerpakaiKegiatan: 0, sisaAnggaranKegiatan: 0,
+  rincian: [rincianKosong()],
 });
 
 export default function AlokasiWaka() {
@@ -43,6 +46,11 @@ export default function AlokasiWaka() {
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [menyimpan, setMenyimpan] = useState(false);
+  const [asalAlih, setAsalAlih] = useState(0);
+  const [tujuanAlih, setTujuanAlih] = useState(0);
+  const [jumlahAlih, setJumlahAlih] = useState(0);
+  const [alasanAlih, setAlasanAlih] = useState("");
+  const [mengalihkan, setMengalihkan] = useState(false);
 
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
@@ -68,6 +76,20 @@ export default function AlokasiWaka() {
     setPesan(hasil.pesan);
     segarkan();
   };
+
+  const alihkan = async () => {
+    setPesan(null); setPesanError(null); setMengalihkan(true);
+    const hasil = await alihkanAnggaranKegiatan(
+      asalAlih, tujuanAlih, jumlahAlih, alasanAlih);
+    setMengalihkan(false);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setPesan(hasil.pesan);
+    setJumlahAlih(0); setAlasanAlih("");
+    setSudahDimuat(0);
+    segarkan();
+  };
+  const kegiatanAsal = kegiatan.find((k) => k.idKegiatan === asalAlih);
+  const kegiatanTujuan = kegiatan.find((k) => k.idKegiatan === tujuanAlih);
 
   const dummyBidang = pengajuanRAB.filter((r) => r.bidang === bidang);
   const { daftar: daftarBidang } = usePengajuan(dummyBidang);
@@ -138,6 +160,19 @@ export default function AlokasiWaka() {
                     placeholder="Nama kegiatan, contoh: Kegiatan Magang"
                     onChange={(e) => ubahKegiatan(i, { namaKegiatan: e.target.value })} />
                 </label>
+                <label className="w-44">
+                  <span className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
+                    Semester
+                  </span>
+                  <select className={`${kelasInput} mt-1`} value={k.semester}
+                    disabled={!bisaEdit}
+                    onChange={(e) => ubahKegiatan(i, {
+                      semester: e.target.value as KegiatanAlokasiPagu["semester"],
+                    })}>
+                    <option value="Ganjil">Ganjil 2026/2027</option>
+                    <option value="Genap">Genap 2026/2027</option>
+                  </select>
+                </label>
                 {bisaEdit ? (
                   <button type="button"
                     onClick={() => setKegiatan((lama) => lama.filter((_, j) => j !== i))}
@@ -145,6 +180,11 @@ export default function AlokasiWaka() {
                     <Ikon nama="trash" className="h-3.5 w-3.5" /> Hapus Kegiatan
                   </button>
                 ) : null}
+              </div>
+              <div className="mb-4 grid gap-3 rounded-xl bg-[#F2F8F4] px-4 py-3 text-sm sm:grid-cols-3">
+                <span>Anggaran Kegiatan<br /><strong className="tabular-nums">{formatRupiah(bisaEdit ? subtotalKegiatan(k) : k.anggaranKegiatan)}</strong></span>
+                <span>Sudah Terpakai<br /><strong className="tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</strong></span>
+                <span>Sisa Anggaran Kegiatan<br /><strong className="tabular-nums">{formatRupiah(Math.max(0, (bisaEdit ? subtotalKegiatan(k) : k.anggaranKegiatan) - k.totalTerpakaiKegiatan))}</strong></span>
               </div>
               <Tabel kolom={["Kebutuhan", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Aksi"]}>
                 {k.rincian.length === 0 ? (
@@ -246,12 +286,73 @@ export default function AlokasiWaka() {
         ) : null}
       </Kartu>
 
+      {pagu.statusPagu === "Disetujui" && kegiatan.length >= 2 ? (
+        <Kartu>
+          <JudulKartu judul="Alihkan Anggaran Antar Kegiatan"
+            keterangan="Kelebihan anggaran satu kegiatan bisa dialihkan ke kegiatan lain yang kekurangan. Pengalihan langsung berlaku, total pagu bidang tetap, dan Bendahara menerima notifikasinya." />
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="block">
+              <span className={kelasLabel}>Dari Kegiatan (berlebih)</span>
+              <select className={kelasInput} value={asalAlih}
+                onChange={(e) => setAsalAlih(Number(e.target.value))}>
+                <option value={0}>Pilih kegiatan asal</option>
+                {kegiatan.map((k) => (
+                  <option key={k.idKegiatan} value={k.idKegiatan}>
+                    {k.namaKegiatan} — Semester {k.semester} (sisa {formatRupiah(k.sisaAnggaranKegiatan)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className={kelasLabel}>Ke Kegiatan (kekurangan)</span>
+              <select className={kelasInput} value={tujuanAlih}
+                onChange={(e) => setTujuanAlih(Number(e.target.value))}>
+                <option value={0}>Pilih kegiatan tujuan</option>
+                {kegiatan.map((k) => (
+                  <option key={k.idKegiatan} value={k.idKegiatan}>
+                    {k.namaKegiatan} — Semester {k.semester} (sisa {formatRupiah(k.sisaAnggaranKegiatan)})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className={kelasLabel}>Jumlah Dialihkan</span>
+              <input className={kelasInput} type="number" min="0"
+                value={jumlahAlih || ""} placeholder="Contoh: 1000000"
+                onChange={(e) => setJumlahAlih(Number(e.target.value))} />
+            </label>
+            <label className="block">
+              <span className={kelasLabel}>Alasan Pengalihan</span>
+              <input className={kelasInput} value={alasanAlih}
+                placeholder="Contoh: Kelebihan anggaran magang untuk kekurangan publikasi"
+                onChange={(e) => setAlasanAlih(e.target.value)} />
+            </label>
+          </div>
+          {kegiatanAsal && kegiatanTujuan && jumlahAlih > 0 ? (
+            <p className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm text-[#0F2E24]">
+              Setelah dialihkan: anggaran {kegiatanAsal.namaKegiatan} menjadi{" "}
+              <strong>{formatRupiah(kegiatanAsal.anggaranKegiatan - jumlahAlih)}</strong>{" "}
+              (sisa {formatRupiah(kegiatanAsal.sisaAnggaranKegiatan - jumlahAlih)}),
+              anggaran {kegiatanTujuan.namaKegiatan} menjadi{" "}
+              <strong>{formatRupiah(kegiatanTujuan.anggaranKegiatan + jumlahAlih)}</strong>{" "}
+              (sisa {formatRupiah(kegiatanTujuan.sisaAnggaranKegiatan + jumlahAlih)}).
+              Total pagu bidang tetap {formatRupiah(pagu.jumlahPagu)}.
+            </p>
+          ) : null}
+          <button type="button" className={`${kelasTombolUtama} mt-4`}
+            disabled={mengalihkan} onClick={() => void alihkan()}>
+            <Ikon nama="refresh" className="h-[18px] w-[18px]" />
+            {mengalihkan ? "Mengalihkan…" : "Alihkan Anggaran"}
+          </button>
+        </Kartu>
+      ) : null}
+
       <Kartu>
         <JudulKartu judul="Riwayat Pemakaian Pagu"
           keterangan={`Pengajuan RAB Bidang ${namaBidang} berstatus Terverifikasi pada Tahun Anggaran 2026/2027`} />
-        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal", "Total Biaya"]}>
+        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Kegiatan Sumber", "Pengaju", "Tanggal", "Total Biaya"]}>
           {terverifikasi.length === 0 ? (
-            <tr><td colSpan={5} className="py-6 text-center text-sm text-[#5F7166]">
+            <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
               Belum ada pengajuan terverifikasi bidang ini.
             </td></tr>
           ) : null}
@@ -259,6 +360,7 @@ export default function AlokasiWaka() {
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
               <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
+              <td>{r.kegiatanSumber ? `${r.kegiatanSumber} (${r.semesterKegiatanSumber ?? "-"})` : "-"}</td>
               <td>{r.pengaju}</td>
               <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">

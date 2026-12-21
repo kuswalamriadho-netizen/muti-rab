@@ -14,18 +14,18 @@ import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, JudulKartu, Kartu, KartuRingkasan, PesanError, PesanSukses,
-  Tabel, kelasInput,
+  ProgressPagu, Tabel, kelasInput, kelasLabel,
 } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
 import { ambilProfilLogin } from "@/lib/auth";
-import { paguBidangDari } from "@/lib/data-pagu";
+import { ambilKegiatanAlokasi, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import {
   ambilPengajuan, ambilSatuPengajuan, labelSumberPengajuan,
   putuskanVerifikasi, type KeputusanDb, type SumberDataPengajuan,
 } from "@/lib/data-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { KeputusanVerifikasi, PengajuanRAB, StatusRAB } from "@/lib/types";
+import type { KegiatanAlokasiPagu, KeputusanVerifikasi, PengajuanRAB, StatusRAB } from "@/lib/types";
 
 const STATUS_HASIL: Record<KeputusanVerifikasi, StatusRAB> = {
   Setujui: "Terverifikasi",
@@ -51,6 +51,8 @@ export default function VerifikasiWaka() {
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [menyimpan, setMenyimpan] = useState(false);
+  const [kegiatanSumber, setKegiatanSumber] = useState<KegiatanAlokasiPagu[]>([]);
+  const [idSumber, setIdSumber] = useState(0);
 
   useEffect(() => {
     let aktif = true;
@@ -89,6 +91,10 @@ export default function VerifikasiWaka() {
   }, []);
 
   const pagu = paguBidangDari(daftarPagu, rab.bidang, sumberPagu);
+  useEffect(() => {
+    if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatanSumber);
+  }, [pagu.idPagu]);
+  const sumberTerpilih = kegiatanSumber.find((k) => k.idKegiatan === idSumber);
   const bisaPutuskan = status === "Diajukan" && !menyimpan;
 
   const putuskan = async (keputusan: KeputusanVerifikasi) => {
@@ -106,7 +112,9 @@ export default function VerifikasiWaka() {
       return;
     }
     setMenyimpan(true);
-    const hasil = await putuskanVerifikasi(rab.idRAB, KEPUTUSAN_DB[keputusan], catatan);
+    const hasil = await putuskanVerifikasi(
+      rab.idRAB, KEPUTUSAN_DB[keputusan], catatan,
+      keputusan === "Setujui" ? idSumber : null);
     setMenyimpan(false);
     if (!hasil.berhasil) {
       setPesanError(hasil.pesan);
@@ -186,6 +194,50 @@ export default function VerifikasiWaka() {
       <Kartu>
         <JudulKartu judul="Keputusan Verifikasi"
           keterangan="Setujui melanjutkan pengajuan, Revisi mengembalikan ke Staf/Guru untuk diperbaiki, Tolak mengakhiri proses." />
+        <label className="mb-4 block">
+          <span className={kelasLabel}>
+            Sumber Anggaran Kegiatan (wajib dipilih bila menyetujui)
+          </span>
+          <select className={kelasInput} value={idSumber}
+            disabled={!bisaPutuskan}
+            onChange={(e) => setIdSumber(Number(e.target.value))}>
+            <option value={0}>Pilih kegiatan sumber anggaran</option>
+            {kegiatanSumber.map((k) => (
+              <option key={k.idKegiatan} value={k.idKegiatan}>
+                {k.namaKegiatan} — Semester {k.semester} (anggaran {formatRupiah(k.anggaranKegiatan)}, sisa {formatRupiah(k.sisaAnggaranKegiatan)})
+              </option>
+            ))}
+          </select>
+          <span className="mt-1.5 block text-[13px] text-[#5F7166]">
+            Guru mengajukan langsung ke Waka tanpa memilih kegiatan. Waka memilih
+            kegiatan sumbernya di sini; setelah disetujui sisa kegiatan itu dan
+            sisa pagu bidang berkurang, kegiatan lain tidak berkurang.
+          </span>
+        </label>
+        {sumberTerpilih ? (
+          <div className="mb-4 rounded-xl bg-[#F2F8F4] px-4 py-3 text-sm">
+            <p>
+              <strong>{sumberTerpilih.namaKegiatan}</strong> Semester {sumberTerpilih.semester}:
+              anggaran {formatRupiah(sumberTerpilih.anggaranKegiatan)},
+              terpakai {formatRupiah(sumberTerpilih.totalTerpakaiKegiatan)},
+              sisa {formatRupiah(sumberTerpilih.sisaAnggaranKegiatan)}.
+            </p>
+            <div className="mt-2">
+              <ProgressPagu persen={sumberTerpilih.anggaranKegiatan > 0
+                ? Math.round((sumberTerpilih.totalTerpakaiKegiatan / sumberTerpilih.anggaranKegiatan) * 100) : 0} />
+            </div>
+            <p className="mt-2">
+              {rab.totalBiaya <= sumberTerpilih.sisaAnggaranKegiatan
+                ? <>Setelah disetujui sisa kegiatan ini menjadi <strong>{formatRupiah(sumberTerpilih.sisaAnggaranKegiatan - rab.totalBiaya)}</strong>.</>
+                : <span className="font-bold text-[#B91C1C]">Total RAB melebihi sisa kegiatan ini, belum bisa disetujui dari kegiatan sumber ini.</span>}
+            </p>
+          </div>
+        ) : null}
+        {rab.kegiatanSumber ? (
+          <p className="mb-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">
+            Kegiatan sumber anggaran: {rab.kegiatanSumber} (Semester {rab.semesterKegiatanSumber ?? "-"})
+          </p>
+        ) : null}
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold">Catatan Verifikasi</span>
           <textarea rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)}
