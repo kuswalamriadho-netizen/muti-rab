@@ -7,7 +7,11 @@
 import ExcelJS from "exceljs";
 import type { KegiatanAlokasiPagu, PengajuanRAB } from "./types";
 
-const FORMAT_RUPIAH = '"Rp" #,##0';
+// [$-421] = locale Indonesia (LCID 0x421): pemisah ribuan titik
+// (Rp 11.000.000) apa pun bahasa Excel pengguna. Nilai sel tetap angka,
+// jadi total dan hitungan lain di Excel tetap bisa dihitung.
+const FORMAT_RUPIAH = '[$-421]"Rp" #,##0';
+const FORMAT_VOLUME = "[$-421]#,##0.##";
 const FORMAT_TANGGAL = "dd mmmm yyyy";
 
 function gayaHeader(baris: ExcelJS.Row) {
@@ -109,7 +113,7 @@ export async function buatBufferExcelLaporan(data: PengajuanRAB[]): Promise<Arra
         d.subtotal,
       ]);
       baris.getCell(3).alignment = { horizontal: "center" };
-      baris.getCell(6).numFmt = "#,##0.##";
+      baris.getCell(6).numFmt = FORMAT_VOLUME;
       baris.getCell(6).alignment = { horizontal: "center" };
       baris.getCell(8).numFmt = FORMAT_RUPIAH;
       baris.getCell(9).numFmt = FORMAT_RUPIAH;
