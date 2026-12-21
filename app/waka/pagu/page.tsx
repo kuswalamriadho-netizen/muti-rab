@@ -114,7 +114,19 @@ export default function AlokasiWaka() {
       <Kartu>
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang}`}
           keterangan="Pecah alokasi per kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya tanpa volume; total pagu adalah jumlah subtotal semua kegiatan."
-          kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
+          kanan={(
+            <div className="flex flex-wrap items-center gap-3">
+              {bisaEdit && kegiatan.length > 0 ? (
+                <button type="button" className={kelasTombolKedua}
+                  onClick={() => setKegiatan((lama) => [
+                    ...lama, kegiatanKosong(lama.length + 1),
+                  ])}>
+                  <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan
+                </button>
+              ) : null}
+              <BadgeStatusPagu status={pagu.statusPagu} />
+            </div>
+          )} />
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
             Catatan Kepala Sekolah: {pagu.catatanVerifikasiPagu}
@@ -256,12 +268,6 @@ export default function AlokasiWaka() {
             </div>
             {bisaEdit ? (
               <>
-                <button type="button" className={kelasTombolKedua}
-                  onClick={() => setKegiatan((lama) => [
-                    ...lama, kegiatanKosong(lama.length + 1),
-                  ])}>
-                  <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan
-                </button>
                 <button type="button" className={kelasTombolKedua} disabled={menyimpan}
                   onClick={() => simpan(false)}>
                   {menyimpan ? "Menyimpan…" : "Simpan Draft"}
