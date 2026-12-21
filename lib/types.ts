@@ -99,15 +99,16 @@ export interface PengalihanAnggaran {
   tanggal: string;
 }
 
-// Satu rincian kebutuhan pada pembukuan tambahan yang disetujui:
-// tambahan bernama sama digabung ke baris rincian kegiatan yang
-// sudah ada (satu baris), jadi pembukuannya menunjukkan rumus
-// awal + tambahan disetujui = sekarang untuk rincian itu.
-export interface RincianPembukuanTambahan {
+// Satu rincian kebutuhan pada satu kejadian pembukuan. Saldo
+// dihitung kronologis dari kejadian ke kejadian (tambahan yang
+// disetujui serta pengalihan masuk/keluar), sehingga rumus yang
+// tampil adalah sebelum kejadian ini, perubahan bertanda, lalu
+// sesudah kejadian ini — bukan mundur dari saldo terakhir.
+export interface RincianPembukuan {
   kebutuhan: string;
-  awal: number;
-  tambahan: number;
-  sekarang: number;
+  sebelum: number;
+  perubahan: number;
+  sesudah: number;
 }
 
 // Satu baris pembukuan di dalam rincian kegiatan dashboard Waka:
@@ -121,9 +122,9 @@ export interface PembukuanKegiatan {
   alasan: string;
   tanggal: string;
   jumlah: number;
-  // Khusus Tambahan Disetujui: rincian kebutuhan yang ditambah,
-  // lengkap awal/tambahan/sekarang sesudah gabung satu baris.
-  rincianTambahan?: RincianPembukuanTambahan[];
+  // Rincian kebutuhan yang berubah pada kejadian ini, lengkap
+  // saldo sebelum/perubahan/sesudah secara kronologis.
+  rincianPembukuan?: RincianPembukuan[];
 }
 
 // Pengajuan tambahan pagu sesudah pagu awal disetujui Kepala

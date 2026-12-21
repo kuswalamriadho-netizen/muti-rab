@@ -272,9 +272,12 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    tambahan anggaran kegiatan yang sudah ada, bila nama rinciannya
    sama dengan rincian kegiatan (misalnya Transportasi), digabung
    ke baris rincian itu (satu baris, jumlahnya bertambah) dan
-   pembukuannya tampil di rincian rekap dashboard Waka sebagai
-   awal + tambahan disetujui = sekarang; nama kebutuhan baru menjadi
-   baris rincian baru. Tidak ada tabel baru yang perlu diekspos.
+   pembukuannya tampil di rincian rekap dashboard Waka secara
+   kronologis per rincian (sebelum tambahan + tambahan disetujui =
+   sesudah tambahan, lalu pengalihan masuk/keluar sesudahnya
+   mengurangi/menambah saldo rincian itu); nama kebutuhan baru
+   menjadi baris rincian baru. Tidak ada tabel baru yang perlu
+   diekspos.
    Terakhir jalankan `Pengalihan_Ke_Rincian_Tujuan_MUTI-RAB.sql`
    (SQL 19) supaya pengalihan antar kegiatan sampai ke rincian
    asal/tujuan: Waka memilih rincian asal (maks. sisa rincian),

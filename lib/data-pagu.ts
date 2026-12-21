@@ -726,6 +726,17 @@ export async function alihkanAnggaranKegiatan(isian: {
  * Kembalikan peta id kegiatan -> baris pembukuan urut tanggal.
  * Tabel yang belum ada (SQL 11/14 belum dijalankan) menghasilkan
  * daftar kosong, bukan error.
+ *
+ * Saldo tiap rincian kebutuhan dihitung kronologis dari kejadian
+ * ke kejadian. Saldo awal sebelum kejadian pertama diperoleh dari
+ * saldo rincian saat ini dikurangi SELURUH perubahan bernama
+ * rincian itu (tambahan disetujui, pengalihan masuk, dan
+ * pengalihan keluar), lalu kejadian diputar maju menurut tanggal.
+ * Dengan begitu tambahan yang terjadi sebelum pengalihan keluar
+ * tetap terbaca benar, misalnya Transportasi Rp 1.000.000
+ * + tambahan Rp 500.000 = Rp 1.500.000, lalu pengalihan keluar
+ * Rp 500.000 menjadi Rp 1.000.000. Pengalihan lama tanpa nama
+ * rincian (sebelum SQL 19) tidak mengubah saldo rincian mana pun.
  */
 export async function ambilPembukuanKegiatan(
   bidang: Bidang, kegiatan: KegiatanAlokasiPagu[],
@@ -735,11 +746,34 @@ export async function ambilPembukuanKegiatan(
   const namaKegiatan = new Map(
     kegiatan.filter((k) => k.idKegiatan)
       .map((k) => [k.idKegiatan as number, k.namaKegiatan]));
-  const tambah = (idKegiatan: number, baris: PembukuanKegiatan) => {
-    const daftar = hasil.get(idKegiatan) ?? [];
-    daftar.push(baris);
-    hasil.set(idKegiatan, daftar);
+  const kunciNama = (nama: string) => nama.trim().toLowerCase();
+  const kunciRincian = (idKegiatan: number, kebutuhan: string) =>
+    `${idKegiatan}|${kunciNama(kebutuhan)}`;
+
+  // Satu kejadian pembukuan beserta perubahan saldo rincian yang
+  // ditimbulkannya. Urutan adalah penentu seri bila tanggal dua
+  // kejadian sama persis.
+  interface PerubahanRincian {
+    idKegiatan: number;
+    kebutuhan: string;
+    jumlah: number;
+  }
+  interface KejadianPembukuan {
+    idKegiatan: number;
+    baris: PembukuanKegiatan;
+    perubahan: PerubahanRincian[];
+    urutan: number;
+  }
+  const kejadian: KejadianPembukuan[] = [];
+  let urutanBerikutnya = 0;
+  const catat = (
+    idKegiatan: number,
+    baris: PembukuanKegiatan,
+    perubahan: PerubahanRincian[],
+  ) => {
+    kejadian.push({ idKegiatan, baris, perubahan, urutan: urutanBerikutnya++ });
   };
+
   try {
     // Kolom rincian asal/tujuan ada sesudah SQL 19; sebelum itu
     // baca kolom lama supaya pembukuan pengalihan tetap tampil.
@@ -769,22 +803,28 @@ export async function ambilPembukuanKegiatan(
       const jumlah = Number(p.jumlah);
       const namaAsal = namaKegiatan.get(p.id_kegiatan_asal) ?? "kegiatan lain";
       const namaTujuan = namaKegiatan.get(p.id_kegiatan_tujuan) ?? "kegiatan lain";
-      tambah(p.id_kegiatan_asal, {
+      const rincianAsal = p.nama_rincian_asal?.trim();
+      const rincianTujuan = p.nama_rincian_tujuan?.trim();
+      catat(p.id_kegiatan_asal, {
         idPembukuan: `pengalihan-keluar-${p.id_pengalihan}`,
         jenis: "Pengalihan Keluar",
-        keterangan: p.nama_rincian_asal && p.nama_rincian_tujuan
-          ? `Pengalihan ${p.nama_rincian_asal} ke ${p.nama_rincian_tujuan} ${namaTujuan}`
+        keterangan: rincianAsal && rincianTujuan
+          ? `Pengalihan ${rincianAsal} ke ${rincianTujuan} ${namaTujuan}`
           : `Pengalihan ke ${namaTujuan}`,
         alasan: p.alasan, tanggal: p.created_at, jumlah: -jumlah,
-      });
-      tambah(p.id_kegiatan_tujuan, {
+      }, rincianAsal ? [{
+        idKegiatan: p.id_kegiatan_asal, kebutuhan: rincianAsal, jumlah: -jumlah,
+      }] : []);
+      catat(p.id_kegiatan_tujuan, {
         idPembukuan: `pengalihan-masuk-${p.id_pengalihan}`,
         jenis: "Pengalihan Masuk",
-        keterangan: p.nama_rincian_asal && p.nama_rincian_tujuan
-          ? `Pengalihan ${p.nama_rincian_tujuan} dari ${p.nama_rincian_asal} ${namaAsal}`
+        keterangan: rincianAsal && rincianTujuan
+          ? `Pengalihan ${rincianTujuan} dari ${rincianAsal} ${namaAsal}`
           : `Pengalihan dari ${namaAsal}`,
         alasan: p.alasan, tanggal: p.created_at, jumlah,
-      });
+      }, rincianTujuan ? [{
+        idKegiatan: p.id_kegiatan_tujuan, kebutuhan: rincianTujuan, jumlah,
+      }] : []);
     }
   } catch { /* tabel pengalihan belum ada */ }
   try {
@@ -795,12 +835,6 @@ export async function ambilPembukuanKegiatan(
       .eq("status", "disetujui")
       .order("tgl_persetujuan", { ascending: true });
     const daftarTambahan = (tambahan ?? []).filter((t) => t.id_kegiatan);
-    // Rincian tiap tambahan yang disetujui, untuk pembukuan per
-    // rincian kebutuhan: tambahan bernama sama digabung ke baris
-    // rincian kegiatan yang sudah ada (Opsi A satu baris), jadi
-    // awal rincian = jumlah sekarang dikurangi seluruh tambahan
-    // bernama sama yang pernah disetujui, lalu tiap pengajuan
-    // menunjukkan awal + tambahan disetujui = sekarang berurutan.
     const rincianPerTambahan = new Map<number, { kebutuhan: string; jumlah: number }[]>();
     if (daftarTambahan.length > 0) {
       const { data: rincian } = await supabase
@@ -814,36 +848,9 @@ export async function ambilPembukuanKegiatan(
         rincianPerTambahan.set(r.id_tambahan, daftar);
       }
     }
-    const kunciNama = (nama: string) => nama.trim().toLowerCase();
-    // Jumlah sekarang per kegiatan per nama rincian (baris dobel
-    // lama sebelum SQL 18 dijumlahkan supaya tetap terbaca).
-    const sekarangPerRincian = new Map<string, number>();
-    for (const k of kegiatan) {
-      if (!k.idKegiatan) continue;
-      for (const r of k.rincian) {
-        const kunci = `${k.idKegiatan}|${kunciNama(r.kebutuhan)}`;
-        sekarangPerRincian.set(kunci,
-          (sekarangPerRincian.get(kunci) ?? 0) + r.jumlahAnggaran);
-      }
-    }
-    // Total seluruh tambahan disetujui per kegiatan per nama.
-    const totalTambahanPerRincian = new Map<string, number>();
     for (const t of daftarTambahan) {
-      for (const r of rincianPerTambahan.get(t.id_tambahan) ?? []) {
-        const kunci = `${t.id_kegiatan}|${kunciNama(r.kebutuhan)}`;
-        totalTambahanPerRincian.set(kunci,
-          (totalTambahanPerRincian.get(kunci) ?? 0) + r.jumlah);
-      }
-    }
-    // Posisi berjalan tiap rincian, mulai dari awal sebelum
-    // tambahan pertama yang disetujui.
-    const berjalanPerRincian = new Map<string, number>();
-    for (const [kunci, total] of totalTambahanPerRincian) {
-      berjalanPerRincian.set(kunci,
-        Math.max(0, (sekarangPerRincian.get(kunci) ?? total) - total));
-    }
-    for (const t of daftarTambahan) {
-      // Gabung rincian bernama sama dalam satu pengajuan.
+      // Gabung rincian bernama sama dalam satu pengajuan, karena
+      // tambahan itu digabung ke satu baris rincian kegiatan.
       const gabung = new Map<string, { kebutuhan: string; jumlah: number }>();
       for (const r of rincianPerTambahan.get(t.id_tambahan) ?? []) {
         const kunci = kunciNama(r.kebutuhan);
@@ -851,25 +858,70 @@ export async function ambilPembukuanKegiatan(
         if (ada) ada.jumlah += r.jumlah;
         else gabung.set(kunci, { kebutuhan: r.kebutuhan.trim(), jumlah: r.jumlah });
       }
-      const rincianTambahan = [...gabung.values()].map((r) => {
-        const kunci = `${t.id_kegiatan}|${kunciNama(r.kebutuhan)}`;
-        const awal = berjalanPerRincian.get(kunci) ?? 0;
-        const sekarang = awal + r.jumlah;
-        berjalanPerRincian.set(kunci, sekarang);
-        return { kebutuhan: r.kebutuhan, awal, tambahan: r.jumlah, sekarang };
-      });
-      tambah(t.id_kegiatan as number, {
+      catat(t.id_kegiatan as number, {
         idPembukuan: `tambahan-${t.id_tambahan}`,
         jenis: "Tambahan Disetujui",
         keterangan: "Tambahan anggaran disetujui Kepala Sekolah",
         alasan: t.alasan ?? "",
         tanggal: t.tgl_persetujuan ?? t.created_at,
         jumlah: Number(t.total_tambahan),
-        rincianTambahan,
-      });
+      }, [...gabung.values()].map((r) => ({
+        idKegiatan: t.id_kegiatan as number,
+        kebutuhan: r.kebutuhan,
+        jumlah: r.jumlah,
+      })));
     }
   } catch { /* tabel tambahan belum ada */ }
-  for (const daftar of hasil.values())
-    daftar.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+
+  // Saldo rincian saat ini per kegiatan per nama (baris dobel lama
+  // sebelum SQL 18 dijumlahkan supaya tetap terbaca). Rincian yang
+  // sudah habis dan barisnya terhapus tidak ada di peta ini, saldo
+  // saat ininya nol.
+  const saldoSekarang = new Map<string, number>();
+  for (const k of kegiatan) {
+    if (!k.idKegiatan) continue;
+    for (const r of k.rincian) {
+      const kunci = kunciRincian(k.idKegiatan, r.kebutuhan);
+      saldoSekarang.set(kunci, (saldoSekarang.get(kunci) ?? 0) + r.jumlahAnggaran);
+    }
+  }
+  // Saldo awal sebelum kejadian pertama: saldo saat ini dikurangi
+  // seluruh perubahan tercatat rincian itu, bukan hanya tambahan.
+  const totalPerubahan = new Map<string, number>();
+  for (const k of kejadian) {
+    for (const p of k.perubahan) {
+      const kunci = kunciRincian(p.idKegiatan, p.kebutuhan);
+      totalPerubahan.set(kunci, (totalPerubahan.get(kunci) ?? 0) + p.jumlah);
+    }
+  }
+  const saldoBerjalan = new Map<string, number>();
+  for (const [kunci, total] of totalPerubahan) {
+    saldoBerjalan.set(kunci,
+      Math.max(0, (saldoSekarang.get(kunci) ?? 0) - total));
+  }
+
+  // Putar semua kejadian maju secara kronologis, mengisi saldo
+  // sebelum/perubahan/sesudah tiap rincian pada kejadiannya.
+  kejadian.sort((a, b) =>
+    a.baris.tanggal.localeCompare(b.baris.tanggal) || a.urutan - b.urutan);
+  for (const k of kejadian) {
+    if (k.perubahan.length > 0) {
+      k.baris.rincianPembukuan = k.perubahan.map((p) => {
+        const kunci = kunciRincian(p.idKegiatan, p.kebutuhan);
+        const sebelum = saldoBerjalan.get(kunci) ?? 0;
+        const sesudah = sebelum + p.jumlah;
+        saldoBerjalan.set(kunci, sesudah);
+        return {
+          kebutuhan: p.kebutuhan,
+          sebelum,
+          perubahan: p.jumlah,
+          sesudah,
+        };
+      });
+    }
+    const daftar = hasil.get(k.idKegiatan) ?? [];
+    daftar.push(k.baris);
+    hasil.set(k.idKegiatan, daftar);
+  }
   return hasil;
 }

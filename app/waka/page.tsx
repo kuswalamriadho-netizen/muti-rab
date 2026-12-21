@@ -166,14 +166,20 @@ export default function DashboardWaka() {
                                         {formatTanggal(b.tanggal.slice(0, 10))}
                                         {b.alasan ? ` — ${b.alasan}` : ""}
                                       </span>
-                                      {(b.rincianTambahan ?? []).map((r) => (
+                                      {(b.rincianPembukuan ?? []).map((r) => (
                                         <span key={r.kebutuhan}
                                           className="mt-1 block rounded-lg bg-[#F2F8F4] px-2 py-1 text-xs text-[#0F2E24]">
                                           <span className="font-semibold">{r.kebutuhan}</span>
-                                          {`: awal ${formatRupiah(r.awal)} + tambahan disetujui ${formatRupiah(r.tambahan)} = sekarang ${formatRupiah(r.sekarang)}`}
-                                          <span className="block text-[#5F7166]">
-                                            Disetujui Kepala Sekolah — digabung ke baris rincian {r.kebutuhan}
-                                          </span>
+                                          {b.jenis === "Tambahan Disetujui"
+                                            ? `: sebelum tambahan ${formatRupiah(r.sebelum)} + tambahan disetujui ${formatRupiah(r.perubahan)} = sesudah tambahan ${formatRupiah(r.sesudah)}`
+                                            : b.jenis === "Pengalihan Keluar"
+                                              ? `: sebelum pengalihan ${formatRupiah(r.sebelum)} − pengalihan keluar ${formatRupiah(Math.abs(r.perubahan))} = sesudah pengalihan ${formatRupiah(r.sesudah)}`
+                                              : `: sebelum pengalihan ${formatRupiah(r.sebelum)} + pengalihan masuk ${formatRupiah(r.perubahan)} = sesudah pengalihan ${formatRupiah(r.sesudah)}`}
+                                          {b.jenis === "Tambahan Disetujui" ? (
+                                            <span className="block text-[#5F7166]">
+                                              Disetujui Kepala Sekolah — digabung ke baris rincian {r.kebutuhan}
+                                            </span>
+                                          ) : null}
                                         </span>
                                       ))}
                                     </td>
