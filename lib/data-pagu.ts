@@ -153,6 +153,12 @@ export const PESAN_SQL13 =
   "Fitur Tarik Pengajuan Pagu belum bisa disimpan ke database. " +
   "Pastikan skrip Tarik_Pengajuan_Pagu_MUTI-RAB.sql (SQL 13) sudah " +
   "dijalankan di SQL Editor Supabase, lalu coba lagi.";
+export const PESAN_SQL14 =
+  "Fitur tambahan pagu belum bisa disimpan ke database. " +
+  "Pastikan skrip Tambahan_Pagu_Kegiatan_MUTI-RAB.sql (SQL 14) sudah " +
+  "dijalankan di SQL Editor Supabase dan tabel pengajuan_tambahan_pagu " +
+  "serta rincian_tambahan_pagu sudah diekspos di Data API (12 of 12), " +
+  "lalu coba lagi.";
 const PESAN_SQL09 =
   "Fitur alokasi per kegiatan belum bisa disimpan ke database. " +
   "Pastikan skrip Alokasi_Per_Kegiatan_MUTI-RAB.sql (SQL 09) sudah " +
@@ -226,6 +232,7 @@ export function semesterKeDb(nilai: SemesterKegiatan): string {
 interface BarisKegiatan {
   id_kegiatan: number; id_pagu: number; nama_kegiatan: string; urutan: number;
   semester?: string | null; anggaran_kegiatan?: number | string | null;
+  anggaran_awal_kegiatan?: number | string | null;
   total_terpakai_kegiatan?: number | string | null;
   sisa_anggaran_kegiatan?: number | string | null;
 }
@@ -243,7 +250,10 @@ function petakanKegiatan(
   return {
     idKegiatan: k.id_kegiatan, idPagu: k.id_pagu, bidang, statusPagu,
     namaKegiatan: k.nama_kegiatan, semester: semesterDariDb(k.semester),
-    urutan: k.urutan, anggaranKegiatan: anggaran,
+    urutan: k.urutan,
+    anggaranAwalKegiatan: k.anggaran_awal_kegiatan == null
+      ? anggaran : Number(k.anggaran_awal_kegiatan),
+    anggaranKegiatan: anggaran,
     totalTerpakaiKegiatan: terpakai,
     sisaAnggaranKegiatan: k.sisa_anggaran_kegiatan == null
       ? Math.max(0, anggaran - terpakai)
@@ -254,6 +264,10 @@ function petakanKegiatan(
 
 const PILIH_KEGIATAN =
   "id_kegiatan, id_pagu, nama_kegiatan, urutan, semester, " +
+  "anggaran_awal_kegiatan, anggaran_kegiatan, " +
+  "total_terpakai_kegiatan, sisa_anggaran_kegiatan";
+const PILIH_KEGIATAN_TANPA_AWAL =
+  "id_kegiatan, id_pagu, nama_kegiatan, urutan, semester, " +
   "anggaran_kegiatan, total_terpakai_kegiatan, sisa_anggaran_kegiatan";
 
 async function bacaBarisKegiatan(idPagu?: number): Promise<BarisKegiatan[] | null> {
@@ -262,6 +276,15 @@ async function bacaBarisKegiatan(idPagu?: number): Promise<BarisKegiatan[] | nul
   if (idPagu) q = q.eq("id_pagu", idPagu);
   let hasil = await q.order("urutan", { ascending: true })
     .order("id_kegiatan", { ascending: true });
+  if (hasil.error) {
+    // Sebelum SQL 14 kolom anggaran_awal_kegiatan belum ada;
+    // anggaran awal dianggap sama dengan anggaran sekarang.
+    let qAwal = supabase.from("kegiatan_alokasi_pagu")
+      .select(PILIH_KEGIATAN_TANPA_AWAL);
+    if (idPagu) qAwal = qAwal.eq("id_pagu", idPagu);
+    hasil = await qAwal.order("urutan", { ascending: true })
+      .order("id_kegiatan", { ascending: true }) as typeof hasil;
+  }
   if (hasil.error) {
     // Sebelum SQL 11 kolom semester/anggaran kegiatan belum ada.
     let q2 = supabase.from("kegiatan_alokasi_pagu")

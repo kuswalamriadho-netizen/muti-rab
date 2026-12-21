@@ -74,6 +74,9 @@ export interface KegiatanAlokasiPagu {
   namaKegiatan: string;
   semester: SemesterKegiatan;
   urutan: number;
+  // Anggaran saat kegiatan pertama disetujui (untuk tabel rekap:
+  // anggaran awal, pengalihan/tambahan +/-, anggaran sekarang).
+  anggaranAwalKegiatan?: number;
   anggaranKegiatan: number;
   totalTerpakaiKegiatan: number;
   sisaAnggaranKegiatan: number;
@@ -88,6 +91,38 @@ export interface PengalihanAnggaran {
   jumlah: number;
   alasan: string;
   tanggal: string;
+}
+
+// Pengajuan tambahan pagu sesudah pagu awal disetujui Kepala
+// Sekolah: kegiatan baru, atau tambahan anggaran kegiatan yang
+// sudah ada. Status sama seperti pagu: Draft, Diajukan ke Kepala
+// Sekolah, Disetujui, atau diminta Revisi. Edit langsung hanya
+// saat Draft/Revisi.
+export type JenisTambahanPagu = "Kegiatan Baru" | "Tambahan Kegiatan";
+
+export interface RincianTambahanPagu {
+  idRincianTambahan?: number;
+  kebutuhan: string;
+  jumlahAnggaran: number;
+}
+
+export interface PengajuanTambahanPagu {
+  idTambahan: number;
+  idPagu: number;
+  bidang: Bidang;
+  jenis: JenisTambahanPagu;
+  // Kegiatan tujuan untuk tambahan kegiatan existing; untuk
+  // kegiatan baru terisi sesudah tambahan disetujui.
+  idKegiatan: number | null;
+  namaKegiatan: string;
+  semester: SemesterKegiatan;
+  alasan: string;
+  totalTambahan: number;
+  status: StatusPagu;
+  catatanVerifikasi: string | null;
+  alasanPenarikan: string | null;
+  tanggalPengajuan: string | null;
+  rincian: RincianTambahanPagu[];
 }
 
 export interface NotifikasiBendahara {

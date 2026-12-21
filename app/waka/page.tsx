@@ -4,11 +4,12 @@
 // hardcode satu bidang), pagu dan daftar pengajuan bidang itu saja.
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, ProgressPagu, Tabel } from "@/components/ui";
 import { pengajuanRAB } from "@/lib/data";
-import { paguBidangAtauKosong } from "@/lib/data-pagu";
+import { ambilKegiatanAlokasi, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
+import type { KegiatanAlokasiPagu } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -26,6 +27,18 @@ export default function DashboardWaka() {
   );
   const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan(dummyBidang);
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
+  const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
+  const [terbuka, setTerbuka] = useState<number | null>(null);
+  useEffect(() => {
+    if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
+  }, [pagu.idPagu]);
+  const totalAwal = kegiatan.reduce(
+    (s, k) => s + (k.anggaranAwalKegiatan ?? k.anggaranKegiatan), 0);
+  const totalSekarang = kegiatan.reduce((s, k) => s + k.anggaranKegiatan, 0);
+  const totalTerpakaiKegiatan = kegiatan.reduce(
+    (s, k) => s + k.totalTerpakaiKegiatan, 0);
+  const totalSisaKegiatan = kegiatan.reduce(
+    (s, k) => s + k.sisaAnggaranKegiatan, 0);
   const persen = pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
@@ -44,6 +57,97 @@ export default function DashboardWaka() {
           <span>Terpakai: <strong className="text-[#0F2E24]">{formatRupiah(pagu.totalTerpakai)}</strong> dari {formatRupiah(pagu.jumlahPagu)}</span>
           <span>Sisa Pagu: <strong className="text-[#0B6B4F]">{formatRupiah(pagu.sisaPagu)}</strong></span>
         </div>
+      </Kartu>
+
+
+      <Kartu>
+        <JudulKartu judul="Rekap Anggaran Kegiatan"
+          keterangan="Klik baris kegiatan untuk membuka rincian kebutuhannya, klik lagi untuk menutup. Angka lama berubah menjadi angka baru sesudah pengalihan atau tambahan pagu disetujui." />
+        <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Pengalihan / Tambahan (+/-)", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
+          {kegiatan.length === 0 ? (
+            <tr><td colSpan={7} className="py-6 text-center text-sm text-[#5F7166]">
+              Belum ada kegiatan alokasi. Susun kegiatan di menu Alokasi Anggaran.
+            </td></tr>
+          ) : null}
+          {kegiatan.map((k, i) => {
+            const awal = k.anggaranAwalKegiatan ?? k.anggaranKegiatan;
+            const perubahan = k.anggaranKegiatan - awal;
+            const kunci = k.idKegiatan ?? i;
+            const iniTerbuka = terbuka === kunci;
+            return (
+              <Fragment key={kunci}>
+                <tr onClick={() => setTerbuka(iniTerbuka ? null : kunci)}
+                  className="cursor-pointer hover:bg-[#F2F8F4]"
+                  aria-expanded={iniTerbuka}>
+                  <td className="font-semibold text-[#0F2E24]">
+                    <span className="mr-2 inline-block text-[#0B6B4F]">
+                      {iniTerbuka ? "▾" : "▸"}
+                    </span>
+                    {k.namaKegiatan}
+                  </td>
+                  <td className="whitespace-nowrap">{k.semester} 2026/2027</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(awal)}</td>
+                  <td className={`whitespace-nowrap text-right font-semibold tabular-nums ${perubahan < 0 ? "text-[#B91C1C]" : perubahan > 0 ? "text-[#0B6B4F]" : ""}`}>
+                    {perubahan === 0 ? formatRupiah(0)
+                      : `${perubahan > 0 ? "+" : "−"}${formatRupiah(Math.abs(perubahan))}`}
+                  </td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
+                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
+                </tr>
+                {iniTerbuka ? (
+                  <tr>
+                    <td colSpan={7} className="bg-[#F2F8F4]">
+                      <div className="px-2 py-2">
+                        <p className="mb-2 text-sm font-extrabold text-[#0F2E24]">
+                          Rincian {k.namaKegiatan} — Semester {k.semester} 2026/2027
+                        </p>
+                        {k.rincian.length === 0 ? (
+                          <p className="text-sm text-[#5F7166]">Belum ada rincian kebutuhan untuk kegiatan ini.</p>
+                        ) : (
+                          <table className="w-full text-sm">
+                            <tbody>
+                              {k.rincian.map((r, j) => (
+                                <tr key={r.idDetailAlokasi ?? j} className="border-b border-[#DCE8DF]">
+                                  <td className="py-1.5 font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
+                                  <td className="py-1.5 text-right font-semibold tabular-nums">{formatRupiah(r.jumlahAnggaran)}</td>
+                                </tr>
+                              ))}
+                              <tr>
+                                <td className="py-1.5 text-right font-extrabold">Subtotal Kegiatan</td>
+                                <td className="py-1.5 text-right font-extrabold tabular-nums">{formatRupiah(subtotalKegiatan(k))}</td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        )}
+                        {pagu.statusPagu === "Disetujui" && k.idKegiatan ? (
+                          <Link href={`/waka/pagu?tambahan=${k.idKegiatan}`}
+                            className="mt-3 inline-block rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
+                            Ajukan Tambahan Anggaran
+                          </Link>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ) : null}
+              </Fragment>
+            );
+          })}
+          {kegiatan.length > 0 ? (
+            <tr className="bg-[#E6F4EC] font-extrabold">
+              <td>Total</td>
+              <td />
+              <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalAwal)}</td>
+              <td className="whitespace-nowrap text-right tabular-nums">
+                {totalSekarang - totalAwal === 0 ? formatRupiah(0)
+                  : `${totalSekarang - totalAwal > 0 ? "+" : "−"}${formatRupiah(Math.abs(totalSekarang - totalAwal))}`}
+              </td>
+              <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalSekarang)}</td>
+              <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalTerpakaiKegiatan)}</td>
+              <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(totalSisaKegiatan)}</td>
+            </tr>
+          ) : null}
+        </Tabel>
       </Kartu>
 
       <Kartu>
