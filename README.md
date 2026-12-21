@@ -354,6 +354,12 @@ muti-rab-frontend/
   Jalankan skrip `Kebijakan_Pengajuan_MUTI-RAB.sql` di SQL Editor
   Supabase dan pastikan tabel `pengajuan_rab` serta `detail_rab` sudah
   diekspos di Data API (4 of 6).
+- **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
+  Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
+  sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API
+  (tabel tetap 16 of 16, fungsi menjadi 17 of 48). SQL 21 memperbaiki
+  policy baca `detail_rab` dan `verifikasi` tanpa membuka kembali
+  fungsi visibilitas pengajuan untuk dipanggil langsung.
 - **Keputusan verifikasi belum bisa disimpan**
   Jalankan skrip `Kebijakan_Verifikasi_MUTI-RAB.sql` di SQL Editor
   Supabase dan pastikan tabel `verifikasi` sudah diekspos di Data API

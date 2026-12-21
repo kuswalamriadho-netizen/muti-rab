@@ -167,7 +167,8 @@ export const PESAN_SQL14 =
   "lalu coba lagi.";
 export const PESAN_SQL20 =
   "Perbaikan keamanan database belum terpasang. Jalankan skrip " +
-  "Perbaikan_Audit_Keamanan_MUTI-RAB.sql (SQL 20) di SQL Editor Supabase, " +
+  "Perbaikan_Audit_Keamanan_MUTI-RAB.sql (SQL 20), lalu " +
+  "Perbaikan_Baca_Pengajuan_MUTI-RAB.sql (SQL 21) di SQL Editor Supabase, " +
   "ekspos fungsi barunya di Data API, lalu coba lagi.";
 const PESAN_PUTUS =
   "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.";

@@ -121,6 +121,36 @@ interface BarisVerifikasi {
 }
 
 /**
+ * Tempelkan nama/NBM pengaju lewat RPC SQL 21. Policy pengguna
+ * SQL 20 hanya membuka profil sendiri dan pejabat aktif, jadi
+ * embed pengguna pada pengajuan guru tidak terbaca oleh Waka,
+ * Bendahara, dan Kepala Sekolah. RPC hanya mengembalikan nama
+ * pengaju dari pengajuan yang memang boleh dilihat pemanggil.
+ */
+async function tempelNamaPengaju(
+  daftar: PengajuanRAB[],
+): Promise<PengajuanRAB[]> {
+  if (!supabase || daftar.length === 0) return daftar;
+  if (!daftar.some((r) => r.pengaju === "-")) return daftar;
+  try {
+    const { data, error } = await supabase.rpc("ambil_nama_pengaju", {
+      p_id_rab: daftar.map((r) => r.idRAB),
+    });
+    if (error || !data) return daftar;
+    const nama = new Map<number, { nama: string; nbm: string | null }>(
+      (data as { id_rab: number; nama: string; nbm: string | null }[])
+        .map((b) => [b.id_rab, { nama: b.nama, nbm: b.nbm }]),
+    );
+    return daftar.map((r) => {
+      const p = nama.get(r.idRAB);
+      return p ? { ...r, pengaju: p.nama, nbmPengaju: p.nbm } : r;
+    });
+  } catch {
+    return daftar;
+  }
+}
+
+/**
  * Tempelkan keputusan verifikasi terakhir ke tiap pengajuan.
  * Query-nya terpisah dari query pengajuan supaya daftar pengajuan
  * tetap terbaca asli walaupun tabel verifikasi belum diekspos di
@@ -287,7 +317,8 @@ export async function ambilPengajuan(
       .map(petakanBaris)
       .filter((r): r is PengajuanRAB => r !== null);
     return {
-      daftar: await tempelKegiatanSumber(await tempelAlasanPenarikan(await tempelVerifikasiTerakhir(daftar))),
+      daftar: await tempelKegiatanSumber(await tempelAlasanPenarikan(
+        await tempelVerifikasiTerakhir(await tempelNamaPengaju(daftar)))),
       sumber: "supabase",
     };
   } catch {
@@ -311,7 +342,8 @@ export async function ambilSatuPengajuan(
     if (error || !data) return null;
     const rab = petakanBaris(data as unknown as BarisPengajuan);
     if (!rab) return null;
-    const [denganVerifikasi] = await tempelVerifikasiTerakhir([rab]);
+    const [denganNama] = await tempelNamaPengaju([rab]);
+    const [denganVerifikasi] = await tempelVerifikasiTerakhir([denganNama]);
     const [lengkap] = await tempelAlasanPenarikan([denganVerifikasi]);
     const [denganSumber] = await tempelKegiatanSumber([lengkap]);
     return denganSumber;
