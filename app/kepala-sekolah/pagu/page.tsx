@@ -6,7 +6,7 @@
 // dengan catatan. Kepala Sekolah juga melihat semua anggaran dan
 // mencetak laporan (menu Anggaran dan Laporan).
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
@@ -34,6 +34,17 @@ export default function VerifikasiPaguKepalaSekolah() {
   const [menyimpan, setMenyimpan] = useState(false);
   const pagu = paguBidangDari(daftar, bidangTerpilih, sumber);
   const menunggu = daftar.filter((p) => p.statusPagu === "Diajukan").length;
+  const refDetail = useRef<HTMLDivElement>(null);
+
+  // Lihat Rincian aktif di semua baris, termasuk bidang yang sedang
+  // terpilih: klik membuka detail bidang itu dan menggulir ke panel
+  // detail supaya Kepala Sekolah memeriksa rincian sebelum memutuskan.
+  const lihatRincian = (b: Bidang) => {
+    setBidangTerpilih(b);
+    requestAnimationFrame(() => {
+      refDetail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   useEffect(() => {
     ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
@@ -79,8 +90,11 @@ export default function VerifikasiPaguKepalaSekolah() {
                 <td><ProgressPagu persen={p.jumlahPagu > 0 ? Math.round((p.totalTerpakai / p.jumlahPagu) * 100) : 0} /></td>
                 <td><BadgeStatusPagu status={p.statusPagu} /></td>
                 <td>
-                  <button type="button" onClick={() => setBidangTerpilih(b)}
-                    className="rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                  <button type="button" onClick={() => lihatRincian(b)}
+                    aria-pressed={b === bidangTerpilih}
+                    className={b === bidangTerpilih
+                      ? "rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]"
+                      : "rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]"}>
                     Lihat Rincian
                   </button>
                 </td>
@@ -90,9 +104,10 @@ export default function VerifikasiPaguKepalaSekolah() {
         </Tabel>
       </Kartu>
 
+      <div ref={refDetail} className="scroll-mt-24">
       <Kartu>
-        <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${bidangTerpilih}`}
-          keterangan={`Total pagu diajukan ${formatRupiah(pagu.jumlahPagu)} — kegiatan dan rincian kebutuhan yang disusun Waka ${bidangTerpilih}.`}
+        <JudulKartu judul={`Detail Rincian Pagu Bidang ${bidangTerpilih}`}
+          keterangan={`Total pagu diajukan ${formatRupiah(pagu.jumlahPagu)} — periksa detail kegiatan dan rincian kebutuhan yang disusun Waka ${bidangTerpilih} terlebih dahulu, baru Setujui Pagu atau Minta Revisi di bawah detail ini.`}
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
         {pagu.alasanPenarikanPagu && pagu.statusPagu === "Draft" ? (
           <p className="mb-4 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
@@ -183,6 +198,7 @@ export default function VerifikasiPaguKepalaSekolah() {
           </p>
         </div>
       </Kartu>
+      </div>
     </AppShell>
   );
 }
