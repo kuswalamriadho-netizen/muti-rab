@@ -766,13 +766,13 @@ export async function ambilPembukuanKegiatan(
   return hasil;
 }
 
-/** Notifikasi pengalihan untuk Bendahara (terbaru dulu). */
+/** Notifikasi Bendahara: pagu disetujui, pengalihan, tambahan (terbaru dulu). */
 export async function ambilNotifikasiBendahara(): Promise<NotifikasiBendahara[]> {
   if (!supabase) return [];
   try {
     const { data, error } = await supabase.from("notifikasi_bendahara")
       .select("id_notifikasi, jenis, judul, pesan, bidang, dibaca_pada, created_at")
-      .order("created_at", { ascending: false }).limit(20);
+      .order("created_at", { ascending: false }).limit(100);
     if (error || !data) return [];
     return data.map((b) => ({
       idNotifikasi: b.id_notifikasi, jenis: b.jenis, judul: b.judul,

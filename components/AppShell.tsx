@@ -20,9 +20,7 @@ import {
   type ProfilLogin,
 } from "@/lib/auth";
 import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
-import {
-  ambilNotifikasiBendahara, tandaiNotifikasiDibaca,
-} from "@/lib/data-pagu";
+import { ambilNotifikasiBendahara } from "@/lib/data-pagu";
 import type { NotifikasiBendahara, Role } from "@/lib/types";
 
 export interface MenuItem { label: string; href: string; ikon: NamaIkon }
@@ -37,6 +35,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   Bendahara: [
     { label: "Dashboard", href: "/bendahara", ikon: "dashboard" },
     { label: "Rincian Terpakai", href: "/bendahara/pagu", ikon: "wallet" },
+    { label: "Notifikasi", href: "/bendahara/notifikasi", ikon: "bell" },
     { label: "Pengguna", href: "/bendahara/pengguna", ikon: "users" },
     { label: "Laporan", href: "/bendahara/laporan", ikon: "file" },
   ],
@@ -73,20 +72,18 @@ export default function AppShell({
   const [kataCari, setKataCari] = useState("");
   const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
   const [notifTerbuka, setNotifTerbuka] = useState(false);
-  // Lonceng Bendahara: notifikasi pengalihan anggaran antar
-  // kegiatan, badge jumlah belum dibaca, klik membuka daftarnya.
+  // Lonceng Bendahara: badge jumlah notifikasi belum dibaca,
+  // klik menuju halaman Notifikasi (tidak menandai dibaca).
   useEffect(() => {
     if (peran === "Bendahara") ambilNotifikasiBendahara().then(setNotifikasi);
   }, [peran, pathname]);
   const belumDibaca = notifikasi.filter((n) => !n.dibacaPada).length;
-  const bukaNotifikasi = async () => {
-    setNotifTerbuka((v) => !v);
-    if (peran === "Bendahara" && belumDibaca > 0) {
-      await tandaiNotifikasiDibaca();
-      setNotifikasi((lama) => lama.map((n) => ({
-        ...n, dibacaPada: n.dibacaPada ?? new Date().toISOString(),
-      })));
+  const bukaNotifikasi = () => {
+    if (peran === "Bendahara") {
+      router.push("/bendahara/notifikasi");
+      return;
     }
+    setNotifTerbuka((v) => !v);
   };
   // Pencarian header menyaring baris tabel halaman aktif secara
   // langsung; dikosongkan berarti semua baris tampil lagi.
@@ -301,7 +298,7 @@ export default function AppShell({
             </span>
             <span className="relative">
               <button type="button" suppressHydrationWarning aria-label="Notifikasi"
-                onClick={() => void bukaNotifikasi()}
+                onClick={bukaNotifikasi}
                 className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
                 <Ikon nama="bell" />
                 {belumDibaca > 0 ? (

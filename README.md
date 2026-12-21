@@ -128,9 +128,10 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Bendahara: Dashboard (notifikasi pengalihan dan tambahan pagu
-  kelihatan langsung dan
-  dari lonceng), Rincian Terpakai per Waka/kegiatan dengan filter dan
+- Bendahara: Dashboard (maksimal 3 notifikasi terbaru belum dibaca),
+  halaman Notifikasi terfilter per bidang/status dengan Lihat Rincian
+  detail pagu dan Tandai Dibaca (lonceng menuju halaman itu),
+  Rincian Terpakai per Waka/kegiatan dengan filter dan
   cetak PDF/Excel, Kelola Pengguna, Laporan. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
@@ -248,7 +249,11 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    `Format_Uang_Notifikasi_MUTI-RAB.sql` (SQL 15) supaya format uang
    notifikasi Bendahara memakai pemisah ribuan titik Indonesia
    (Rp 1.500.000) dan pesan lama ikut dinormalisasi; tidak ada tabel
-   baru yang perlu diekspos.
+   baru yang perlu diekspos. Terakhir jalankan
+   `Notifikasi_Pagu_Disetujui_MUTI-RAB.sql` (SQL 16) supaya Bendahara
+   menerima notifikasi saat pagu awal/semester baru tiap bidang
+   disetujui Kepala Sekolah; tidak ada tabel baru yang perlu
+   diekspos.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)

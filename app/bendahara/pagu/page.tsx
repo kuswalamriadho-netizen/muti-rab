@@ -5,6 +5,7 @@
 // terverifikasi pembentuk terpakai, cetak PDF/Excel. Bendahara
 // tidak menetapkan pagu dan tidak memverifikasi apa pun.
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import KopSekolah from "@/components/KopSekolah";
@@ -16,7 +17,6 @@ import {
 import { DAFTAR_BIDANG, pengajuanRAB } from "@/lib/data";
 import {
   ambilNotifikasiBendahara, ambilSemuaKegiatan, labelSumberPagu,
-  tandaiNotifikasiDibaca,
 } from "@/lib/data-pagu";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePaguAnggaran } from "@/lib/use-pagu";
@@ -71,11 +71,6 @@ export default function RincianTerpakaiBendahara() {
     await unduhExcelRekapKegiatan(hasil, pengajuanHasil,
       `Rekap_Terpakai_per_Kegiatan_${filterBidang.replaceAll(" ", "_")}.xlsx`);
   };
-  const tandaiDibaca = async (id: number) => {
-    await tandaiNotifikasiDibaca(id);
-    setNotifikasi((lama) => lama.map((n) => n.idNotifikasi === id
-      ? { ...n, dibacaPada: new Date().toISOString() } : n));
-  };
 
   return (
     <AppShell peran="Bendahara" judul="Rincian Anggaran Terpakai"
@@ -125,21 +120,13 @@ export default function RincianTerpakaiBendahara() {
           mengelola pengguna, merekap anggaran, dan mencetak laporan.
           Pagu disusun Waka dan disetujui Kepala Sekolah. {labelSumberPagu(sumber)}.
         </p>
-        {notifikasi.slice(0, 3).map((n) => (
-          <div key={n.idNotifikasi}
-            className={`rounded-2xl border px-5 py-4 ${n.dibacaPada ? "border-[#DCE8DF] bg-white" : "border-[#F59E0B] bg-[#FFFBEB]"}`}>
-            <p className="text-sm font-extrabold text-[#0F2E24]">
-              {n.judul}{n.dibacaPada ? "" : " (baru)"}
-            </p>
-            <p className="mt-1 text-sm text-[#5F7166]">{n.pesan}</p>
-            {!n.dibacaPada ? (
-              <button type="button" onClick={() => void tandaiDibaca(n.idNotifikasi)}
-                className="mt-2 rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F]">
-                Tandai Dibaca
-              </button>
-            ) : null}
-          </div>
-        ))}
+        {notifikasi.some((n) => !n.dibacaPada) ? (
+          <Link href="/bendahara/notifikasi"
+            className="block rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-5 py-3.5 text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7]">
+            {notifikasi.filter((n) => !n.dibacaPada).length} notifikasi
+            belum dibaca — Lihat Notifikasi →
+          </Link>
+        ) : null}
         <Kartu>
           <JudulKartu judul="Filter Rekap"
             keterangan="Rekap, cetak PDF, dan Export Excel mengikuti filter ini."

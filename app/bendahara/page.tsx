@@ -10,6 +10,7 @@ import {
 } from "@/lib/data-pagu";
 import type { NotifikasiBendahara } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
+import { KartuNotifikasiTerbaru } from "@/components/NotifikasiBendahara";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
@@ -34,24 +35,8 @@ export default function DashboardBendahara() {
         <KartuRingkasan label="Jumlah Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
       </div>
 
-      {notifikasi.slice(0, 3).map((n) => (
-        <div key={n.idNotifikasi}
-          className={`rounded-2xl border px-5 py-4 ${n.dibacaPada ? "border-[#DCE8DF] bg-white" : "border-[#F59E0B] bg-[#FFFBEB]"}`}>
-          <p className="text-sm font-extrabold text-[#0F2E24]">
-            {n.judul}{n.dibacaPada ? "" : " (baru)"}
-          </p>
-          <p className="mt-1 text-sm text-[#5F7166]">{n.pesan}</p>
-          <p className="mt-1 text-[13px] text-[#5F7166]">
-            Bendahara hanya memonitoring notifikasi pengalihan dan tambahan pagu ini, tanpa tombol aksi.
-          </p>
-          {!n.dibacaPada ? (
-            <button type="button" onClick={() => void tandaiDibaca(n.idNotifikasi)}
-              className="mt-2 rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F]">
-              Tandai Dibaca
-            </button>
-          ) : null}
-        </div>
-      ))}
+      <KartuNotifikasiTerbaru notifikasi={notifikasi}
+        onTandaiDibaca={(id) => void tandaiDibaca(id)} />
 
       <GrafikPagu data={pagu} />
 
