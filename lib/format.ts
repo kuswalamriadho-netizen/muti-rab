@@ -1,7 +1,7 @@
 // Fungsi bantu format tampilan: rupiah dan tanggal Bahasa Indonesia.
 
 export function formatRupiah(nilai: number): string {
-  return "Rp " + nilai.toLocaleString("id-ID");
+  return "Rp " + (Number.isFinite(nilai) ? Math.round(nilai) : 0).toLocaleString("id-ID");
 }
 
 /**
@@ -40,23 +40,45 @@ function bagianTanggal(iso: string): [number, number, number] | null {
   return [tahun, bulan, tanggal];
 }
 
+function tanggalWib(iso: string): [number, number, number] | null {
+  if (!iso) return null;
+  if (/T.*([+-]\d{2}:?\d{2}|Z)$/.test(iso)) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    const bagian = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(d);
+    const ambil = (t: string) => Number(bagian.find((b) => b.type === t)?.value);
+    return [ambil("year"), ambil("month"), ambil("day")];
+  }
+  return bagianTanggal(iso);
+}
 export function formatTanggal(iso: string): string {
-  const bagian = bagianTanggal(iso);
+  const bagian = tanggalWib(iso);
   if (!bagian) return "-";
   const [tahun, bulan, tanggal] = bagian;
   return `${tanggal} ${NAMA_BULAN[bulan - 1]} ${tahun}`;
 }
+export function kunciBulanWib(iso: string): string {
+  const b = tanggalWib(iso);
+  return b ? `${b[0]}-${String(b[1]).padStart(2, "0")}` : "";
+}
 
 export function formatTanggalSingkat(iso: string): string {
-  const bagian = bagianTanggal(iso);
+  const bagian = tanggalWib(iso);
   if (!bagian) return "-";
   const [tahun, bulan, tanggal] = bagian;
   return `${tanggal} ${NAMA_BULAN[bulan - 1].slice(0, 3)} ${tahun}`;
 }
 
 export function formatTanggalAjuan(iso: string): string {
-  const [tanggalBagian, jamBagian] = iso.split("T");
-  const [tahun, bulan, tanggal] = tanggalBagian.split("-");
-  const dasar = `${tanggal.padStart(2, "0")}/${bulan.padStart(2, "0")}/${tahun}`;
-  return jamBagian ? `${dasar} ${jamBagian.slice(0, 5)}` : dasar;
+  const bagian = tanggalWib(iso ?? "");
+  if (!bagian) return "-";
+  const [tahun, bulan, tanggal] = bagian;
+  const dasar = `${String(tanggal).padStart(2, "0")}/${String(bulan).padStart(2, "0")}/${tahun}`;
+  if (!/T.*([+-]\d{2}:?\d{2}|Z)$/.test(iso ?? "")) return dasar;
+  const jam = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(new Date(iso));
+  return `${dasar} ${jam} WIB`;
 }

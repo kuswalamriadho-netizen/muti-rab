@@ -1,28 +1,27 @@
 "use client";
-
-// Hook data pagu untuk komponen klien: mulai dari data contoh,
-// diganti data asli Supabase begitu tiba.
-
-import { useCallback, useEffect, useState } from "react";
-import { paguAnggaran as paguDummy } from "./data";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ambilPaguAnggaran, type HasilPagu } from "./data-pagu";
 
 export function usePaguAnggaran(): HasilPagu & { segarkan: () => void } {
-  const [hasil, setHasil] = useState<HasilPagu>({ daftar: paguDummy, sumber: "dummy" });
-  useEffect(() => {
-    let aktif = true;
-    ambilPaguAnggaran().then((h) => {
-      if (aktif) setHasil(h);
-    });
-    return () => {
-      aktif = false;
-    };
-  }, []);
-  // Baca ulang pagu dari database, mis. setelah verifikasi Waka
-  // mengubah total_terpakai, supaya angka tampil segar tanpa
-  // muat ulang halaman manual.
+  const [hasil, setHasil] = useState<HasilPagu>({ daftar: [], sumber: "memuat" });
+  const nomorPermintaan = useRef(0);
   const segarkan = useCallback(() => {
-    ambilPaguAnggaran(true).then(setHasil);
+    const nomor = ++nomorPermintaan.current;
+    ambilPaguAnggaran(true).then((h) => {
+      if (nomorPermintaan.current === nomor) setHasil(h);
+    });
   }, []);
+  useEffect(() => {
+    const nomor = ++nomorPermintaan.current;
+    ambilPaguAnggaran().then((h) => {
+      if (nomorPermintaan.current === nomor) setHasil(h);
+    });
+    const fokus = () => segarkan();
+    window.addEventListener("focus", fokus);
+    return () => {
+      nomorPermintaan.current++;
+      window.removeEventListener("focus", fokus);
+    };
+  }, [segarkan]);
   return { ...hasil, segarkan };
 }

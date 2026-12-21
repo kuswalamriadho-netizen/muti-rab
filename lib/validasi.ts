@@ -25,5 +25,11 @@ export function validasiTotalBiaya(
 }
 
 export function hitungSubtotal(volume: number, hargaSatuan: number): number {
-  return volume * hargaSatuan;
+  return Math.round(volume) * Math.round(hargaSatuan);
+}
+export function rupiahBulatValid(nilai: number): boolean {
+  return Number.isSafeInteger(nilai) && nilai > 0;
+}
+export function volumeBulatValid(nilai: number): boolean {
+  return Number.isSafeInteger(nilai) && nilai > 0;
 }
