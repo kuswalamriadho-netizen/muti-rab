@@ -4,6 +4,20 @@ export function formatRupiah(nilai: number): string {
   return "Rp " + nilai.toLocaleString("id-ID");
 }
 
+/**
+ * Normalisasi format uang di dalam pesan tersimpan lama.
+ * Notifikasi Bendahara sebelum SQL 15 bisa berisi pemisah
+ * ribuan koma dari locale database (Rp 1,500,000); tampilan
+ * Indonesia memakai titik (Rp 1.500.000). Hanya pola Rp
+ * diikuti angka berpemisah koma yang diubah.
+ */
+export function normalisasiFormatRupiahPesan(pesan: string): string {
+  return pesan.replace(
+    /\bRp ?(\d{1,3}(?:,\d{3})+)\b/g,
+    (_cocok, angka: string) => `Rp ${angka.replaceAll(",", ".")}`,
+  );
+}
+
 const NAMA_BULAN = [
   "Januari", "Februari", "Maret", "April", "Mei", "Juni",
   "Juli", "Agustus", "September", "Oktober", "November", "Desember",

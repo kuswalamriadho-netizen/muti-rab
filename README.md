@@ -244,7 +244,11 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    `Tambahan_Pagu_Kegiatan_MUTI-RAB.sql` (SQL 14), lalu ekspos tabel
    `pengajuan_tambahan_pagu` dan `rincian_tambahan_pagu` di Data API
    (menjadi 12 of 12) serta fungsi `putuskan_tambahan_pagu` dan
-   `tarik_tambahan_pagu` di Exposed functions.
+   `tarik_tambahan_pagu` di Exposed functions. Terakhir jalankan
+   `Format_Uang_Notifikasi_MUTI-RAB.sql` (SQL 15) supaya format uang
+   notifikasi Bendahara memakai pemisah ribuan titik Indonesia
+   (Rp 1.500.000) dan pesan lama ikut dinormalisasi; tidak ada tabel
+   baru yang perlu diekspos.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)

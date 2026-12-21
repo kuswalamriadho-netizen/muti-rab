@@ -26,7 +26,7 @@
 // tercatat walau pagu dikosongkan; sisa pagu tampil tidak negatif.
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN, paguAnggaran as paguDummy } from "./data";
-import { formatRupiah } from "./format";
+import { formatRupiah, normalisasiFormatRupiahPesan } from "./format";
 import { supabase } from "./supabase";
 import type {
   Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu, NotifikasiBendahara,
@@ -776,7 +776,8 @@ export async function ambilNotifikasiBendahara(): Promise<NotifikasiBendahara[]>
     if (error || !data) return [];
     return data.map((b) => ({
       idNotifikasi: b.id_notifikasi, jenis: b.jenis, judul: b.judul,
-      pesan: b.pesan,
+      // Pesan lama sebelum SQL 15 bisa berpemisah koma.
+      pesan: normalisasiFormatRupiahPesan(b.pesan ?? ""),
       bidang: (DAFTAR_BIDANG as string[]).includes(b.bidang)
         ? b.bidang as Bidang : null,
       dibacaPada: b.dibaca_pada, tanggal: b.created_at,
