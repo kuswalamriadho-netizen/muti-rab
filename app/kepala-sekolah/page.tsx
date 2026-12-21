@@ -9,6 +9,7 @@ import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
+import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 
 export default function DashboardKepalaSekolah() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
@@ -23,6 +24,9 @@ export default function DashboardKepalaSekolah() {
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Total Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
       </div>
+
+      <KartuNotifikasiTerbaru peran="Kepala Sekolah"
+        keterangan="Pagu dan tambahan pagu Waka yang menunggu verifikasi. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
 
       <GrafikPagu data={pagu} />
 

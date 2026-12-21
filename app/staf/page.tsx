@@ -10,6 +10,7 @@ import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
+import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 
 export default function DashboardStaf() {
   const { daftar: paguAnggaran, sumber } = usePaguAnggaran();
@@ -33,6 +34,9 @@ export default function DashboardStaf() {
         <KartuRingkasan label="Terverifikasi" nilai={String(hitung("Terverifikasi"))} ikon="check" indeksWarna={0} />
         <KartuRingkasan label="Revisi" nilai={String(hitung("Revisi"))} ikon="refresh" indeksWarna={4} />
       </div>
+
+      <KartuNotifikasiTerbaru peran="Staf/Guru"
+        keterangan="Status pengajuan RAB Anda beserta catatan Waka. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
 
       <Kartu>
         <JudulKartu judul="Pagu Bidang Tujuan"

@@ -130,12 +130,15 @@ memberi label jujur di halamannya.
   dengan rute, selain itu diarahkan kembali ke halaman login.
 - Bendahara: Dashboard (maksimal 3 notifikasi terbaru belum dibaca),
   halaman Notifikasi terfilter per bidang/status dengan Lihat Rincian
-  detail pagu dan Tandai Dibaca (lonceng menuju halaman itu),
+  detail pagu dan Tandai Dibaca (lonceng berbadge menuju halaman itu),
   Rincian Terpakai per Waka/kegiatan dengan filter dan
   cetak PDF/Excel, Kelola Pengguna, Laporan. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
-- Waka: Dashboard dengan tabel Rekap Anggaran Kegiatan yang barisnya
+- Waka: Dashboard (maksimal 3 notifikasi terbaru belum dibaca: RAB
+  guru baru masuk dan keputusan pagu/tambahan; halaman Notifikasi
+  terfilter status dengan Lihat Rincian detail RAB/pagu/tambahan)
+  dengan tabel Rekap Anggaran Kegiatan yang barisnya
   bisa diklik membuka rincian beserta pembukuan pengalihan/tambahan
   di dalam rincian tiap kegiatan, Perencanaan Anggaran per kegiatan per
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
@@ -145,11 +148,17 @@ memberi label jujur di halamannya.
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
   antar kegiatan bidangnya.
-- Staf/Guru: Dashboard, Pengajuan RAB (RAB saya), Buat Pengajuan RAB, Laporan.
+- Staf/Guru: Dashboard (maksimal 3 notifikasi terbaru belum dibaca:
+  status RAB terverifikasi/revisi/ditolak beserta catatan Waka dan
+  kegiatan sumber; halaman Notifikasi terfilter status), Pengajuan
+  RAB (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
-- Kepala Sekolah: Dashboard, Verifikasi Pagu (pagu awal dan
-  Verifikasi Tambahan Pagu terpisah), Monitoring RAB, Laporan. Menyetujui
+- Kepala Sekolah: Dashboard (maksimal 3 notifikasi terbaru belum
+  dibaca: pagu dan tambahan pagu menunggu verifikasi; halaman
+  Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
+  (pagu awal dan Verifikasi Tambahan Pagu terpisah), Monitoring RAB,
+  Notifikasi, Laporan. Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.
 
@@ -253,7 +262,12 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    `Notifikasi_Pagu_Disetujui_MUTI-RAB.sql` (SQL 16) supaya Bendahara
    menerima notifikasi saat pagu awal/semester baru tiap bidang
    disetujui Kepala Sekolah; tidak ada tabel baru yang perlu
-   diekspos.
+   diekspos. Terakhir jalankan
+   `Notifikasi_Per_Role_MUTI-RAB.sql` (SQL 17) supaya Waka, Staf/Guru,
+   dan Kepala Sekolah juga menerima notifikasi sesuai role-nya
+   (tabel umum `notifikasi`, notifikasi Bendahara lama disalin dan
+   tetap kompatibel), lalu ekspos tabel `notifikasi` di Data API
+   (menjadi 13 of 13).
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)

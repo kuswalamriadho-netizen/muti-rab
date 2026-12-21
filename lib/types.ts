@@ -138,15 +138,32 @@ export interface PengajuanTambahanPagu {
   rincian: RincianTambahanPagu[];
 }
 
-export interface NotifikasiBendahara {
+// Notifikasi umum semua role (SQL 17, tabel notifikasi):
+// penerima ditentukan role + bidang (Waka) atau role +
+// pengguna tertentu (Staf/Guru); Bendahara dan Kepala Sekolah
+// menerima semua bidang. idRab/idPagu/idTambahan menunjuk data
+// yang dibuka tombol Lihat Rincian. sumber "bendahara" berarti
+// baris lama tabel notifikasi_bendahara (cadangan sebelum
+// SQL 17 dijalankan).
+export interface NotifikasiUmum {
   idNotifikasi: number;
+  sumber: "umum" | "bendahara";
+  penerimaRole: Role;
+  penerimaBidang: Bidang | null;
+  idPenerima: number | null;
   jenis: string;
   judul: string;
   pesan: string;
   bidang: Bidang | null;
+  idRab: number | null;
+  idPagu: number | null;
+  idTambahan: number | null;
   dibacaPada: string | null;
   tanggal: string;
 }
+
+// Nama lama dipertahankan untuk kode Bendahara yang sudah ada.
+export type NotifikasiBendahara = NotifikasiUmum;
 
 export interface DetailRAB {
   idDetail: number;

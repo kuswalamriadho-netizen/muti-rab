@@ -26,10 +26,10 @@
 // tercatat walau pagu dikosongkan; sisa pagu tampil tidak negatif.
 
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN, paguAnggaran as paguDummy } from "./data";
-import { formatRupiah, normalisasiFormatRupiahPesan } from "./format";
+import { formatRupiah } from "./format";
 import { supabase } from "./supabase";
 import type {
-  Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu, NotifikasiBendahara,
+  Bidang, DetailAlokasiPagu, KegiatanAlokasiPagu,
   PembukuanKegiatan,
   PaguAnggaran, SemesterKegiatan, StatusPagu,
 } from "./types";
@@ -764,36 +764,4 @@ export async function ambilPembukuanKegiatan(
   for (const daftar of hasil.values())
     daftar.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   return hasil;
-}
-
-/** Notifikasi Bendahara: pagu disetujui, pengalihan, tambahan (terbaru dulu). */
-export async function ambilNotifikasiBendahara(): Promise<NotifikasiBendahara[]> {
-  if (!supabase) return [];
-  try {
-    const { data, error } = await supabase.from("notifikasi_bendahara")
-      .select("id_notifikasi, jenis, judul, pesan, bidang, dibaca_pada, created_at")
-      .order("created_at", { ascending: false }).limit(100);
-    if (error || !data) return [];
-    return data.map((b) => ({
-      idNotifikasi: b.id_notifikasi, jenis: b.jenis, judul: b.judul,
-      // Pesan lama sebelum SQL 15 bisa berpemisah koma.
-      pesan: normalisasiFormatRupiahPesan(b.pesan ?? ""),
-      bidang: (DAFTAR_BIDANG as string[]).includes(b.bidang)
-        ? b.bidang as Bidang : null,
-      dibacaPada: b.dibaca_pada, tanggal: b.created_at,
-    }));
-  } catch { return []; }
-}
-
-export async function tandaiNotifikasiDibaca(
-  idNotifikasi?: number,
-): Promise<void> {
-  if (!supabase) return;
-  try {
-    let q = supabase.from("notifikasi_bendahara")
-      .update({ dibaca_pada: new Date().toISOString() })
-      .is("dibaca_pada", null);
-    if (idNotifikasi) q = q.eq("id_notifikasi", idNotifikasi);
-    await q;
-  } catch { /* notifikasi tetap tampil belum dibaca */ }
 }

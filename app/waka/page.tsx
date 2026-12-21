@@ -15,6 +15,7 @@ import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { useBidangWaka } from "@/lib/use-profil";
 import { formatRupiah, formatTanggal } from "@/lib/format";
+import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 
 export default function DashboardWaka() {
   const bidang = useBidangWaka();
@@ -62,6 +63,9 @@ export default function DashboardWaka() {
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.sisaPagu)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} />
       </div>
+
+      <KartuNotifikasiTerbaru peran="Waka"
+        keterangan="RAB guru baru masuk dan keputusan Kepala Sekolah atas pagu/tambahan bidang Anda. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
 
       <Kartu>
         <JudulKartu judul={`Pemakaian Pagu Bidang ${namaBidang}`}

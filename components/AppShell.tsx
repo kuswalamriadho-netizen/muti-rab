@@ -20,8 +20,8 @@ import {
   type ProfilLogin,
 } from "@/lib/auth";
 import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
-import { ambilNotifikasiBendahara } from "@/lib/data-pagu";
-import type { NotifikasiBendahara, Role } from "@/lib/types";
+import { ambilNotifikasiSaya } from "@/lib/data-notifikasi";
+import type { NotifikasiUmum, Role } from "@/lib/types";
 
 export interface MenuItem { label: string; href: string; ikon: NamaIkon }
 
@@ -43,17 +43,20 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
     { label: "Dashboard", href: "/waka", ikon: "dashboard" },
     { label: "Perencanaan Anggaran", href: "/waka/pagu", ikon: "wallet" },
     { label: "Verifikasi RAB", href: "/waka/anggaran", ikon: "folder" },
+    { label: "Notifikasi", href: "/waka/notifikasi", ikon: "bell" },
     { label: "Laporan", href: "/waka/laporan", ikon: "file" },
   ],
   "Staf/Guru": [
     { label: "Dashboard", href: "/staf", ikon: "dashboard" },
     { label: "Pengajuan RAB", href: "/staf/anggaran", ikon: "folder" },
+    { label: "Notifikasi", href: "/staf/notifikasi", ikon: "bell" },
     { label: "Laporan", href: "/staf/laporan", ikon: "file" },
   ],
   "Kepala Sekolah": [
     { label: "Dashboard", href: "/kepala-sekolah", ikon: "dashboard" },
     { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "wallet" },
     { label: "Monitoring RAB", href: "/kepala-sekolah/anggaran", ikon: "folder" },
+    { label: "Notifikasi", href: "/kepala-sekolah/notifikasi", ikon: "bell" },
     { label: "Laporan", href: "/kepala-sekolah/laporan", ikon: "file" },
   ],
 };
@@ -70,20 +73,17 @@ export default function AppShell({
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   const [kataCari, setKataCari] = useState("");
-  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
-  const [notifTerbuka, setNotifTerbuka] = useState(false);
-  // Lonceng Bendahara: badge jumlah notifikasi belum dibaca,
-  // klik menuju halaman Notifikasi (tidak menandai dibaca).
+  const [notifikasi, setNotifikasi] = useState<NotifikasiUmum[]>([]);
+  // Lonceng semua role: badge jumlah notifikasi belum dibaca,
+  // klik menuju halaman Notifikasi role itu (tidak menandai
+  // dibaca otomatis).
   useEffect(() => {
-    if (peran === "Bendahara") ambilNotifikasiBendahara().then(setNotifikasi);
+    ambilNotifikasiSaya(peran).then(setNotifikasi);
   }, [peran, pathname]);
   const belumDibaca = notifikasi.filter((n) => !n.dibacaPada).length;
+  const hrefNotifikasi = menu.find((m) => m.label === "Notifikasi")?.href;
   const bukaNotifikasi = () => {
-    if (peran === "Bendahara") {
-      router.push("/bendahara/notifikasi");
-      return;
-    }
-    setNotifTerbuka((v) => !v);
+    if (hrefNotifikasi) router.push(hrefNotifikasi);
   };
   // Pencarian header menyaring baris tabel halaman aktif secara
   // langsung; dikosongkan berarti semua baris tampil lagi.
@@ -307,21 +307,6 @@ export default function AppShell({
                   </span>
                 ) : null}
               </button>
-              {notifTerbuka ? (
-                <span className="absolute right-0 top-[50px] z-30 block w-[340px] max-w-[85vw] rounded-2xl border border-[#DCE8DF] bg-white p-4 shadow-xl">
-                  <span className="block text-sm font-extrabold text-[#0F2E24]">Notifikasi</span>
-                  {peran !== "Bendahara" || notifikasi.length === 0 ? (
-                    <span className="mt-2 block text-sm text-[#5F7166]">
-                      Belum ada notifikasi.
-                    </span>
-                  ) : notifikasi.slice(0, 5).map((n) => (
-                    <span key={n.idNotifikasi} className="mt-3 block border-t border-[#EEF5F0] pt-3">
-                      <span className="block text-sm font-bold text-[#0F2E24]">{n.judul}</span>
-                      <span className="mt-0.5 block text-[13px] text-[#5F7166]">{n.pesan}</span>
-                    </span>
-                  ))}
-                </span>
-              ) : null}
             </span>
             <span className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
               {pengguna.inisial}

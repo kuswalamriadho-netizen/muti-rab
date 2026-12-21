@@ -15,20 +15,19 @@ import {
   PilihFilter, ProgressPagu, Tabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG, pengajuanRAB } from "@/lib/data";
-import {
-  ambilNotifikasiBendahara, ambilSemuaKegiatan, labelSumberPagu,
-} from "@/lib/data-pagu";
+import { ambilSemuaKegiatan, labelSumberPagu } from "@/lib/data-pagu";
+import { ambilNotifikasiSaya } from "@/lib/data-notifikasi";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal } from "@/lib/format";
-import type { KegiatanAlokasiPagu, NotifikasiBendahara } from "@/lib/types";
+import type { KegiatanAlokasiPagu, NotifikasiUmum } from "@/lib/types";
 
 export default function RincianTerpakaiBendahara() {
   const { daftar, sumber } = usePaguAnggaran();
   const { daftar: daftarPengajuan } = usePengajuan(pengajuanRAB);
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
-  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
+  const [notifikasi, setNotifikasi] = useState<NotifikasiUmum[]>([]);
   const [filterBidang, setFilterBidang] = useState("Semua Bidang");
   const [filterSemester, setFilterSemester] = useState("Semua Semester");
   const [filterKegiatan, setFilterKegiatan] = useState("Semua Kegiatan");
@@ -37,7 +36,7 @@ export default function RincianTerpakaiBendahara() {
 
   useEffect(() => {
     setTanggalCetak(formatTanggal(new Date().toISOString().slice(0, 10)));
-    ambilNotifikasiBendahara().then(setNotifikasi);
+    ambilNotifikasiSaya("Bendahara").then(setNotifikasi);
   }, []);
   useEffect(() => {
     if (daftar.length > 0) ambilSemuaKegiatan(daftar).then(setKegiatan);

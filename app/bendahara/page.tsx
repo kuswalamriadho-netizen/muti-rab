@@ -1,16 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { GrafikPagu, TabelRekapPagu } from "@/components/grafik";
 import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
 import { JUMLAH_PENGAJUAN, pengajuanRAB } from "@/lib/data";
-import {
-  ambilNotifikasiBendahara, labelSumberPagu, tandaiNotifikasiDibaca, totalDari,
-} from "@/lib/data-pagu";
-import type { NotifikasiBendahara } from "@/lib/types";
+import { labelSumberPagu, totalDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
-import { KartuNotifikasiTerbaru } from "@/components/NotifikasiBendahara";
+import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggalSingkat } from "@/lib/format";
@@ -19,13 +15,6 @@ export default function DashboardBendahara() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(pagu);
   const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan(pengajuanRAB);
-  const [notifikasi, setNotifikasi] = useState<NotifikasiBendahara[]>([]);
-  useEffect(() => { ambilNotifikasiBendahara().then(setNotifikasi); }, []);
-  const tandaiDibaca = async (id: number) => {
-    await tandaiNotifikasiDibaca(id);
-    setNotifikasi((lama) => lama.map((n) => n.idNotifikasi === id
-      ? { ...n, dibacaPada: new Date().toISOString() } : n));
-  };
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -35,8 +24,8 @@ export default function DashboardBendahara() {
         <KartuRingkasan label="Jumlah Pengajuan" nilai={String(sumberPengajuan === "supabase" ? daftarPengajuan.length : JUMLAH_PENGAJUAN)} ikon="file" indeksWarna={3} />
       </div>
 
-      <KartuNotifikasiTerbaru notifikasi={notifikasi}
-        onTandaiDibaca={(id) => void tandaiDibaca(id)} />
+      <KartuNotifikasiTerbaru peran="Bendahara"
+        keterangan="Pagu baru semester, pengalihan, dan tambahan pagu yang disetujui. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
 
       <GrafikPagu data={pagu} />
 

@@ -37,12 +37,23 @@ export function KartuRingkasan({
 }: {
   label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number; keterangan?: string;
 }) {
+  // Nilai selalu satu baris (Rp tidak terpisah di atas angka):
+  // ukuran font menyesuaikan panjang nilai agar tetap muat di
+  // kartu semua dashboard (Waka, Guru, Kepala Sekolah,
+  // Bendahara), mis. "Rp 20.000.000" tampil utuh sebaris.
+  const ukuranNilai = nilai.length <= 10
+    ? "text-[26px] leading-8"
+    : nilai.length <= 13
+      ? "text-[22px] leading-7"
+      : nilai.length <= 16
+        ? "text-[19px] leading-6"
+        : "text-[16px] leading-5";
   return (
     <div className="rounded-[18px] border border-[#DCE8DF] bg-white p-6 shadow-[0_2px_10px_rgba(6,57,43,0.05)]">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-[#5F7166]">{label}</p>
-          <p className="mt-2 text-[26px] font-extrabold leading-8 text-[#06392B]">{nilai}</p>
+          <p className={`mt-2 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] ${ukuranNilai}`}>{nilai}</p>
           {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
         </div>
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
