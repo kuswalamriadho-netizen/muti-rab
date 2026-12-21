@@ -110,7 +110,12 @@ export default function BuatPengajuan() {
     () => items.reduce((s, i) => s + hitungSubtotal(i.volume || 0, i.hargaSatuan || 0), 0),
     [items],
   );
-  const validasi = validasiTotalBiaya(total, pagu.jumlahPagu, pagu.sisaPagu);
+  const paguDisetujui = pagu.statusPagu === "Disetujui" && pagu.idPagu !== 0;
+  const validasiDasar = validasiTotalBiaya(total, pagu.jumlahPagu, pagu.sisaPagu);
+  const validasi = paguDisetujui ? validasiDasar : {
+    valid: false,
+    pesan: `Pagu bidang ${bidang} belum disetujui Kepala Sekolah (status: ${pagu.statusPagu}), pengajuan belum bisa diajukan. Simpan sebagai draft dulu.`,
+  };
   const estimasiSisa = pagu.sisaPagu - total;
   const subtotalKelompok = useMemo(() => {
     const hasil: { nama: string; subtotal: number }[] = [];
@@ -197,12 +202,12 @@ export default function BuatPengajuan() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Informasi Pagu Bidang {bidang}</p>
             <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
-            {sumberPagu === "supabase" && pagu.idPagu === 0 ? (
-              <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum ditetapkan Bendahara, pengajuan ke bidang ini belum bisa diajukan.</p>
+            {sumberPagu === "supabase" && !paguDisetujui ? (
+              <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum disetujui Kepala Sekolah (status: {pagu.statusPagu}), pengajuan ke bidang ini belum bisa diajukan; simpan sebagai draft dulu.</p>
             ) : null}
           </div>
           <div>
-            <p className="text-xs font-semibold text-[#5F7166]">Pagu Anggaran Ditetapkan</p>
+            <p className="text-xs font-semibold text-[#5F7166]">Pagu Disetujui Kepala Sekolah</p>
             <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(pagu.jumlahPagu)}</p>
           </div>
           <div>
@@ -302,7 +307,7 @@ export default function BuatPengajuan() {
         {!validasi.valid && validasi.pesan ? (
           <div className="mt-4 flex items-center gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]" role="alert">
             <Ikon nama="clock" className="h-5 w-5 shrink-0" />
-            {validasi.pesan} Kurangi rincian item sebelum mengajukan.
+            {validasi.pesan}
           </div>
         ) : null}
 

@@ -437,25 +437,46 @@ export async function simpanPengajuan(
       };
     }
 
-    const { data: pagu, error: errorPagu } = await supabase
+    let hasilPagu = await supabase
       .from("pagu_anggaran")
-      .select("id_pagu, jumlah_pagu, sisa_pagu")
+      .select("id_pagu, jumlah_pagu, sisa_pagu, status_pagu")
       .eq("tahun_anggaran", TAHUN_ANGGARAN)
       .eq("bidang", masukan.bidang)
       .maybeSingle();
+    if (hasilPagu.error) {
+      // SQL 08 belum dijalankan: pagu lama dianggap Disetujui.
+      hasilPagu = await supabase
+        .from("pagu_anggaran")
+        .select("id_pagu, jumlah_pagu, sisa_pagu")
+        .eq("tahun_anggaran", TAHUN_ANGGARAN)
+        .eq("bidang", masukan.bidang)
+        .maybeSingle();
+    }
+    const { data: pagu, error: errorPagu } = hasilPagu;
     if (errorPagu) return { berhasil: false, pesan: PESAN_BELUM_SIAP };
     // Pengajuan yang diajukan wajib terikat pagu bidang tujuan dan
     // lolos validasi dua lapis terhadap pagu segar dari database:
-    // total <= pagu ditetapkan dan total <= sisa pagu. Draft boleh
-    // disimpan sebelum pagu ditetapkan Bendahara.
+    // total <= pagu disetujui dan total <= sisa pagu, dan pagu bidang
+    // tujuan wajib berstatus Disetujui Kepala Sekolah. Draft boleh
+    // disimpan sebelum pagu disetujui.
     if (masukan.status === "diajukan") {
       if (!pagu) {
         return {
           berhasil: false,
           pesan:
             `Pagu bidang ${masukan.bidang} tahun anggaran ${TAHUN_ANGGARAN} ` +
-            "belum ditetapkan Bendahara, pengajuan belum bisa diajukan. " +
-            "Simpan sebagai draft dulu atau hubungi Bendahara.",
+            "belum disusun Waka, pengajuan belum bisa diajukan. " +
+            "Simpan sebagai draft dulu.",
+        };
+      }
+      const statusPagu = (pagu as { status_pagu?: string }).status_pagu;
+      if (statusPagu && statusPagu !== "disetujui") {
+        return {
+          berhasil: false,
+          pesan:
+            `Pagu bidang ${masukan.bidang} belum disetujui Kepala Sekolah ` +
+            `(status: ${statusPagu}), pengajuan belum bisa diajukan. ` +
+            "Simpan sebagai draft dulu.",
         };
       }
       const hasilValidasi = validasiTotalBiaya(

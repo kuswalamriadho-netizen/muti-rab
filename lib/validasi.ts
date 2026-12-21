@@ -1,5 +1,5 @@
 // Validasi pengajuan RAB dua lapis, sesuai Activity Diagram Staf/Guru:
-// 1) total biaya tidak boleh melebihi pagu yang ditetapkan,
+// 1) total biaya tidak boleh melebihi pagu yang disetujui Kepala Sekolah,
 // 2) total biaya tidak boleh melebihi sisa pagu.
 
 export interface HasilValidasi {
@@ -16,7 +16,7 @@ export function validasiTotalBiaya(
     return { valid: false, pesan: "Total biaya masih kosong. Isi rincian item terlebih dahulu." };
   }
   if (totalBiaya > jumlahPagu) {
-    return { valid: false, pesan: "Total biaya melebihi pagu anggaran yang ditetapkan." };
+    return { valid: false, pesan: "Total biaya melebihi pagu anggaran yang disetujui Kepala Sekolah." };
   }
   if (totalBiaya > sisaPagu) {
     return { valid: false, pesan: "Total biaya melebihi sisa pagu anggaran." };

@@ -26,10 +26,20 @@ Fitur ini membutuhkan skrip `Fitur_Tarik_Pengajuan_MUTI-RAB.sql`
 dijalankan sekali di SQL Editor Supabase (kolom `alasan_penarikan`,
 status `ditarik`, dan kebijakan RLS penarikan).
 Catatan keputusan terakhir tampil di daftar Anggaran Staf/Guru dan Waka,
-laporan, dan cetak per pengajuan. **Perubahan pagu oleh Bendahara
-(tambah/edit/hapus per bidang dan tahun anggaran) tersimpan asli** di
-tabel `pagu_anggaran`, dengan pengaman jumlah pagu tidak boleh di
-bawah total terpakai dan total terpakai tidak tertimpa edit pagu.
+laporan, dan cetak per pengajuan. **Revisi peran pagu 21 Desember 2026:**
+Waka menyusun **Alokasi Anggaran** bidangnya sendiri (rincian kebutuhan
+dulu, total pagu adalah jumlah rincian di tabel `detail_alokasi_pagu`),
+lalu mengajukan pagunya; **Kepala Sekolah memverifikasi pagu** semua
+bidang (Setujui Pagu / Minta Revisi dengan catatan), melihat semua
+anggaran, serta melihat dan mencetak laporan; **Bendahara hanya
+memantau**, mengelola pengguna, dan melihat rincian anggaran terpakai,
+tidak menetapkan/mengedit pagu dan tidak memverifikasi apa pun. Status
+pagu: draft, diajukan, disetujui, revisi; pagu yang sudah disetujui
+terkunci sampai Kepala Sekolah meminta revisi, dan pengajuan RAB guru
+hanya bisa diajukan ke bidang yang pagunya disetujui. Fitur ini
+membutuhkan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) dijalankan
+sekali di SQL Editor Supabase dan tabel `detail_alokasi_pagu` diekspos
+di Data API (7 of 7); pagu lama dimigrasi menjadi disetujui.
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
 kata sandi awal dari form), mengedit data pengguna termasuk
@@ -37,8 +47,8 @@ mengganti username (email login ikut berubah, kata sandi dan
 riwayat tetap), mereset kata sandi, dan
 mengaktifkan/menonaktifkan akun; pengguna nonaktif ditolak
 login. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
-tabel `laporan` setiap tombol Cetak dipakai; Kepala Sekolah tetap
-hanya memantau tanpa tombol cetak.
+tabel `laporan` setiap tombol Cetak dipakai, termasuk cetak oleh
+Kepala Sekolah.
 
 **Pagu terpakai.** Pendekatan yang dipakai adalah trigger database
 (`Kebijakan_Verifikasi_MUTI-RAB.sql`): setiap kali status pengajuan
@@ -46,7 +56,7 @@ masuk ke Terverifikasi, `total_terpakai` pagu bidang + tahun anggaran
 pengajuan itu bertambah sebesar total pengajuan; bila status keluar
 dari Terverifikasi, berkurang sebesar itu juga. Hanya perubahan status
 yang dihitung, jadi keputusan yang sama tidak pernah dobel hitung, dan
-persetujuan yang membuat total terpakai melebihi pagu ditetapkan
+persetujuan yang membuat total terpakai melebihi pagu disetujui
 ditolak database (halaman Verifikasi juga memeriksanya sebelum
 menyimpan). Angka `total_terpakai` awal dari data awal pagu tetap
 menjadi dasar hitungan, dan `sisa_pagu` adalah kolom terhitung
@@ -62,14 +72,17 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Bendahara: Dashboard, Pagu Anggaran, Kelola Pengguna, Laporan.
-- Waka: Dashboard, Pagu Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
-  Bidang mengikuti profil akun yang login; Waka hanya melihat bidangnya sendiri.
+- Bendahara: Dashboard, Rincian Terpakai, Kelola Pengguna, Laporan.
+  Hanya monitoring semua bidang; tidak menetapkan pagu, tidak memverifikasi.
+- Waka: Dashboard, Alokasi Anggaran, Anggaran, Verifikasi Pengajuan, Laporan.
+  Bidang mengikuti profil akun yang login; Waka menyusun rincian alokasi
+  dan mengajukan pagu bidangnya sendiri, serta memverifikasi RAB guru.
 - Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
-  melebihi pagu yang ditetapkan atau melebihi sisa pagu.
-- Kepala Sekolah: Dashboard, Pagu Anggaran, Anggaran, Laporan.
-  Hanya memantau, tanpa tombol aksi dan tanpa tombol cetak.
+  melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
+- Kepala Sekolah: Dashboard, Verifikasi Pagu, Anggaran, Laporan.
+  Menyetujui atau meminta revisi pagu semua bidang, melihat semua
+  anggaran, serta mencetak dan mengekspor laporan.
 
 ## Syarat
 
@@ -138,12 +151,15 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    tabel `pengajuan_rab` dan `detail_rab` di Data API (menjadi 4 of 6).
    Untuk verifikasi tersimpan, jalankan juga skrip
    `Kebijakan_Verifikasi_MUTI-RAB.sql`, lalu ekspos tabel `verifikasi`
-   di Data API (menjadi 5 of 6). Untuk penyelesaian sistem (edit pagu
-   Bendahara, Kelola Pengguna asli, riwayat cetak), jalankan juga
+   di Data API (menjadi 5 of 6). Untuk penyelesaian sistem (Kelola
+   Pengguna asli, riwayat cetak), jalankan juga
    skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql`, lalu ekspos tabel
    `laporan` di Data API (menjadi 6 of 6, semua tabel terbuka), dan
    isi baris `SUPABASE_SERVICE_ROLE_KEY` di `.env.local` seperti
-   langkah 5 di atas.
+   langkah 5 di atas. Untuk revisi peran pagu (alokasi Waka,
+   verifikasi pagu Kepala Sekolah), jalankan juga skrip
+   `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08), lalu ekspos tabel
+   `detail_alokasi_pagu` di Data API (menjadi 7 of 7).
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)
@@ -155,10 +171,10 @@ project ini.
 
 | Username | Role di database | Nama di profil | Keterangan |
 |---|---|---|---|
-| `bendahara` | Bendahara | Isdarita, S.M. | Tetapkan pagu, kelola pengguna, laporan semua bidang |
-| `waka.humas` | Waka | Waka Humas | Waka bidang Humas, verifikasi Setujui/Revisi/Tolak |
+| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, kelola pengguna, rincian terpakai, laporan semua bidang |
+| `waka.humas` | Waka | Waka Humas | Alokasi pagu bidang Humas, verifikasi RAB Setujui/Revisi/Tolak |
 | `guru` | Staf/Guru | Guru Contoh | Buat RAB, hitung otomatis, validasi pagu |
-| `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Monitoring semua bidang, read-only |
+| `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Verifikasi pagu semua bidang, lihat dan cetak laporan |
 
 Nama Waka Humas dan Guru masih nama contoh untuk pengujian, diganti saat
 data asli sekolah tersedia. Setelah masuk, header menampilkan nama dan
@@ -216,11 +232,16 @@ muti-rab-frontend/
   Jalankan skrip `Kebijakan_Verifikasi_MUTI-RAB.sql` di SQL Editor
   Supabase dan pastikan tabel `verifikasi` sudah diekspos di Data API
   (5 of 6). Keputusan Revisi dan Tolak wajib disertai catatan.
-- **Perubahan pagu / pengguna belum bisa disimpan**
+- **Alokasi / verifikasi pagu belum bisa disimpan**
+  Jalankan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) di SQL
+  Editor Supabase dan ekspos tabel `detail_alokasi_pagu` di Data API
+  (7 of 7). Alokasi hanya bisa disusun Waka bidangnya saat pagu
+  draft/revisi; pagu disetujui terkunci sampai Kepala Sekolah meminta
+  revisi, dan total alokasi tidak bisa di bawah total terpakai.
+- **Pengguna belum bisa disimpan**
   Jalankan skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql` di SQL Editor
   Supabase, ekspos tabel `laporan` di Data API (6 of 6), dan pastikan
-  masuk sebagai Bendahara. Pagu tidak bisa ditetapkan di bawah total
-  terpakai dan pagu yang sudah terpakai tidak bisa dihapus.
+  masuk sebagai Bendahara.
 - **Tambah pengguna / reset kata sandi: "kunci server belum dipasang"**
   Baris `SUPABASE_SERVICE_ROLE_KEY` di `.env.local` masih kosong.
   Salin secret key dari dashboard Supabase (Project Settings > API
