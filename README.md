@@ -77,6 +77,24 @@ diekspos di Data API (10 of 10), serta skrip
 `jumlah_anggaran` rincian alokasi; sebelum SQL 12 dijalankan,
 penyimpanan rincian memakai cadangan kolom lama dan pesannya
 menyebut hal itu dengan jujur.
+**Rekap dan tambahan pagu:** dashboard Waka mempunyai tabel **Rekap
+Anggaran Kegiatan** (anggaran awal, pengalihan/tambahan +/-, anggaran
+sekarang, terpakai, sisa) yang baris kegiatannya bisa diklik membuka
+rincian kebutuhannya. Sesudah pagu awal disetujui, Waka bisa **Tambah
+Kegiatan Baru** dan **Ajukan Tambahan Anggaran** kegiatan yang sudah
+ada sebagai tambahan pagu ke Kepala Sekolah (rincian langsung jumlah
+anggaran, alasan wajib untuk tambahan kegiatan existing; edit langsung
+hanya saat draft/revisi, tambahan yang diajukan bisa ditarik kembali
+menjadi draft). Kepala Sekolah memeriksa detail tambahan saja di
+Verifikasi Tambahan Pagu; sesudah disetujui kegiatan baru aktif atau
+anggaran kegiatan bertambah, total pagu bertambah, angka rekap
+berubah dari lama menjadi baru, dan Bendahara menerima notifikasi
+tambahan yang disetujui. Fitur ini membutuhkan skrip
+`Tambahan_Pagu_Kegiatan_MUTI-RAB.sql` (SQL 14) dijalankan sekali,
+lalu tabel `pengajuan_tambahan_pagu` dan `rincian_tambahan_pagu`
+diekspos di Data API (12 of 12) serta fungsi
+`putuskan_tambahan_pagu` dan `tarik_tambahan_pagu` diekspos di
+Exposed functions.
 **Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
 pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
 kata sandi awal dari form), mengedit data pengguna termasuk
@@ -109,22 +127,27 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Bendahara: Dashboard (notifikasi pengalihan kelihatan langsung dan
+- Bendahara: Dashboard (notifikasi pengalihan dan tambahan pagu
+  kelihatan langsung dan
   dari lonceng), Rincian Terpakai per Waka/kegiatan dengan filter dan
   cetak PDF/Excel, Kelola Pengguna, Laporan. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
-- Waka: Dashboard, Alokasi Anggaran per kegiatan per semester,
-  Anggaran, Verifikasi Pengajuan, Laporan. Bidang mengikuti profil
-  akun yang login; Waka menyusun kegiatan dan rincian, mengajukan
-  pagu, memilih kegiatan sumber saat menyetujui RAB guru, dan
-  mengalihkan anggaran antar kegiatan bidangnya.
+- Waka: Dashboard dengan tabel Rekap Anggaran Kegiatan yang barisnya
+  bisa diklik membuka rincian, Alokasi Anggaran per kegiatan per
+  semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
+  Anggaran sesudah pagu disetujui), Anggaran, Verifikasi Pengajuan,
+  Laporan. Bidang mengikuti profil akun yang login; Waka menyusun
+  kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
+  kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
+  antar kegiatan bidangnya.
 - Staf/Guru: Dashboard, Anggaran (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
-- Kepala Sekolah: Dashboard, Verifikasi Pagu, Anggaran, Laporan.
-  Menyetujui atau meminta revisi pagu semua bidang, melihat semua
-  anggaran, serta mencetak dan mengekspor laporan.
+- Kepala Sekolah: Dashboard, Verifikasi Pagu (pagu awal dan
+  Verifikasi Tambahan Pagu terpisah), Anggaran, Laporan. Menyetujui
+  atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
+  semua anggaran, serta mencetak dan mengekspor laporan.
 
 ## Syarat
 
@@ -212,7 +235,13 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
    `notifikasi_bendahara` di Data API (menjadi 10 of 10). Untuk
    rincian alokasi langsung jumlah anggaran tanpa volume, jalankan
    juga `Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql` (SQL 12);
-   tidak ada tabel baru yang perlu diekspos.
+   tidak ada tabel baru yang perlu diekspos. Untuk rekap kegiatan
+   dashboard Waka, tambah kegiatan baru, dan tambahan anggaran
+   kegiatan sesudah pagu disetujui, jalankan juga
+   `Tambahan_Pagu_Kegiatan_MUTI-RAB.sql` (SQL 14), lalu ekspos tabel
+   `pengajuan_tambahan_pagu` dan `rincian_tambahan_pagu` di Data API
+   (menjadi 12 of 12) serta fungsi `putuskan_tambahan_pagu` dan
+   `tarik_tambahan_pagu` di Exposed functions.
 9. Untuk berhenti, kembali ke terminal lalu tekan **Ctrl + C**.
 
 ## Akun Awal (Login Sungguhan)
@@ -224,10 +253,10 @@ project ini.
 
 | Username | Role di database | Nama di profil | Keterangan |
 |---|---|---|---|
-| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, notifikasi pengalihan, kelola pengguna, rekap terpakai per kegiatan, cetak PDF/Excel |
-| `waka.humas` | Waka | Waka Humas | Alokasi kegiatan per semester bidang Humas, pilih kegiatan sumber saat menyetujui RAB, alihkan anggaran antar kegiatan |
+| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, notifikasi pengalihan dan tambahan pagu, kelola pengguna, rekap terpakai per kegiatan, cetak PDF/Excel |
+| `waka.humas` | Waka | Waka Humas | Rekap dan alokasi kegiatan per semester bidang Humas, tambah kegiatan/tambahan anggaran, pilih kegiatan sumber saat menyetujui RAB, alihkan anggaran antar kegiatan |
 | `guru` | Staf/Guru | Guru Contoh | Buat RAB, hitung otomatis, validasi pagu |
-| `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Verifikasi pagu semua bidang, lihat dan cetak laporan |
+| `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Verifikasi pagu dan tambahan pagu semua bidang, lihat dan cetak laporan |
 
 Nama Waka Humas dan Guru masih nama contoh untuk pengujian, diganti saat
 data asli sekolah tersedia. Setelah masuk, header menampilkan nama dan
