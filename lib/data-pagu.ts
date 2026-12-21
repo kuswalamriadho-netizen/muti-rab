@@ -41,6 +41,7 @@ interface BarisPagu {
   jumlah_pagu: number | string; total_terpakai: number | string;
   sisa_pagu: number | string; status_pagu?: string | null;
   catatan_verifikasi_pagu?: string | null;
+  alasan_penarikan_pagu?: string | null;
 }
 
 const CADANGAN: HasilPagu = { daftar: paguDummy, sumber: "dummy" };
@@ -66,8 +67,14 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
     try {
       let hasil: { data: BarisPagu[] | null; error: unknown } =
         await supabase.from("pagu_anggaran")
-        .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu, status_pagu, catatan_verifikasi_pagu")
+        .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu, status_pagu, catatan_verifikasi_pagu, alasan_penarikan_pagu")
         .eq("tahun_anggaran", TAHUN_ANGGARAN).order("id_pagu", { ascending: true });
+      if (hasil.error) {
+        // Sebelum SQL 13 kolom alasan_penarikan_pagu belum ada.
+        hasil = await supabase.from("pagu_anggaran")
+          .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu, status_pagu, catatan_verifikasi_pagu")
+          .eq("tahun_anggaran", TAHUN_ANGGARAN).order("id_pagu", { ascending: true });
+      }
       if (hasil.error) {
         hasil = await supabase.from("pagu_anggaran")
           .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu")
@@ -86,6 +93,7 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
           sisaPagu: Math.max(0, Number(b.sisa_pagu)),
           statusPagu: statusPaguDariDb(b.status_pagu),
           catatanVerifikasiPagu: b.catatan_verifikasi_pagu ?? null,
+          alasanPenarikanPagu: b.alasan_penarikan_pagu ?? null,
         }));
       return { daftar, sumber: "supabase" as const };
     } catch { return CADANGAN; }
@@ -106,7 +114,7 @@ export function totalDari(daftar: PaguAnggaran[]) {
 
 function paguKosong(bidang: Bidang): PaguAnggaran {
   return { idPagu: 0, tahunAnggaran: TAHUN_ANGGARAN, bidang, jumlahPagu: 0,
-    totalTerpakai: 0, sisaPagu: 0, statusPagu: "Draft", catatanVerifikasiPagu: null };
+    totalTerpakai: 0, sisaPagu: 0, statusPagu: "Draft", catatanVerifikasiPagu: null, alasanPenarikanPagu: null };
 }
 
 export function paguBidangDari(daftar: PaguAnggaran[], bidang: Bidang,
@@ -141,6 +149,10 @@ export const PESAN_SQL12 =
   "dijalankan di SQL Editor Supabase, jadi jumlah anggaran rincian " +
   "sementara disimpan memakai kolom lama. Jalankan SQL 12 sekali " +
   "supaya rincian alokasi tersimpan langsung sebagai jumlah anggaran.";
+export const PESAN_SQL13 =
+  "Fitur Tarik Pengajuan Pagu belum bisa disimpan ke database. " +
+  "Pastikan skrip Tarik_Pengajuan_Pagu_MUTI-RAB.sql (SQL 13) sudah " +
+  "dijalankan di SQL Editor Supabase, lalu coba lagi.";
 const PESAN_SQL09 =
   "Fitur alokasi per kegiatan belum bisa disimpan ke database. " +
   "Pastikan skrip Alokasi_Per_Kegiatan_MUTI-RAB.sql (SQL 09) sudah " +
@@ -471,12 +483,53 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     if (error) return { berhasil: false, pesan: PESAN_SQL09 };
     if (!berubah || berubah.length === 0)
       return { berhasil: false, pesan: `Pagu bidang ${bidang} tidak bisa diubah karena statusnya sudah berubah. Muat ulang halaman ini.` };
+    if (ajukan) {
+      // Alasan penarikan lama dibersihkan saat pagu diajukan ulang
+      // (abaikan kegagalan sebelum SQL 13, kolomnya belum ada).
+      await supabase.from("pagu_anggaran")
+        .update({ alasan_penarikan_pagu: null }).eq("id_pagu", idPagu);
+    }
     janjiPagu = null;
     const catatanCadangan = memakaiCadanganSql12 ? ` ${PESAN_SQL12}` : "";
     return { berhasil: true, pesan: (ajukan
       ? `Alokasi pagu bidang ${bidang} sebesar ${formatRupiah(total)} diajukan ke Kepala Sekolah dan tersimpan di database.`
       : `Draft alokasi pagu bidang ${bidang} tersimpan di database.`)
       + catatanCadangan };
+  } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
+}
+
+
+/**
+ * Tarik Pengajuan Pagu: Waka menarik pagu bidangnya yang sedang
+ * Diajukan (menunggu Kepala Sekolah) kembali menjadi Draft dengan
+ * alasan wajib, misalnya salah input jumlah anggaran. Kegiatan
+ * bisa diedit lagi dan pagu diajukan ulang. Pagu yang sudah
+ * Disetujui tidak bisa ditarik sepihak.
+ */
+export async function tarikPengajuanPagu(bidang: Bidang,
+  alasan: string,
+): Promise<{ berhasil: boolean; pesan: string }> {
+  if (!supabase) return { berhasil: false, pesan: PESAN_SQL13 };
+  if (!alasan.trim())
+    return { berhasil: false, pesan: "Alasan penarikan pagu wajib diisi." };
+  try {
+    const profil = await profilLogin();
+    if (!profil || profil.role !== "waka" || profil.bidang !== bidang)
+      return { berhasil: false, pesan: `Hanya Waka ${bidang} aktif yang bisa menarik pengajuan pagu bidang ${bidang}.` };
+    const { data: berubah, error } = await supabase.from("pagu_anggaran")
+      .update({ status_pagu: "draft",
+        alasan_penarikan_pagu: alasan.trim(),
+        tgl_pengajuan_pagu: null })
+      .eq("tahun_anggaran", TAHUN_ANGGARAN).eq("bidang", bidang)
+      .eq("status_pagu", "diajukan")
+      .select("id_pagu");
+    if (error) return { berhasil: false, pesan: PESAN_SQL13 };
+    if (!berubah || berubah.length === 0)
+      return { berhasil: false, pesan: `Pengajuan pagu bidang ${bidang} tidak bisa ditarik karena statusnya sudah berubah. Pagu yang sudah disetujui Kepala Sekolah tidak bisa ditarik sepihak. Muat ulang halaman ini.` };
+    janjiPagu = null;
+    return { berhasil: true, pesan:
+      `Pengajuan pagu bidang ${bidang} ditarik dan kembali menjadi Draft. ` +
+      "Kegiatan dan rinciannya bisa diedit lagi, lalu pagu diajukan ulang ke Kepala Sekolah." };
   } catch { return { berhasil: false, pesan: PESAN_PUTUS }; }
 }
 

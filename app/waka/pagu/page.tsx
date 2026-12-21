@@ -19,7 +19,7 @@ import {
 import { pengajuanRAB } from "@/lib/data";
 import {
   alihkanAnggaranKegiatan, ambilKegiatanAlokasi, paguBidangAtauKosong,
-  simpanAlokasiWaka, subtotalKegiatan,
+  simpanAlokasiWaka, subtotalKegiatan, tarikPengajuanPagu,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { usePengajuan } from "@/lib/use-pengajuan";
@@ -52,6 +52,9 @@ export default function AlokasiWaka() {
   const [jumlahAlih, setJumlahAlih] = useState(0);
   const [alasanAlih, setAlasanAlih] = useState("");
   const [mengalihkan, setMengalihkan] = useState(false);
+  const [modalTarik, setModalTarik] = useState(false);
+  const [alasanTarik, setAlasanTarik] = useState("");
+  const [menarik, setMenarik] = useState(false);
 
   useEffect(() => {
     if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
@@ -89,6 +92,16 @@ export default function AlokasiWaka() {
     setSudahDimuat(0);
     segarkan();
   };
+  const tarikPagu = async () => {
+    if (!bidang) return;
+    setPesan(null); setPesanError(null); setMenarik(true);
+    const hasil = await tarikPengajuanPagu(bidang, alasanTarik);
+    setMenarik(false);
+    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    setModalTarik(false); setAlasanTarik("");
+    setPesan(hasil.pesan);
+    segarkan();
+  };
   const kegiatanAsal = kegiatan.find((k) => k.idKegiatan === asalAlih);
   const kegiatanTujuan = kegiatan.find((k) => k.idKegiatan === tujuanAlih);
 
@@ -118,6 +131,12 @@ export default function AlokasiWaka() {
         {pagu.catatanVerifikasiPagu ? (
           <p className="mb-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
             Catatan Kepala Sekolah: {pagu.catatanVerifikasiPagu}
+          </p>
+        ) : null}
+        {pagu.alasanPenarikanPagu && pagu.statusPagu === "Draft" ? (
+          <p className="mb-4 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
+            Pengajuan pagu ditarik Waka: {pagu.alasanPenarikanPagu}. Kegiatan
+            bisa diedit lagi, lalu pagu diajukan ulang ke Kepala Sekolah.
           </p>
         ) : null}
         {!bisaEdit ? (
@@ -252,6 +271,16 @@ export default function AlokasiWaka() {
           </div>
         ) : null}
 
+        {pagu.statusPagu === "Diajukan" ? (
+          <div className="mt-5 flex justify-end">
+            <button type="button"
+              onClick={() => { setModalTarik(true); setAlasanTarik(""); setPesanError(null); }}
+              className="rounded-xl border border-[#EA580C] bg-white px-4 py-2.5 text-sm font-bold text-[#C2410C] hover:bg-[#FFF7ED]">
+              Tarik Pengajuan Pagu
+            </button>
+          </div>
+        ) : null}
+
         {kegiatan.length > 0 ? (
           <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-[#E6F4EC] px-5 py-4">
             <div className="min-w-[220px] flex-1">
@@ -366,6 +395,44 @@ export default function AlokasiWaka() {
           ))}
         </Tabel>
       </Kartu>
+      {modalTarik ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-pagu">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <h2 id="judul-tarik-pagu" className="text-lg font-extrabold text-[#0F2E24]">
+              Tarik Pengajuan Pagu ini?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#5F7166]">
+              Pengajuan pagu bidang {namaBidang} sebesar{" "}
+              <strong className="text-[#0F2E24]">{formatRupiah(pagu.jumlahPagu)}</strong>{" "}
+              akan ditarik dari daftar tunggu Kepala Sekolah dan kembali
+              menjadi <strong>Draft</strong>. Kegiatan dan rinciannya bisa
+              diedit lagi, lalu pagu diajukan ulang. Kepala Sekolah melihat
+              statusnya kembali Draft beserta alasan penarikannya.
+            </p>
+            <label className="mt-4 block text-sm font-bold text-[#0F2E24]"
+              htmlFor="alasan-penarikan-pagu">
+              Alasan Penarikan <span className="text-[#B91C1C]">*</span>
+            </label>
+            <textarea id="alasan-penarikan-pagu" value={alasanTarik}
+              onChange={(e) => setAlasanTarik(e.target.value)} rows={3}
+              placeholder="Contoh: Salah input jumlah anggaran ATK"
+              className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={menarik}
+                onClick={() => { setModalTarik(false); setAlasanTarik(""); }}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-60">
+                Kembali
+              </button>
+              <button type="button" disabled={menarik || !alasanTarik.trim()}
+                onClick={tarikPagu}
+                className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
+                {menarik ? "Menarik…" : "Ya, Tarik Pengajuan Pagu"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

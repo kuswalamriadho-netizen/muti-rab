@@ -94,6 +94,12 @@ export default function VerifikasiPaguKepalaSekolah() {
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${bidangTerpilih}`}
           keterangan={`Total pagu diajukan ${formatRupiah(pagu.jumlahPagu)} — kegiatan dan rincian kebutuhan yang disusun Waka ${bidangTerpilih}.`}
           kanan={<BadgeStatusPagu status={pagu.statusPagu} />} />
+        {pagu.alasanPenarikanPagu && pagu.statusPagu === "Draft" ? (
+          <p className="mb-4 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm font-semibold text-[#9A3412]">
+            Pengajuan pagu ditarik Waka {bidangTerpilih}: {pagu.alasanPenarikanPagu}.
+            Pagu kembali Draft dan akan diajukan ulang setelah diperbaiki Waka.
+          </p>
+        ) : null}
         {kegiatan.length === 0 ? (
           <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
             Belum ada kegiatan alokasi tersimpan untuk bidang ini. Pagu dimulai

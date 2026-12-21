@@ -39,8 +39,15 @@ bidang (Setujui Pagu / Minta Revisi dengan catatan), melihat semua
 anggaran, serta melihat dan mencetak laporan; **Bendahara hanya
 memantau**, mengelola pengguna, dan melihat rincian anggaran terpakai,
 tidak menetapkan/mengedit pagu dan tidak memverifikasi apa pun. Status
-pagu: draft, diajukan, disetujui, revisi; pagu yang sudah disetujui
-terkunci sampai Kepala Sekolah meminta revisi, dan pengajuan RAB guru
+pagu: draft, diajukan, disetujui, revisi; pagu yang sedang diajukan
+bisa **ditarik kembali oleh Waka** (tombol Tarik Pengajuan Pagu,
+alasan wajib) menjadi draft untuk diedit dan diajukan ulang, alasan
+penarikannya tampil di Waka dan Kepala Sekolah, sedangkan pagu yang
+sudah disetujui terkunci sampai Kepala Sekolah meminta revisi dan
+tidak bisa ditarik sepihak. Fitur tarik pagu membutuhkan skrip
+`Tarik_Pengajuan_Pagu_MUTI-RAB.sql` (SQL 13) dijalankan sekali di SQL
+Editor Supabase (kolom `alasan_penarikan_pagu`, kebijakan RLS dan
+trigger transisi diajukan ke draft); dan pengajuan RAB guru
 hanya bisa diajukan ke bidang yang pagunya disetujui. Fitur ini
 membutuhkan skrip `Revisi_Peran_Pagu_MUTI-RAB.sql` (SQL 08) dan
 `Alokasi_Per_Kegiatan_MUTI-RAB.sql` (SQL 09) dijalankan sekali di SQL

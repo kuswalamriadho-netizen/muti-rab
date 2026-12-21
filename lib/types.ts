@@ -44,6 +44,7 @@ export interface PaguAnggaran {
   sisaPagu: number;
   statusPagu: StatusPagu;
   catatanVerifikasiPagu?: string | null;
+  alasanPenarikanPagu?: string | null;
 }
 
 // Satu baris rincian kebutuhan di dalam satu kegiatan alokasi.
