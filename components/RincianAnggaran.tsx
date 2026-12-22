@@ -289,7 +289,7 @@ export default function RincianAnggaran({
         </div>
         <table className="tabel-data mt-6 w-full border-collapse text-[11px] text-black">
           <thead><tr className="bg-white text-left">
-            {["Bidang / Waka", "Kegiatan", "Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "% Terpakai"].map((h) => (
+            {["Bidang / Waka", "Kegiatan", "Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "Persentase Terpakai"].map((h) => (
               <th key={h} className="border border-black px-2 py-2 font-bold uppercase">{h}</th>
             ))}
           </tr></thead>
@@ -463,11 +463,11 @@ export default function RincianAnggaran({
                 Tambahan/Alokasi Masuk − Pengalihan Keluar
               </p>
               <div className="overflow-x-auto rounded-xl border border-[#DCE8DF]">
-                <table className="tabel-data w-full min-w-[1080px] border-collapse text-sm">
+                <table className="tabel-data w-full min-w-[1180px] border-collapse text-sm">
                   <thead>
                     <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
-                      {["Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "% Terpakai", "Aksi"].map((h) => (
-                        <th key={h} className="border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold">
+                      {["Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "Persentase Terpakai", "Aksi"].map((h) => (
+                        <th key={h} className="whitespace-nowrap border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold">
                           {h}
                         </th>
                       ))}
@@ -606,22 +606,6 @@ export default function RincianAnggaran({
                     ) : null}
                   </tbody>
                 </table>
-              </div>
-              <div className="mt-4 rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3.5 text-[13px] text-[#92400E]">
-                <p className="font-extrabold">Catatan rincian</p>
-                <p className="mt-1">
-                  RAB terverifikasi terikat ke kegiatan sumber, bukan
-                  langsung ke rincian kebutuhan. Terpakai per kebutuhan
-                  dihitung dari kelompok item RAB yang cocok dengan nama
-                  kebutuhan; item yang kelompoknya tidak cocok ke
-                  kebutuhan mana pun dialokasikan proporsional terhadap
-                  sisa anggaran kebutuhan. Total terpakai semua kebutuhan
-                  sama persis dengan total terpakai kegiatannya. Tombol
-                  Rincian membuka tanggal, alasan, rincian asal/tujuan,
-                  jumlah +/−, dan saldo sesudah tiap perubahan. Total
-                  pagu bidang tetap saat pengalihan; tambahan yang
-                  disetujui menambah total pagu.
-                </p>
               </div>
             </div>
 

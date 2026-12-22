@@ -167,7 +167,7 @@ export async function unduhExcelLaporan(data: PengajuanRAB[], namaFile: string) 
  * Export Excel Rincian Anggaran mengikuti filter halaman:
  * sheet "Rincian per Kebutuhan" (Anggaran Awal, Tambahan/Alokasi
  * Masuk, Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa,
- * % Terpakai tiap kebutuhan beserta total kegiatannya), sheet
+ * Persentase Terpakai tiap kebutuhan beserta total kegiatannya), sheet
  * "Pembukuan" (tambahan/pengalihan asal-tujuan, tanggal, alasan,
  * jumlah +/-, saldo), dan sheet "RAB Terverifikasi" pembentuk
  * terpakai. Nilai sel tetap angka supaya bisa dihitung di Excel.
@@ -192,7 +192,7 @@ export async function unduhExcelRekapKegiatan(
     { header: "Anggaran Sekarang", width: 20 },
     { header: "Terpakai", width: 20 },
     { header: "Sisa", width: 20 },
-    { header: "% Terpakai", width: 14 },
+    { header: "Persentase Terpakai", width: 20 },
     { header: "Status Pagu", width: 16 },
   ];
   gayaHeader(rekap.getRow(1));
