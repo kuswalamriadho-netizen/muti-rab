@@ -442,19 +442,22 @@ export default function RincianAnggaran({
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
-                { label: "Anggaran Masuk", nilai: formatRupiah(ringkasan.masuk), warna: "#1E9E6A", sorot: jenis === "Semua Anggaran" || jenis === "Anggaran Masuk" },
-                { label: `Sudah Terpakai • ${persenSatuDesimal(ringkasan.persenTerpakai)}`, nilai: formatRupiah(ringkasan.terpakai), warna: "#2563EB", sorot: jenis === "Semua Anggaran" || jenis === "Terpakai" },
-                { label: `Sisa Anggaran • ${persenSatuDesimal(ringkasan.persenSisa)}`, nilai: formatRupiah(ringkasan.sisa), warna: "#F59E0B", sorot: jenis === "Semua Anggaran" || jenis === "Sisa / Tidak Terpakai" },
-                { label: "Pengajuan Terverifikasi", nilai: `${terverifikasiHasil.length} pengajuan`, warna: "#7C3AED", sorot: jenis === "Semua Anggaran" || jenis === "Pengajuan" },
+                { label: "Anggaran Masuk", nilai: formatRupiah(ringkasan.masuk), warna: "#1E9E6A", jenis: "Anggaran Masuk" as JenisAnggaran },
+                { label: `Sudah Terpakai • ${persenSatuDesimal(ringkasan.persenTerpakai)}`, nilai: formatRupiah(ringkasan.terpakai), warna: "#2563EB", jenis: "Terpakai" as JenisAnggaran },
+                { label: `Sisa Anggaran • ${persenSatuDesimal(ringkasan.persenSisa)}`, nilai: formatRupiah(ringkasan.sisa), warna: "#F59E0B", jenis: "Sisa / Tidak Terpakai" as JenisAnggaran },
+                { label: "Pengajuan Terverifikasi", nilai: `${terverifikasiHasil.length} pengajuan`, warna: "#7C3AED", jenis: "Pengajuan" as JenisAnggaran },
               ].map((k) => (
-                <div key={k.label}
-                  className={`rounded-2xl border bg-[#F7FBF8] px-4 py-3.5 ${k.sorot ? "border-[#0B6B4F]" : "border-[#DCE8DF] opacity-70"}`}>
+                <button key={k.label} type="button" onClick={() => setJenis(k.jenis)}
+                  aria-pressed={jenis === k.jenis}
+                  title={`Lihat rincian ${k.jenis}`}
+                  className={`rounded-2xl border bg-[#F7FBF8] px-4 py-3.5 text-left transition hover:-translate-y-0.5 hover:border-[#0B6B4F] hover:bg-white hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F]/40 ${jenis === k.jenis ? "border-2 border-[#0B6B4F] bg-white shadow-sm" : "border-[#DCE8DF]"}`}>
                   <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
                     <span className="h-3 w-3 rounded-full" style={{ backgroundColor: k.warna }} />
                     {k.label}
                   </p>
                   <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">{k.nilai}</p>
-                </div>
+                  <p className="mt-1 text-xs font-bold text-[#0B6B4F]">Lihat rincian ›</p>
+                </button>
               ))}
             </div>
             <div className="mt-4">
