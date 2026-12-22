@@ -186,8 +186,10 @@ memberi label jujur di halamannya.
   kegiatan sumber; halaman Notifikasi terfilter status), Pengajuan
   RAB (RAB saya), Buat Pengajuan RAB, Laporan (kartu Jumlah
   Pengajuan dan Total Biaya Terverifikasi, tanpa Total Sisa Pagu;
-  guru tidak melihat sisa pagu Waka di dashboard, form, maupun
-  laporan).
+  dashboard menampilkan Bidang Tujuan Pengajuan lima bidang dengan
+  status Bisa Diajukan/Belum Disetujui Kepala Sekolah tanpa nominal;
+  guru tidak melihat nominal pagu maupun sisa pagu Waka di dashboard,
+  form, maupun laporan).
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
 - Kepala Sekolah: Dashboard (panel tiga kartu anggaran satu tombol

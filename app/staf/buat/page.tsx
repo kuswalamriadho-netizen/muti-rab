@@ -222,15 +222,17 @@ export default function BuatPengajuan() {
 
         <div className="mt-5 grid gap-4 rounded-2xl border border-[#BFE6D2] bg-[#E6F4EC] p-5 sm:grid-cols-2">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Informasi Pagu Bidang {bidang}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Bidang Tujuan: {bidang}</p>
             <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
             {sumberPagu === "supabase" && !paguDisetujui ? (
               <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum disetujui Kepala Sekolah (status: {pagu.statusPagu}), pengajuan ke bidang ini belum bisa diajukan; simpan sebagai draft dulu.</p>
             ) : null}
           </div>
           <div>
-            <p className="text-xs font-semibold text-[#5F7166]">Pagu Disetujui Kepala Sekolah</p>
-            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(paguDisetujui ? pagu.jumlahPagu : 0)}</p>
+            <p className="text-xs font-semibold text-[#5F7166]">Status Bidang Tujuan</p>
+            <p className={`mt-1 inline-block rounded-lg px-2.5 py-1.5 text-sm font-bold ${paguDisetujui ? "bg-[#16A34A] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
+              {paguDisetujui ? "Bisa Diajukan" : "Belum Disetujui Kepala Sekolah"}
+            </p>
           </div>
         </div>
       </Kartu>
