@@ -18,15 +18,14 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import KopSekolah from "@/components/KopSekolah";
-import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { Ikon } from "@/components/icons";
 import {
-  BadgeStatus, BadgeStatusPagu, BarisKosong, CariFilter, JudulKartu,
-  Kartu, KartuRingkasan, PesanError, PesanSukses, PilihFilter,
-  Tabel, kelasTombolKedua, kelasTombolUtama,
+  BadgeStatusPagu, BarisKosong, JudulKartu,
+  Kartu, KartuRingkasan, PesanError, PilihFilter,
+  kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import {
-  DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN,
+  DAFTAR_BIDANG, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN,
 } from "@/lib/data";
 import {
   ambilPaguAnggaranTahun, ambilPembukuanKegiatan,
@@ -63,14 +62,12 @@ const formatAngka = (nilai: number) =>
   formatRupiah(nilai).replace("Rp ", "");
 
 export default function RincianAnggaran({
-  peran, bidangTerkunci, tampilDaftarPengajuan = false,
+  peran, bidangTerkunci,
   tampilBannerNotifikasi = false, keterangan,
 }: {
   peran: Role;
   /** Terisi untuk Waka: filter bidang terkunci ke bidangnya sendiri. */
   bidangTerkunci?: Bidang | null;
-  /** Kepala Sekolah: daftar pengajuan RAB Lihat/Cetak tetap tampil. */
-  tampilDaftarPengajuan?: boolean;
   tampilBannerNotifikasi?: boolean;
   keterangan: string;
 }) {
@@ -88,14 +85,11 @@ export default function RincianAnggaran({
   const [belumDibaca, setBelumDibaca] = useState(0);
   const [sibuk, setSibuk] = useState(false);
   const [pesanError, setPesanError] = useState<string | null>(null);
-  const [pesan, setPesan] = useState<string | null>(null);
   const [pembukuanPerKegiatan, setPembukuanPerKegiatan] =
     useState<Map<number, PembukuanKegiatan[]>>(new Map());
   const [errorPembukuan, setErrorPembukuan] = useState<string | null>(null);
   const [pembukuanTerbuka, setPembukuanTerbuka] =
     useState<ReadonlySet<string>>(new Set());
-  const [cari, setCari] = useState("");
-  const [statusDaftar, setStatusDaftar] = useState("Semua Status");
   const [tanggalCetak, setTanggalCetak] = useState("");
   const nomorPagu = useRef(0);
 
@@ -246,7 +240,6 @@ export default function RincianAnggaran({
     setJenis("Semua Anggaran");
     setFilterKegiatan("Semua Kegiatan");
     setTahun(TAHUN_ANGGARAN);
-    setCari(""); setStatusDaftar("Semua Status");
   };
   const alihkanPembukuan = (kunci: string) =>
     setPembukuanTerbuka((sebelumnya) => {
@@ -256,14 +249,6 @@ export default function RincianAnggaran({
       return berikutnya;
     });
 
-  const daftarHasil = pengajuanHasil.filter((r) =>
-    (statusDaftar === "Semua Status" || r.status === statusDaftar)
-    && r.judulKegiatan.toLowerCase().includes(cari.toLowerCase()));
-  // Panel kanan: jenis Pengajuan menampilkan semua pengajuan hasil
-  // filter, jenis lain menampilkan RAB pembentuk terpakai.
-  const panelPengajuan = jenis === "Pengajuan"
-    ? pengajuanHasil : terverifikasiHasil;
-  const totalPanel = panelPengajuan.reduce((s, r) => s + r.totalBiaya, 0);
   const judulRingkasan = bidangTerkunci
     ? `Ringkasan Total Bidang ${bidangTerkunci}` : "Ringkasan Total Semua";
   const judulTotal = bidangTerkunci
@@ -375,7 +360,6 @@ export default function RincianAnggaran({
         {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
         {errorPembukuan ? <PesanError pesan={errorPembukuan} /> : null}
         {pesanError ? <PesanError pesan={pesanError} /> : null}
-        {pesan ? <PesanSukses pesan={pesan} /> : null}
 
         {/* Hanya tiga kartu anggaran berikon warna-warni, tanpa
             Lihat rincian per kartu dan tanpa kartu Pengajuan
@@ -608,87 +592,8 @@ export default function RincianAnggaran({
                 </table>
               </div>
             </div>
-
-            <div className="mt-6 grid items-start gap-5 xl:grid-cols-2">
-              <div>
-                <h3 className="text-base font-extrabold text-[#0F2E24]">
-                  {jenis === "Pengajuan" ? "Pengajuan Hasil Filter" : "RAB Pembentuk Terpakai"}
-                </h3>
-                <p className="mb-3 text-[13px] text-[#5F7166]">Mengikuti filter yang sama</p>
-                <div className="overflow-hidden rounded-xl border border-[#DCE8DF]">
-                  {panelPengajuan.length === 0 ? (
-                    <p className="px-4 py-6 text-center text-sm text-[#5F7166]">
-                      {jenis === "Pengajuan"
-                        ? "Belum ada pengajuan yang cocok dengan filter."
-                        : "Belum ada RAB terverifikasi yang memakai anggaran hasil filter."}
-                    </p>
-                  ) : panelPengajuan.map((r) => (
-                    <div key={r.idRAB}
-                      className="flex items-start justify-between gap-3 border-b border-[#EAF4EE] px-4 py-3 last:border-b-0">
-                      <div className="min-w-0">
-                        <p className="font-bold text-[#0F2E24]">{r.judulKegiatan}</p>
-                        <p className="text-xs font-semibold text-[#0B6B4F]">
-                          {r.status} • {r.bidang}
-                          {r.kegiatanSumber ? ` • sumber ${r.kegiatanSumber}` : ""}
-                        </p>
-                        <p className="text-xs text-[#5F7166]">
-                          {r.kodeRAB} • {r.pengaju} • {formatTanggalSingkat(r.tanggalPengajuan)}
-                        </p>
-                      </div>
-                      <p className="whitespace-nowrap font-extrabold tabular-nums text-[#06392B]">
-                        {formatRupiah(r.totalBiaya)}
-                      </p>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between gap-3 bg-[#EFF6FF] px-4 py-3">
-                    <span className="text-sm font-bold text-[#5F7166]">
-                      {jenis === "Pengajuan" ? "Total Pengajuan hasil filter" : "Total Terpakai hasil filter"}
-                    </span>
-                    <span className="whitespace-nowrap font-extrabold tabular-nums text-[#06392B]">
-                      {formatRupiah(totalPanel)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
           </Kartu>
         </div>
-
-        {tampilDaftarPengajuan ? (
-          <Kartu>
-            <JudulKartu judul="Daftar Pengajuan RAB"
-              keterangan={`Seluruh pengajuan RAB lintas bidang pada Tahun Anggaran ${tahun}; Kepala Sekolah dapat melihat dan mencetaknya di Monitoring RAB — ${labelSumberPengajuan(sumberPengajuan)}`}
-              kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Semua Bidang</span>} />
-            <div className="mb-5 flex flex-wrap items-end gap-4">
-              <CariFilter label="Cari Judul Kegiatan" nilai={cari} onChange={setCari}
-                placeholder="Cari judul kegiatan" />
-              <PilihFilter label="Status" nilai={statusDaftar}
-                onChange={setStatusDaftar} opsi={["Semua Status", ...DAFTAR_STATUS]} />
-            </div>
-            <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang", "Pengaju", "Tanggal", "Total Biaya", "Status", "Aksi"]}>
-              {daftarHasil.length === 0 ? <BarisKosong kolom={8} /> : null}
-              {daftarHasil.map((r) => (
-                <tr key={r.idRAB}>
-                  <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
-                  <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
-                  <td>{r.bidang}</td>
-                  <td>{r.pengaju}</td>
-                  <td className="whitespace-nowrap">{formatTanggalSingkat(r.tanggalPengajuan)}</td>
-                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
-                  <td><BadgeStatus status={r.status} /></td>
-                  <td>
-                    <button type="button"
-                      onClick={() => setPesan(`Detail ${r.kodeRAB} — ${r.judulKegiatan}, bidang ${r.bidang}, total ${formatRupiah(r.totalBiaya)}, status ${r.status}${r.kegiatanSumber ? `, kegiatan sumber ${r.kegiatanSumber}` : ""}.`)}
-                      className="rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
-                      Lihat
-                    </button>{" "}
-                    <LinkCetakPengajuan idRAB={r.idRAB} dari="kepala-sekolah-anggaran" />
-                  </td>
-                </tr>
-              ))}
-            </Tabel>
-          </Kartu>
-        ) : null}
       </div>
     </AppShell>
   );
