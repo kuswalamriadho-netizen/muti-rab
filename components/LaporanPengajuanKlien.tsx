@@ -9,10 +9,12 @@
 // halamannya.
 //
 // Cetak terkunci selama pengajuan/pejabat dimuat dan selama data
-// wajib dokumen belum lengkap: nama+NBM pengaju, nama+NBM pejabat
+// wajib dokumen belum lengkap: nama pengaju, nama pejabat
 // penanda tangan (Kepala Sekolah, Waka bidang tujuan, Bendahara),
 // kegiatan sumber anggaran untuk RAB Terverifikasi, serta rincian
-// item yang totalnya cocok. Draft hanya boleh dibuka/dicetak
+// item yang totalnya cocok. NBM yang belum diisi tidak mengunci
+// cetak: tanda tangan tetap dicetak dengan NBM "-" dan diberi
+// catatan di luar lembar cetak. Draft hanya boleh dibuka/dicetak
 // pengajunya sendiri (Staf/Guru); peran monitoring tidak melihat
 // Draft. Cakupan baris per peran tetap dijaga RLS database:
 // Staf/Guru hanya miliknya, Waka hanya bidangnya, Admin/Bendahara/
@@ -63,7 +65,7 @@ function kelompokkan(detail: DetailRAB[]) {
   return kelompok;
 }
 
-/** Nama/NBM dianggap lengkap hanya bila terisi sungguhan, bukan "-". */
+/** Nilai dianggap lengkap hanya bila terisi sungguhan, bukan "-". */
 function terisi(nilai: string | null | undefined): boolean {
   const bersih = nilai?.trim();
   return Boolean(bersih && bersih !== "-");
@@ -191,20 +193,31 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
   // di luar lembar cetak dan mengunci tombol cetak sampai lengkap.
   const pejabatWaka = pejabat?.wakaBidang[rab.bidang as Bidang];
   const peringatan: string[] = [];
+  // Catatan NBM kosong tidak mengunci cetak; dokumen tetap bisa
+  // dicetak dengan NBM "-" pada tanda tangan yang belum lengkap.
+  const catatanNbm: string[] = [];
   if (statusPejabat === "memuat") {
-    peringatan.push("Memuat nama/NBM pejabat penanda tangan dari database; cetak terkunci.");
+    peringatan.push("Memuat nama pejabat penanda tangan dari database; cetak terkunci.");
   } else if (statusPejabat === "gagal") {
-    peringatan.push("Nama/NBM pejabat penanda tangan belum terbaca dari database; cetak terkunci.");
+    peringatan.push("Nama pejabat penanda tangan belum terbaca dari database; cetak terkunci.");
   } else {
-    if (!terisi(pejabat?.kepalaSekolah?.nama) || !terisi(pejabat?.kepalaSekolah?.nbm))
-      peringatan.push("Nama/NBM Kepala Sekolah belum lengkap; cetak terkunci.");
-    if (!terisi(pejabatWaka?.nama) || !terisi(pejabatWaka?.nbm))
-      peringatan.push(`Nama/NBM Waka ${rab.bidang} belum lengkap; cetak terkunci.`);
-    if (!terisi(pejabat?.bendahara?.nama) || !terisi(pejabat?.bendahara?.nbm))
-      peringatan.push("Nama/NBM Bendahara belum lengkap; cetak terkunci.");
+    if (!terisi(pejabat?.kepalaSekolah?.nama))
+      peringatan.push("Nama Kepala Sekolah belum lengkap; cetak terkunci.");
+    else if (!terisi(pejabat?.kepalaSekolah?.nbm))
+      catatanNbm.push("NBM Kepala Sekolah belum diisi; tanda tangan dicetak dengan NBM -.");
+    if (!terisi(pejabatWaka?.nama))
+      peringatan.push(`Nama Waka ${rab.bidang} belum lengkap; cetak terkunci.`);
+    else if (!terisi(pejabatWaka?.nbm))
+      catatanNbm.push(`NBM Waka ${rab.bidang} belum diisi; tanda tangan dicetak dengan NBM -.`);
+    if (!terisi(pejabat?.bendahara?.nama))
+      peringatan.push("Nama Bendahara belum lengkap; cetak terkunci.");
+    else if (!terisi(pejabat?.bendahara?.nbm))
+      catatanNbm.push("NBM Bendahara belum diisi; tanda tangan dicetak dengan NBM -.");
   }
-  if (!terisi(rab.pengaju) || !terisi(rab.nbmPengaju))
-    peringatan.push("Nama/NBM pengaju belum lengkap; cetak terkunci.");
+  if (!terisi(rab.pengaju))
+    peringatan.push("Nama pengaju belum lengkap; cetak terkunci.");
+  else if (!terisi(rab.nbmPengaju))
+    catatanNbm.push("NBM pengaju belum diisi; tanda tangan dicetak dengan NBM -.");
   if (rab.status === "Terverifikasi"
     && (!terisi(rab.kegiatanSumber) || !rab.semesterKegiatanSumber)) {
     peringatan.push(
@@ -287,11 +300,11 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
           {labelSumberPengajuan(sumber)}
           {statusPejabat === "memuat" ? " Memuat pejabat penanda tangan…" : ""}
         </p>
-        {peringatan.length > 0 ? (
+        {peringatan.length > 0 || catatanNbm.length > 0 ? (
           <div role="alert" className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
-            <p>Data dokumen belum lengkap:</p>
+            <p>{peringatan.length > 0 ? "Data dokumen belum lengkap:" : "Catatan tanda tangan:"}</p>
             <ul className="mt-1 list-disc space-y-1 pl-5">
-              {peringatan.map((p) => <li key={p}>{p}</li>)}
+              {[...peringatan, ...catatanNbm].map((p) => <li key={p}>{p}</li>)}
             </ul>
           </div>
         ) : null}

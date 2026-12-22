@@ -12,10 +12,24 @@ export function usePengajuan(_dummy?: PengajuanRAB[], tahunAnggaran?: string): H
 } {
   const [hasil, setHasil] = useState<HasilPengajuan>({ daftar: [], sumber: "memuat" });
   const nomorPermintaan = useRef(0);
+  const tahunBerhasilRef = useRef<string | undefined>(undefined);
   const muatUlang = useCallback(() => {
     const nomor = ++nomorPermintaan.current;
     ambilPengajuan([], tahunAnggaran).then((h) => {
-      if (nomorPermintaan.current === nomor) setHasil(h);
+      if (nomorPermintaan.current !== nomor) return;
+      if (h.sumber === "supabase") {
+        tahunBerhasilRef.current = tahunAnggaran;
+        setHasil(h);
+        return;
+      }
+      // Refresh latar (mis. kembali ke tab) yang gagal sesaat tidak
+      // mengosongkan data lama tahun yang sama dan tidak mengunci
+      // aksi; data baru menggantikannya begitu berhasil terbaca.
+      setHasil((lama) => lama.sumber === "supabase"
+        && tahunBerhasilRef.current === tahunAnggaran ? lama : h);
+    }).catch(() => {
+      // ambilPengajuan sudah menangkap error; jaga-jaga agar refresh
+      // gagal tidak pernah mengosongkan data lama.
     });
   }, [tahunAnggaran]);
   useEffect(() => {

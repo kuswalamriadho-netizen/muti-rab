@@ -10,8 +10,9 @@
 //
 // Cetak/export terkunci selama pengajuan/pejabat dimuat. Peringatan
 // parsial dari lib data ditampilkan; cetak terkunci bila nama
-// pengaju, pejabat penanda tangan, atau kegiatan sumber RAB
-// Terverifikasi belum lengkap. Total uang yang ditampilkan hanya
+// pengaju, nama pejabat penanda tangan, atau kegiatan sumber RAB
+// Terverifikasi belum lengkap. NBM yang belum diisi tidak mengunci
+// cetak: tanda tangan tetap dicetak dengan NBM "-". Total uang yang ditampilkan hanya
 // total status Terverifikasi dan diberi label jelas. Riwayat
 // laporan dicatat sesudah export berhasil / sesudah afterprint,
 // dengan kunci idempotensi stabil per percobaan dan label periode
@@ -36,9 +37,9 @@ import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/da
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
-import type { Bidang, PengajuanRAB, Role } from "@/lib/types";
+import type { Bidang, PengajuanRAB, Role, StatusRAB } from "@/lib/types";
 
-/** Nama/NBM lengkap hanya bila terisi sungguhan, bukan "-". */
+/** Nilai lengkap hanya bila terisi sungguhan, bukan "-". */
 function terisi(nilai: string | null | undefined): boolean {
   const bersih = nilai?.trim();
   return Boolean(bersih && bersih !== "-");
@@ -49,16 +50,15 @@ function pejabatLengkap(
   kebutuhan: { kepalaSekolah?: boolean; bendahara?: boolean; wakaBidang?: Bidang },
 ): string[] {
   const masalah: string[] = [];
-  if (kebutuhan.kepalaSekolah
-    && (!terisi(pejabat?.kepalaSekolah?.nama) || !terisi(pejabat?.kepalaSekolah?.nbm)))
-    masalah.push("nama/NBM Kepala Sekolah belum lengkap");
-  if (kebutuhan.bendahara
-    && (!terisi(pejabat?.bendahara?.nama) || !terisi(pejabat?.bendahara?.nbm)))
-    masalah.push("nama/NBM Bendahara belum lengkap");
+  // Nama pejabat wajib terbaca; NBM kosong tidak mengunci cetak.
+  if (kebutuhan.kepalaSekolah && !terisi(pejabat?.kepalaSekolah?.nama))
+    masalah.push("nama Kepala Sekolah belum lengkap");
+  if (kebutuhan.bendahara && !terisi(pejabat?.bendahara?.nama))
+    masalah.push("nama Bendahara belum lengkap");
   if (kebutuhan.wakaBidang) {
     const waka = pejabat?.wakaBidang[kebutuhan.wakaBidang];
-    if (!terisi(waka?.nama) || !terisi(waka?.nbm))
-      masalah.push(`nama/NBM Waka ${kebutuhan.wakaBidang} belum lengkap`);
+    if (!terisi(waka?.nama))
+      masalah.push(`nama Waka ${kebutuhan.wakaBidang} belum lengkap`);
   }
   return masalah;
 }
@@ -89,8 +89,9 @@ export default function LaporanPage({
     daftar: dataDb, sumber: sumberPengajuan,
     peringatan: peringatanPengajuan = [],
   } = usePengajuan([], tahunAnggaran);
-  // usePengajuan mempertahankan data lama selama muat ulang (ganti
-  // tahun/fokus); penanda ini mengunci aksi sampai data baru tiba.
+  // usePengajuan mempertahankan data lama selama muat ulang.
+  // Penanda ini hanya mengunci aksi saat ganti tahun anggaran;
+  // refresh latar karena kembali ke tab tidak mengunci cetak.
   const [memuatUlangPengajuan, setMemuatUlangPengajuan] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [pesanError, setPesanError] = useState<string | null>(null);
@@ -106,18 +107,31 @@ export default function LaporanPage({
   const pemicuDetailRef = useRef<HTMLButtonElement | null>(null);
   const kunciTertundaRef = useRef<{ sidik: string; kunci: string } | null>(null);
   const nomorPejabatRef = useRef(0);
+  const pejabatSiapRef = useRef(false);
 
   const muatPejabat = useCallback(() => {
     const nomor = ++nomorPejabatRef.current;
-    setStatusPejabat("memuat");
+    // Refresh latar sesudah data pejabat pernah siap tidak
+    // mengembalikan status ke "memuat", jadi Cetak tidak terkunci
+    // setiap kembali ke tab; data lama tetap dipakai sampai data
+    // baru tiba.
+    if (!pejabatSiapRef.current) setStatusPejabat("memuat");
     ambilPejabat().then((p) => {
       if (nomorPejabatRef.current !== nomor) return;
-      setPejabat(p);
-      setStatusPejabat(p ? "siap" : "gagal");
+      if (p) {
+        pejabatSiapRef.current = true;
+        setPejabat(p);
+        setStatusPejabat("siap");
+      } else if (!pejabatSiapRef.current) {
+        setPejabat(null);
+        setStatusPejabat("gagal");
+      }
     }).catch(() => {
       if (nomorPejabatRef.current !== nomor) return;
-      setPejabat(null);
-      setStatusPejabat("gagal");
+      if (!pejabatSiapRef.current) {
+        setPejabat(null);
+        setStatusPejabat("gagal");
+      }
     });
   }, []);
 
@@ -138,7 +152,8 @@ export default function LaporanPage({
     muatPejabat();
     const fokus = () => {
       if (document.visibilityState !== "visible") return;
-      setMemuatUlangPengajuan(true);
+      // Kembali ke tab: segarkan pejabat di latar tanpa mengunci
+      // cetak; data pengajuan lama juga dipertahankan usePengajuan.
       muatPejabat();
     };
     window.addEventListener("focus", fokus);
@@ -152,7 +167,7 @@ export default function LaporanPage({
   }, [monitoring, muatPejabat]);
 
   // Data pengajuan baru tiba (referensi daftar berubah) sesudah
-  // ganti tahun/fokus: kunci muat ulang dibuka.
+  // ganti tahun: kunci muat ulang dibuka.
   useEffect(() => {
     if (sumberPengajuan !== "memuat") setMemuatUlangPengajuan(false);
   }, [dataDb, sumberPengajuan, peringatanPengajuan]);
@@ -218,7 +233,11 @@ export default function LaporanPage({
       ? daftarTahun : [tahunAnggaran];
     const muatPagu = () => {
       const nomor = ++nomorPaguRef.current;
-      setHasilPagu((h) => ({ ...h, sumber: "memuat" }));
+      // Refresh latar tahun yang sama mempertahankan pagu lama dan
+      // tidak mengunci cetak; status memuat hanya untuk muatan
+      // pertama/ganti tahun.
+      setHasilPagu((h) => h.kunci === kunciTahunPagu
+        && h.sumber === "supabase" ? h : { ...h, sumber: "memuat" });
       Promise.all(tahunDimuat.map((t) => ambilPaguAnggaranTahun(t)))
         .then((semua) => {
           if (nomorPaguRef.current !== nomor) return;
@@ -228,16 +247,22 @@ export default function LaporanPage({
               unik.set(`${p.idPagu}|${p.tahunAnggaran}|${p.bidang}`, p);
             }
           }
-          setHasilPagu({
-            daftar: [...unik.values()],
-            sumber: semua.every((h) => h.sumber === "supabase")
-              ? "supabase" : "dummy",
-            kunci: kunciTahunPagu,
-          });
+          const berhasil = semua.every((h) => h.sumber === "supabase");
+          setHasilPagu((lama) => !berhasil
+            && lama.kunci === kunciTahunPagu && lama.sumber === "supabase"
+            ? lama
+            : {
+                daftar: [...unik.values()],
+                sumber: berhasil ? "supabase" : "dummy",
+                kunci: kunciTahunPagu,
+              });
         })
         .catch(() => {
           if (nomorPaguRef.current !== nomor) return;
-          setHasilPagu({ daftar: [], sumber: "dummy", kunci: kunciTahunPagu });
+          setHasilPagu((lama) => lama.kunci === kunciTahunPagu
+            && lama.sumber === "supabase"
+            ? lama
+            : { daftar: [], sumber: "dummy", kunci: kunciTahunPagu });
         });
     };
     muatPagu();
@@ -260,7 +285,10 @@ export default function LaporanPage({
   const sumberPagu = hasilPagu.sumber;
   const paguSesuaiTahun = hasilPagu.kunci === kunciTahunPagu;
 
-  const hasil = useMemo(() => {
+  // Dasar hitungan kartu status: semua filter selain status, agar
+  // jumlah Diajukan/Terverifikasi/Revisi/Ditolak/Ditarik Pengaju
+  // tetap terlihat dan bisa diklik untuk berganti filter.
+  const dasarKartuStatus = useMemo(() => {
     const kataCari = cari.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return dataDasar.filter((r) => {
       // Waka terkunci bidangnya sendiri walau filter bidang tidak
@@ -268,7 +296,6 @@ export default function LaporanPage({
       if (peran === "Waka" && bidangProfil && r.bidang !== bidangProfil)
         return false;
       if (bidang !== "Semua Bidang" && r.bidang !== bidang) return false;
-      if (status !== "Semua Status" && r.status !== status) return false;
       if (tahunAnggaran !== "Semua Tahun Anggaran"
         && r.tahunAnggaran !== tahunAnggaran) return false;
       if (periode !== "Semua Periode"
@@ -284,7 +311,15 @@ export default function LaporanPage({
       }
       return true;
     });
-  }, [dataDasar, bidang, status, periode, tahunAnggaran, cari, peran, bidangProfil]);
+  }, [dataDasar, bidang, periode, tahunAnggaran, cari, peran, bidangProfil]);
+  const hasil = useMemo(
+    () => status === "Semua Status"
+      ? dasarKartuStatus
+      : dasarKartuStatus.filter((r) => r.status === status),
+    [dasarKartuStatus, status],
+  );
+  const jumlahStatus = (statusRAB: StatusRAB) =>
+    dasarKartuStatus.filter((r) => r.status === statusRAB).length;
 
   const labelPeriode = periode === "Semua Periode"
     ? periode
@@ -299,8 +334,6 @@ export default function LaporanPage({
   const totalTerverifikasi = hasil
     .filter((r) => r.status === "Terverifikasi")
     .reduce((s, r) => s + r.totalBiaya, 0);
-  const jumlahTerverifikasi = hasil
-    .filter((r) => r.status === "Terverifikasi").length;
 
   const bidangUnikHasil = [...new Set(hasil.map((r) => r.bidang))];
   const bidangCetak: Bidang | undefined =
@@ -340,7 +373,7 @@ export default function LaporanPage({
 
   const masalahPejabatCetak: string[] = [];
   if (statusPejabat === "gagal") {
-    masalahPejabatCetak.push("nama/NBM pejabat penanda tangan belum terbaca");
+    masalahPejabatCetak.push("nama pejabat penanda tangan belum terbaca");
   } else if (statusPejabat === "siap") {
     if (peran === "Waka") {
       if (!bidangCetak) masalahPejabatCetak.push("bidang Waka belum terbaca");
@@ -348,8 +381,8 @@ export default function LaporanPage({
         { bendahara: true, wakaBidang: bidangCetak }));
     } else if (peran === "Staf/Guru") {
       masalahPejabatCetak.push(...pejabatLengkap(pejabat, { bendahara: true }));
-      if (profilSiap && (!terisi(namaSaya) || !terisi(nbmSaya)))
-        masalahPejabatCetak.push("nama/NBM pengaju (profil Anda) belum lengkap");
+      if (profilSiap && !terisi(namaSaya))
+        masalahPejabatCetak.push("nama pengaju (profil Anda) belum lengkap");
     } else {
       masalahPejabatCetak.push(...pejabatLengkap(pejabat,
         { kepalaSekolah: true, bendahara: true }));
@@ -383,9 +416,10 @@ export default function LaporanPage({
     ? `Export terkunci: ${masalahExport.join("; ")}.`
     : sibuk ? "Aksi laporan sedang berjalan." : undefined;
 
-  // Alasan kunci cetak per baris (dokumen satu pengajuan): pejabat
-  // yang wajib lengkap adalah Kepala Sekolah, Waka bidang tujuan
-  // baris itu, Bendahara, dan pengajunya sendiri.
+  // Alasan kunci cetak per baris (dokumen satu pengajuan): nama
+  // pejabat yang wajib lengkap adalah Kepala Sekolah, Waka bidang
+  // tujuan baris itu, Bendahara, dan pengajunya sendiri. NBM yang
+  // belum diisi tidak mengunci tombol Cetak.
   const alasanCetakBaris = (r: PengajuanRAB): string | undefined => {
     const masalah: string[] = [];
     if (memuatPengajuan) masalah.push("data pengajuan masih dimuat");
@@ -393,11 +427,11 @@ export default function LaporanPage({
       masalah.push("data pengajuan belum bisa dibaca dari database");
     if (statusPejabat === "memuat") masalah.push("data pejabat masih dimuat");
     else if (statusPejabat === "gagal")
-      masalah.push("nama/NBM pejabat belum terbaca");
+      masalah.push("nama pejabat belum terbaca");
     else masalah.push(...pejabatLengkap(pejabat,
       { kepalaSekolah: true, bendahara: true, wakaBidang: r.bidang }));
-    if (!terisi(r.pengaju) || !terisi(r.nbmPengaju))
-      masalah.push("nama/NBM pengaju belum lengkap");
+    if (!terisi(r.pengaju))
+      masalah.push("nama pengaju belum lengkap");
     if (r.status === "Terverifikasi"
       && (!terisi(r.kegiatanSumber) || !r.semesterKegiatanSumber))
       masalah.push("kegiatan sumber anggaran belum lengkap");
@@ -738,12 +772,35 @@ export default function LaporanPage({
       ) : null}
 
       {monitoring ? (
-        <div className="no-print grid gap-5 sm:grid-cols-3">
+        <div className="no-print grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
           <KartuRingkasan label="Total Pengajuan Tampil" nilai={nilaiKartu(`${hasil.length} RAB`)} ikon="file" indeksWarna={3}
             keterangan="Draft tidak ditampilkan di Monitoring RAB" />
           <KartuRingkasan label="Total Biaya Terverifikasi" nilai={nilaiKartu(formatRupiah(totalTerverifikasi))} ikon="chart" indeksWarna={1}
             keterangan="Hanya status Terverifikasi dari hasil filter" />
-          <KartuRingkasan label="Terverifikasi" nilai={nilaiKartu(`${jumlahTerverifikasi} pengajuan`)} ikon="check" indeksWarna={0} />
+          <KartuRingkasan label="Semua Status" nilai={nilaiKartu(`${dasarKartuStatus.length} pengajuan`)}
+            ikon="file" indeksWarna={1} aktif={status === "Semua Status"}
+            teksKlik={status === "Semua Status" ? "Filter aktif" : "Tampilkan semua ›"}
+            onClick={() => setStatus("Semua Status")} />
+          <KartuRingkasan label="Diajukan" nilai={nilaiKartu(`${jumlahStatus("Diajukan")} pengajuan`)}
+            ikon="clock" indeksWarna={2} aktif={status === "Diajukan"}
+            teksKlik={status === "Diajukan" ? "Filter aktif" : "Filter status ini ›"}
+            onClick={() => setStatus("Diajukan")} />
+          <KartuRingkasan label="Terverifikasi" nilai={nilaiKartu(`${jumlahStatus("Terverifikasi")} pengajuan`)}
+            ikon="check" indeksWarna={0} aktif={status === "Terverifikasi"}
+            teksKlik={status === "Terverifikasi" ? "Filter aktif" : "Filter status ini ›"}
+            onClick={() => setStatus("Terverifikasi")} />
+          <KartuRingkasan label="Revisi" nilai={nilaiKartu(`${jumlahStatus("Revisi")} pengajuan`)}
+            ikon="refresh" indeksWarna={5} aktif={status === "Revisi"}
+            teksKlik={status === "Revisi" ? "Filter aktif" : "Filter status ini ›"}
+            onClick={() => setStatus("Revisi")} />
+          <KartuRingkasan label="Ditolak" nilai={nilaiKartu(`${jumlahStatus("Ditolak")} pengajuan`)}
+            ikon="x" indeksWarna={4} aktif={status === "Ditolak"}
+            teksKlik={status === "Ditolak" ? "Filter aktif" : "Filter status ini ›"}
+            onClick={() => setStatus("Ditolak")} />
+          <KartuRingkasan label="Ditarik Pengaju" nilai={nilaiKartu(`${jumlahStatus("Ditarik Pengaju")} pengajuan`)}
+            ikon="back" indeksWarna={3} aktif={status === "Ditarik Pengaju"}
+            teksKlik={status === "Ditarik Pengaju" ? "Filter aktif" : "Filter status ini ›"}
+            onClick={() => setStatus("Ditarik Pengaju")} />
         </div>
       ) : (
         <>

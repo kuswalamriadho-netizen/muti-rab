@@ -468,6 +468,23 @@ muti-rab-frontend/
   "structure of query does not match function result type",
   jadi setiap panggilan RPC itu selalu error. SQL 30 memberi
   cast eksplisit `::text` pada semua kolom hasil.
+- **Kartu status Monitoring RAB** Halaman Monitoring RAB
+  Bendahara, Waka, dan Kepala Sekolah menampilkan kartu Semua
+  Status, Diajukan, Terverifikasi, Revisi, Ditolak, dan Ditarik
+  Pengaju. Klik kartu untuk memfilter daftar RAB menurut status
+  itu; jumlah kartu mengikuti filter bidang, tahun, periode,
+  dan pencarian yang sedang aktif.
+- **Pindah tab lalu Cetak terkunci "data masih dimuat"** Pull
+  frontend terbaru dan mulai ulang server. Refresh latar saat
+  kembali ke tab Monitoring RAB mempertahankan data pengajuan,
+  pejabat, dan pagu lama, jadi tombol Cetak tidak terkunci lagi
+  selama data baru dimuat di latar.
+- **Tombol Cetak per RAB tidak bisa diklik** Pull frontend
+  terbaru dan mulai ulang server. NBM Waka/pengaju yang belum
+  diisi tidak lagi mengunci tombol Cetak; dokumen tetap dicetak
+  dengan NBM "-" pada tanda tangan tersebut. Nama pejabat,
+  nama pengaju, dan kegiatan sumber RAB Terverifikasi tetap
+  wajib terbaca.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API
