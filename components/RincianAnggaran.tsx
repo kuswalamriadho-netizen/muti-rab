@@ -19,28 +19,40 @@ import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, BadgeStatusPagu, BarisKosong, CariFilter, JudulKartu,
   Kartu, KartuRingkasan, PesanError, PesanSukses, PilihFilter,
-  ProgressPagu, Tabel, kelasTombolKedua, kelasTombolUtama,
+  Tabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import {
   DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN,
 } from "@/lib/data";
 import {
-  ambilPaguAnggaranTahun, ambilSemuaKegiatanHasil, labelSumberPagu,
-  type HasilPagu,
+  ambilPaguAnggaranTahun, ambilPembukuanKegiatan,
+  ambilSemuaKegiatanHasil, labelSumberPagu, type HasilPagu,
 } from "@/lib/data-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import {
   DAFTAR_JENIS_ANGGARAN, filterKegiatanRincian, filterPengajuanRincian,
-  jenisDariParam, ringkasKegiatan, type JenisAnggaran,
+  jenisDariParam, rincianKebutuhanKegiatan, ringkasKegiatan,
+  totalRincianKebutuhan, type JenisAnggaran,
+  type RincianKebutuhanAnggaran,
 } from "@/lib/rincian-anggaran";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { formatRupiah, formatTanggal, formatTanggalSingkat } from "@/lib/format";
-import type { Bidang, KegiatanAlokasiPagu, Role } from "@/lib/types";
+import type {
+  Bidang, KegiatanAlokasiPagu, PembukuanKegiatan, Role,
+} from "@/lib/types";
 
 const persenSatuDesimal = (nilai: number) =>
   `${nilai.toFixed(1).replace(".", ",")}%`;
+// Kolom alokasi pada tabel per kebutuhan: uang bertambah hijau
+// bertanda +, uang berkurang merah bertanda -, nol tampil —.
+const formatMasuk = (nilai: number) =>
+  nilai > 0 ? `+${formatRupiah(nilai).replace("Rp ", "")}` : "—";
+const formatKeluar = (nilai: number) =>
+  nilai > 0 ? `−${formatRupiah(nilai).replace("Rp ", "")}` : "—";
+const formatAngka = (nilai: number) =>
+  formatRupiah(nilai).replace("Rp ", "");
 
 export default function RincianAnggaran({
   peran, bidangTerkunci, tampilDaftarPengajuan = false,
@@ -69,7 +81,11 @@ export default function RincianAnggaran({
   const [sibuk, setSibuk] = useState(false);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [pesan, setPesan] = useState<string | null>(null);
-  const [terbuka, setTerbuka] = useState<ReadonlySet<number>>(new Set());
+  const [pembukuanPerKegiatan, setPembukuanPerKegiatan] =
+    useState<Map<number, PembukuanKegiatan[]>>(new Map());
+  const [errorPembukuan, setErrorPembukuan] = useState<string | null>(null);
+  const [pembukuanTerbuka, setPembukuanTerbuka] =
+    useState<ReadonlySet<string>>(new Set());
   const [cari, setCari] = useState("");
   const [statusDaftar, setStatusDaftar] = useState("Semua Status");
   const [tanggalCetak, setTanggalCetak] = useState("");
@@ -106,6 +122,41 @@ export default function RincianAnggaran({
     return () => { aktif = false; };
   }, [hasilPagu]);
 
+  // Pembukuan tambahan/pengalihan semua bidang hasil baca, untuk
+  // kolom Tambahan/Alokasi Masuk dan Pengalihan Keluar per
+  // kebutuhan. Waka hanya bidangnya sendiri (terkunci di filter).
+  useEffect(() => {
+    let aktif = true;
+    const disetujui = kegiatan.filter(
+      (k) => k.statusPagu === "Disetujui" && k.bidang && k.idKegiatan);
+    if (disetujui.length === 0) {
+      setPembukuanPerKegiatan(new Map()); setErrorPembukuan(null); return;
+    }
+    const perBidang = new Map<Bidang, KegiatanAlokasiPagu[]>();
+    for (const k of disetujui) {
+      const daftar = perBidang.get(k.bidang as Bidang) ?? [];
+      daftar.push(k); perBidang.set(k.bidang as Bidang, daftar);
+    }
+    Promise.all([...perBidang.entries()].map(
+      ([bidang, daftar]) => ambilPembukuanKegiatan(bidang, daftar)))
+      .then((hasilSemua) => {
+        if (!aktif) return;
+        const gabung = new Map<number, PembukuanKegiatan[]>();
+        for (const peta of hasilSemua)
+          for (const [id, daftar] of peta) gabung.set(id, daftar);
+        setPembukuanPerKegiatan(gabung); setErrorPembukuan(null);
+      })
+      .catch(() => {
+        if (!aktif) return;
+        setPembukuanPerKegiatan(new Map());
+        setErrorPembukuan(
+          "Pembukuan tambahan/pengalihan belum bisa dibaca dari " +
+          "database; kolom alokasi per kebutuhan belum lengkap dan " +
+          "cetak/export dinonaktifkan.");
+      });
+    return () => { aktif = false; };
+  }, [kegiatan]);
+
   const { daftar: daftarPengajuan, sumber: sumberPengajuan } =
     usePengajuan(undefined, tahun);
 
@@ -130,8 +181,25 @@ export default function RincianAnggaran({
   const ringkasan = ringkasKegiatan(hasil);
   const totalPengajuan = pengajuanHasil.length;
 
+  // Rincian per kebutuhan tiap kegiatan hasil filter, lengkap
+  // kolom alokasi dan pembukuannya (logika di lib/rincian-anggaran).
+  const rincianPerKegiatan = useMemo(() => {
+    const peta = new Map<number, RincianKebutuhanAnggaran[]>();
+    for (const k of hasil) {
+      if (k.idKegiatan == null) continue;
+      peta.set(k.idKegiatan, rincianKebutuhanKegiatan(
+        k, pembukuanPerKegiatan.get(k.idKegiatan) ?? [],
+        terverifikasiHasil));
+    }
+    return peta;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasil, pembukuanPerKegiatan, daftarPengajuan]);
+  const totalSemuaKebutuhan = totalRincianKebutuhan(
+    hasil.flatMap((k) => rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? []));
+
   const siapAksi = hasilPagu.sumber === "supabase"
-    && sumberPengajuan === "supabase" && !errorKegiatan && !sibuk;
+    && sumberPengajuan === "supabase" && !errorKegiatan
+    && !errorPembukuan && !sibuk;
   const labelFilter = `${filter.bidang} — ${filterSemester} — ${jenis} — ${
     filterKegiatan === "Semua Kegiatan" ? "Semua Kegiatan"
       : hasil[0]?.namaKegiatan ?? "Kegiatan terpilih"} — ${tahun}`;
@@ -152,14 +220,15 @@ export default function RincianAnggaran({
     return true;
   };
   const cetakPDF = async () => {
-    if (!(await catatDulu("Rekap Rincian Anggaran per Kegiatan"))) return;
+    if (!(await catatDulu("Rekap Rincian Anggaran per Kebutuhan"))) return;
     setSibuk(false); window.print();
   };
   const exportExcel = async () => {
-    if (!(await catatDulu("Export Excel Rincian Anggaran per Kegiatan"))) return;
+    if (!(await catatDulu("Export Excel Rincian Anggaran per Kebutuhan"))) return;
     try {
       const { unduhExcelRekapKegiatan } = await import("@/lib/export-excel");
       await unduhExcelRekapKegiatan(hasil, terverifikasiHasil,
+        rincianPerKegiatan,
         `Rincian_Anggaran_${filter.bidang.replaceAll(" ", "_")}_${tahun.replace("/", "-")}.xlsx`);
     } catch { setPesanError("Export Excel gagal dibuat."); }
     finally { setSibuk(false); }
@@ -177,8 +246,8 @@ export default function RincianAnggaran({
     document.getElementById("ringkasan-total-semua")
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const alihkanTerbuka = (kunci: number) =>
-    setTerbuka((sebelumnya) => {
+  const alihkanPembukuan = (kunci: string) =>
+    setPembukuanTerbuka((sebelumnya) => {
       const berikutnya = new Set(sebelumnya);
       if (berikutnya.has(kunci)) berikutnya.delete(kunci);
       else berikutnya.add(kunci);
@@ -207,37 +276,76 @@ export default function RincianAnggaran({
         <KopSekolah />
         <div className="mt-7 text-center">
           <h2 className="text-[19px] font-extrabold uppercase tracking-wide">
-            Rekap Rincian Anggaran per Kegiatan
+            Rekap Rincian Anggaran per Kebutuhan
           </h2>
           <p className="mt-1.5 text-[13.5px] font-bold text-[#333]">{labelFilter}</p>
           <p className="text-[13px]">Dicetak {tanggalCetak} oleh {peran}</p>
+          <p className="mt-1 text-[12px]">
+            Anggaran Sekarang = Anggaran Awal + Tambahan/Alokasi Masuk
+            − Pengalihan Keluar; Sisa = Anggaran Sekarang − Terpakai.
+          </p>
         </div>
-        <table className="tabel-data mt-6 w-full border-collapse text-[12.5px] text-black">
+        <table className="tabel-data mt-6 w-full border-collapse text-[11px] text-black">
           <thead><tr className="bg-white text-left">
-            {["No", "Bidang / Waka", "Kegiatan", "Semester", "Anggaran Masuk", "Terpakai", "Sisa"].map((h) => (
-              <th key={h} className="border border-black px-2.5 py-2.5 font-bold uppercase tracking-wide">{h}</th>
+            {["Bidang / Waka", "Kegiatan", "Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "% Terpakai"].map((h) => (
+              <th key={h} className="border border-black px-2 py-2 font-bold uppercase">{h}</th>
             ))}
           </tr></thead>
           <tbody>
-            {hasil.map((k, i) => (
-              <tr key={k.idKegiatan ?? i} className="bg-white">
-                <td className="border border-black px-2.5 py-2.5 text-center">{i + 1}</td>
-                <td className="border border-black px-2.5 py-2.5">{k.bidang}</td>
-                <td className="border border-black px-2.5 py-2.5">{k.namaKegiatan}</td>
-                <td className="border border-black px-2.5 py-2.5">{k.semester}</td>
-                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
-                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
-                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
-              </tr>
-            ))}
+            {hasil.map((k) => {
+              const daftar = rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? [];
+              const total = totalRincianKebutuhan(daftar);
+              return (
+                <Fragment key={k.idKegiatan ?? k.namaKegiatan}>
+                  {daftar.map((r) => (
+                    <tr key={`${k.idKegiatan}-${r.kebutuhan}`} className="bg-white">
+                      <td className="border border-black px-2 py-2">{k.bidang}</td>
+                      <td className="border border-black px-2 py-2">{k.namaKegiatan} • {k.semester}</td>
+                      <td className="border border-black px-2 py-2">{r.kebutuhan}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.anggaranAwal)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(r.tambahanMasuk)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(r.pengalihanKeluar)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.anggaranSekarang)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.terpakai)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.sisa)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(r.persenTerpakai)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-white font-extrabold">
+                    <td colSpan={3} className="border border-black px-2 py-2 text-right uppercase">
+                      Total {k.namaKegiatan}
+                    </td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.anggaranAwal)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(total.tambahanMasuk)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(total.pengalihanKeluar)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.anggaranSekarang)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.terpakai)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.sisa)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(total.persenTerpakai)}</td>
+                  </tr>
+                </Fragment>
+              );
+            })}
           </tbody>
           <tfoot><tr className="bg-white font-extrabold uppercase">
-            <td colSpan={4} className="border border-black px-2.5 py-2.5 text-right">{judulTotal}</td>
-            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(ringkasan.masuk)}</td>
-            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(ringkasan.terpakai)}</td>
-            <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">{formatRupiah(ringkasan.sisa)}</td>
+            <td colSpan={3} className="border border-black px-2 py-2 text-right">{judulTotal}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranAwal)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(totalSemuaKebutuhan.tambahanMasuk)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(totalSemuaKebutuhan.pengalihanKeluar)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranSekarang)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.terpakai)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.sisa)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(totalSemuaKebutuhan.persenTerpakai)}</td>
           </tr></tfoot>
         </table>
+        <p className="mt-3 text-[11.5px]">
+          Catatan metode: RAB terverifikasi terikat ke kegiatan sumber,
+          bukan langsung ke rincian kebutuhan. Terpakai per kebutuhan
+          dihitung dari kelompok item RAB yang cocok dengan nama
+          kebutuhan; item yang tidak cocok dialokasikan proporsional
+          terhadap sisa anggaran kebutuhan. Total terpakai kebutuhan
+          sama persis dengan total terpakai kegiatannya.
+        </p>
       </section>
 
       <div className="no-print space-y-6">
@@ -263,6 +371,7 @@ export default function RincianAnggaran({
           </Link>
         ) : null}
         {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
+        {errorPembukuan ? <PesanError pesan={errorPembukuan} /> : null}
         {pesanError ? <PesanError pesan={pesanError} /> : null}
         {pesan ? <PesanSukses pesan={pesan} /> : null}
 
@@ -284,7 +393,7 @@ export default function RincianAnggaran({
         <div id="ringkasan-total-semua" className="scroll-mt-24">
           <Kartu>
             <JudulKartu judul={judulRingkasan}
-              keterangan="Total dan rincian berubah mengikuti filter yang dipilih. Klik baris kegiatan untuk membuka rincian kebutuhannya."
+              keterangan="Total dan rincian berubah mengikuti filter yang dipilih. Tabel per kebutuhan menampilkan anggaran awal, tambahan/alokasi masuk, pengalihan keluar, anggaran sekarang, terpakai, dan sisa."
               kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">{bidangTerkunci ? `Bidang ${bidangTerkunci}` : "Semua Bidang"}</span>} />
             <div className="rounded-2xl border border-[#DCE8DF] bg-[#F7FBF8] p-4">
               <p className="mb-3 text-sm font-extrabold text-[#0F2E24]">Filter Rincian</p>
@@ -357,77 +466,181 @@ export default function RincianAnggaran({
               </div>
             </div>
 
-            <div className="mt-6 grid items-start gap-5 xl:grid-cols-[1.6fr_1fr]">
-              <div>
-                <h3 className="text-base font-extrabold text-[#0F2E24]">Rincian per Kegiatan</h3>
-                <p className="mb-3 text-[13px] text-[#5F7166]">
-                  {bidangTerkunci ? `Kegiatan bidang ${bidangTerkunci}` : "Kegiatan semua bidang"} Tahun Anggaran {tahun} — {labelSumberPengajuan(sumberPengajuan)}
-                </p>
-                <Tabel kolom={["Kegiatan", "Masuk", "Terpakai", "Sisa", "%"]}>
-                  {hasil.length === 0 ? (
-                    <BarisKosong kolom={5}
-                      pesan="Belum ada kegiatan pagu disetujui yang cocok dengan filter." />
-                  ) : null}
-                  {hasil.map((k, i) => {
-                    const kunci = k.idKegiatan ?? i;
-                    const iniTerbuka = terbuka.has(kunci);
-                    const persen = k.anggaranKegiatan > 0
-                      ? (k.totalTerpakaiKegiatan / k.anggaranKegiatan) * 100 : 0;
-                    return (
-                      <Fragment key={kunci}>
-                        <tr onClick={() => alihkanTerbuka(kunci)}
-                          className="cursor-pointer hover:bg-[#F2F8F4]"
-                          aria-expanded={iniTerbuka}>
-                          <td className="font-semibold text-[#0F2E24]">
-                            <span className="mr-2 inline-block text-[#0B6B4F]">
-                              {iniTerbuka ? "▾" : "▸"}
-                            </span>
-                            {k.namaKegiatan} • {k.semester}
-                            {!bidangTerkunci ? (
-                              <span className="block pl-6 text-xs font-semibold text-[#5F7166]">
-                                {k.bidang} {k.statusPagu ? <>• <BadgeStatusPagu status={k.statusPagu} /></> : null}
-                              </span>
-                            ) : null}
-                          </td>
-                          <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(k.anggaranKegiatan)}</td>
-                          <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(k.totalTerpakaiKegiatan)}</td>
-                          <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
-                          <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(persen)}</td>
-                        </tr>
-                        {iniTerbuka ? (
-                          <tr>
-                            <td colSpan={5} className="bg-[#F7FBF8]">
-                              {k.rincian.length === 0 ? (
-                                <p className="text-sm text-[#5F7166]">Belum ada rincian kebutuhan kegiatan ini.</p>
-                              ) : (
-                                <ul className="space-y-1.5 text-sm">
-                                  {k.rincian.map((r, j) => (
-                                    <li key={r.idDetailAlokasi ?? j}
-                                      className="flex flex-wrap justify-between gap-2">
-                                      <span className="font-semibold text-[#0F2E24]">{r.kebutuhan}</span>
-                                      <span className="tabular-nums">{formatRupiah(r.jumlahAnggaran)}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                              <div className="mt-2 max-w-xs"><ProgressPagu persen={Math.round(persen)} /></div>
+            <div className="mt-6">
+              <h3 className="text-base font-extrabold text-[#0F2E24]">
+                Monitoring Perubahan Anggaran per Kebutuhan
+              </h3>
+              <p className="mb-3 text-[13px] text-[#5F7166]">
+                {bidangTerkunci ? `Kegiatan bidang ${bidangTerkunci}` : "Kegiatan semua bidang"} Tahun Anggaran {tahun} — {labelSumberPengajuan(sumberPengajuan)}.
+                Kolom alokasi langsung terlihat di tabel utama: uang
+                bertambah, berkurang, terpakai, dan sisanya.
+              </p>
+              <p className="mb-3 rounded-xl bg-[#DDF0E6] px-4 py-2.5 text-[13px] font-bold text-[#0B6B4F]">
+                Rumus: Anggaran Sekarang = Anggaran Awal +
+                Tambahan/Alokasi Masuk − Pengalihan Keluar
+              </p>
+              <div className="overflow-x-auto rounded-xl border border-[#DCE8DF]">
+                <table className="tabel-data w-full min-w-[1080px] border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
+                      {["Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "% Terpakai", "Aksi"].map((h) => (
+                        <th key={h} className="border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle">
+                    {hasil.length === 0 ? (
+                      <BarisKosong kolom={9}
+                        pesan="Belum ada kegiatan pagu disetujui yang cocok dengan filter." />
+                    ) : null}
+                    {hasil.map((k) => {
+                      const daftar = rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? [];
+                      const total = totalRincianKebutuhan(daftar);
+                      return (
+                        <Fragment key={k.idKegiatan ?? k.namaKegiatan}>
+                          <tr className="bg-[#0B6B4F] font-extrabold text-white hover:bg-[#0B6B4F]">
+                            <td colSpan={9}>
+                              {k.namaKegiatan} • Semester {k.semester}
+                              {!bidangTerkunci && k.bidang ? ` • ${k.bidang}` : ""}
+                              {k.statusPagu ? (
+                                <span className="ml-2 align-middle">
+                                  <BadgeStatusPagu status={k.statusPagu} />
+                                </span>
+                              ) : null}
                             </td>
                           </tr>
-                        ) : null}
-                      </Fragment>
-                    );
-                  })}
-                  {hasil.length > 0 ? (
-                    <tr className="bg-[#06392B] font-extrabold text-white hover:bg-[#06392B]">
-                      <td>{judulTotal}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(ringkasan.masuk)}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(ringkasan.terpakai)}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(ringkasan.sisa)}</td>
-                      <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(ringkasan.persenTerpakai)}</td>
-                    </tr>
-                  ) : null}
-                </Tabel>
+                          {daftar.map((r) => {
+                            const kunci = `${k.idKegiatan}-${r.kebutuhan}`;
+                            const iniTerbuka = pembukuanTerbuka.has(kunci);
+                            return (
+                              <Fragment key={kunci}>
+                                <tr className="hover:bg-[#F2F8F4]">
+                                  <td className="font-semibold text-[#0F2E24]">{r.kebutuhan}</td>
+                                  <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(r.anggaranAwal)}</td>
+                                  <td className="whitespace-nowrap text-right font-bold tabular-nums text-[#0B6B4F]">{formatMasuk(r.tambahanMasuk)}</td>
+                                  <td className="whitespace-nowrap text-right font-bold tabular-nums text-[#B91C1C]">{formatKeluar(r.pengalihanKeluar)}</td>
+                                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatAngka(r.anggaranSekarang)}</td>
+                                  <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(r.terpakai)}</td>
+                                  <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatAngka(r.sisa)}</td>
+                                  <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(r.persenTerpakai)}</td>
+                                  <td>
+                                    <button type="button"
+                                      onClick={() => alihkanPembukuan(kunci)}
+                                      aria-expanded={iniTerbuka}
+                                      className="whitespace-nowrap rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                                      {iniTerbuka ? "Tutup" : "Pembukuan"}
+                                    </button>
+                                  </td>
+                                </tr>
+                                {iniTerbuka ? (
+                                  <tr>
+                                    <td colSpan={9} className="bg-[#F7FBF8]">
+                                      <p className="mb-2 text-[13px] font-extrabold text-[#0F2E24]">
+                                        Pembukuan {r.kebutuhan} — {k.namaKegiatan}
+                                      </p>
+                                      {r.pembukuan.length === 0 ? (
+                                        <p className="text-sm text-[#5F7166]">
+                                          Belum ada tambahan atau pengalihan
+                                          pada kebutuhan ini. Anggaran awal{" "}
+                                          {formatRupiah(r.anggaranAwal)},
+                                          anggaran sekarang{" "}
+                                          {formatRupiah(r.anggaranSekarang)},
+                                          terpakai {formatRupiah(r.terpakai)},
+                                          sisa {formatRupiah(r.sisa)}.
+                                        </p>
+                                      ) : (
+                                        <ul className="space-y-2 text-sm">
+                                          <li className="flex flex-wrap justify-between gap-2">
+                                            <span className="font-semibold text-[#0F2E24]">Anggaran awal</span>
+                                            <span className="tabular-nums">{formatRupiah(r.anggaranAwal)}</span>
+                                          </li>
+                                          {r.pembukuan.map((p, j) => (
+                                            <li key={`${p.idPembukuan}-${j}`}
+                                              className="rounded-xl border border-[#DCE8DF] bg-white px-3.5 py-2.5">
+                                              <span className="flex flex-wrap items-start justify-between gap-2">
+                                                <span>
+                                                  <span className="font-bold text-[#0F2E24]">{p.keterangan}</span>
+                                                  <span className="block text-xs text-[#5F7166]">
+                                                    {formatTanggalSingkat(p.tanggal)}
+                                                    {p.alasan ? ` • Alasan: ${p.alasan}` : ""}
+                                                  </span>
+                                                </span>
+                                                <span className={`whitespace-nowrap font-extrabold tabular-nums ${p.perubahan >= 0 ? "text-[#0B6B4F]" : "text-[#B91C1C]"}`}>
+                                                  {p.perubahan >= 0
+                                                    ? `+${formatAngka(p.perubahan)}`
+                                                    : `−${formatAngka(-p.perubahan)}`}
+                                                </span>
+                                              </span>
+                                              <span className="mt-1 block text-right text-xs font-semibold text-[#5F7166]">
+                                                Saldo sesudah perubahan: {formatRupiah(p.saldo)}
+                                              </span>
+                                            </li>
+                                          ))}
+                                          <li className="flex flex-wrap justify-between gap-2 border-t border-[#DCE8DF] pt-2 font-bold text-[#0F2E24]">
+                                            <span>Anggaran sekarang • Terpakai • Sisa</span>
+                                            <span className="tabular-nums">
+                                              {formatRupiah(r.anggaranSekarang)} • {formatRupiah(r.terpakai)} • {formatRupiah(r.sisa)}
+                                            </span>
+                                          </li>
+                                        </ul>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ) : null}
+                              </Fragment>
+                            );
+                          })}
+                          <tr className="bg-[#F2F8F4] font-extrabold text-[#06392B]">
+                            <td className="uppercase">Total {k.namaKegiatan}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.anggaranAwal)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums text-[#0B6B4F]">{formatMasuk(total.tambahanMasuk)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums text-[#B91C1C]">{formatKeluar(total.pengalihanKeluar)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.anggaranSekarang)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.terpakai)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.sisa)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(total.persenTerpakai)}</td>
+                            <td />
+                          </tr>
+                        </Fragment>
+                      );
+                    })}
+                    {hasil.length > 0 ? (
+                      <tr className="bg-[#06392B] font-extrabold text-white hover:bg-[#06392B]">
+                        <td>{judulTotal}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranAwal)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatMasuk(totalSemuaKebutuhan.tambahanMasuk)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatKeluar(totalSemuaKebutuhan.pengalihanKeluar)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranSekarang)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.terpakai)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.sisa)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(totalSemuaKebutuhan.persenTerpakai)}</td>
+                        <td />
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
               </div>
+              <div className="mt-4 rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3.5 text-[13px] text-[#92400E]">
+                <p className="font-extrabold">Catatan metode terpakai per kebutuhan</p>
+                <p className="mt-1">
+                  RAB terverifikasi terikat ke kegiatan sumber, bukan
+                  langsung ke rincian kebutuhan. Terpakai per kebutuhan
+                  dihitung dari kelompok item RAB yang cocok dengan nama
+                  kebutuhan; item yang kelompoknya tidak cocok ke
+                  kebutuhan mana pun dialokasikan proporsional terhadap
+                  sisa anggaran kebutuhan. Total terpakai semua kebutuhan
+                  sama persis dengan total terpakai kegiatannya. Tombol
+                  Pembukuan membuka tanggal, alasan, rincian asal/tujuan,
+                  jumlah +/−, dan saldo sesudah tiap perubahan. Total
+                  pagu bidang tetap saat pengalihan; tambahan yang
+                  disetujui menambah total pagu.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 grid items-start gap-5 xl:grid-cols-2">
               <div>
                 <h3 className="text-base font-extrabold text-[#0F2E24]">
                   {jenis === "Pengajuan" ? "Pengajuan Hasil Filter" : "RAB Pembentuk Terpakai"}

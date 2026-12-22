@@ -6,6 +6,9 @@
 
 import ExcelJS from "exceljs";
 import type { KegiatanAlokasiPagu, PengajuanRAB } from "./types";
+import {
+  totalRincianKebutuhan, type RincianKebutuhanAnggaran,
+} from "./rincian-anggaran";
 
 // [$-421] = locale Indonesia (LCID 0x421): pemisah ribuan titik
 // (Rp 11.000.000) apa pun bahasa Excel pengguna. Nilai sel tetap angka,
@@ -160,39 +163,123 @@ export async function unduhExcelLaporan(data: PengajuanRAB[], namaFile: string) 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Export Excel rekap terpakai per bidang/kegiatan (Bendahara). */
+/**
+ * Export Excel Rincian Anggaran mengikuti filter halaman:
+ * sheet "Rincian per Kebutuhan" (Anggaran Awal, Tambahan/Alokasi
+ * Masuk, Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa,
+ * % Terpakai tiap kebutuhan beserta total kegiatannya), sheet
+ * "Pembukuan" (tambahan/pengalihan asal-tujuan, tanggal, alasan,
+ * jumlah +/-, saldo), dan sheet "RAB Terverifikasi" pembentuk
+ * terpakai. Nilai sel tetap angka supaya bisa dihitung di Excel.
+ */
 export async function unduhExcelRekapKegiatan(
-  kegiatan: KegiatanAlokasiPagu[], pengajuan: PengajuanRAB[], namaFile: string,
+  kegiatan: KegiatanAlokasiPagu[], pengajuan: PengajuanRAB[],
+  rincianPerKegiatan: Map<number, RincianKebutuhanAnggaran[]>,
+  namaFile: string,
 ) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "MUTI-RAB SMK Muhammadiyah 3 Terpadu Pekanbaru";
-  const rekap = wb.addWorksheet("Rekap per Kegiatan");
+  const rekap = wb.addWorksheet("Rincian per Kebutuhan");
   rekap.columns = [
     { header: "No", width: 6 },
     { header: "Bidang / Waka", width: 22 },
     { header: "Kegiatan", width: 38 },
     { header: "Semester", width: 14 },
-    { header: "Anggaran Kegiatan", width: 20 },
-    { header: "Sudah Terpakai", width: 20 },
-    { header: "Sisa Anggaran", width: 20 },
+    { header: "Kebutuhan", width: 38 },
+    { header: "Anggaran Awal", width: 20 },
+    { header: "Tambahan / Alokasi Masuk", width: 24 },
+    { header: "Pengalihan Keluar", width: 20 },
+    { header: "Anggaran Sekarang", width: 20 },
+    { header: "Terpakai", width: 20 },
+    { header: "Sisa", width: 20 },
+    { header: "% Terpakai", width: 14 },
     { header: "Status Pagu", width: 16 },
   ];
   gayaHeader(rekap.getRow(1));
   rekap.views = [{ state: "frozen", ySplit: 1 }];
-  rekap.autoFilter = { from: "A1", to: "H1" };
-  kegiatan.forEach((k, i) => {
-    const baris = rekap.addRow([i + 1, teksExcelAman(k.bidang ?? "-"), teksExcelAman(k.namaKegiatan),
-      teksExcelAman(k.semester), k.anggaranKegiatan, k.totalTerpakaiKegiatan,
-      k.sisaAnggaranKegiatan, teksExcelAman(k.statusPagu ?? "-")]);
-    baris.getCell(1).alignment = { horizontal: "center" };
-    [5, 6, 7].forEach((c) => { baris.getCell(c).numFmt = FORMAT_RUPIAH; });
-  });
-  const totalBaris = rekap.addRow(["", "", "Total", "",
-    kegiatan.reduce((t, k) => t + k.anggaranKegiatan, 0),
-    kegiatan.reduce((t, k) => t + k.totalTerpakaiKegiatan, 0),
-    kegiatan.reduce((t, k) => t + k.sisaAnggaranKegiatan, 0), ""]);
-  totalBaris.font = { bold: true, color: { argb: "FF06392B" } };
-  [5, 6, 7].forEach((c) => { totalBaris.getCell(c).numFmt = FORMAT_RUPIAH; });
+  rekap.autoFilter = { from: "A1", to: "M1" };
+  const kolomUang = [6, 7, 8, 9, 10, 11];
+  let nomor = 0;
+  const semuaKebutuhan: RincianKebutuhanAnggaran[] = [];
+  for (const k of kegiatan) {
+    const daftar = rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? [];
+    semuaKebutuhan.push(...daftar);
+    for (const r of daftar) {
+      nomor += 1;
+      const baris = rekap.addRow([nomor, teksExcelAman(k.bidang ?? "-"),
+        teksExcelAman(k.namaKegiatan), teksExcelAman(k.semester),
+        teksExcelAman(r.kebutuhan), r.anggaranAwal, r.tambahanMasuk,
+        r.pengalihanKeluar, r.anggaranSekarang, r.terpakai, r.sisa,
+        r.persenTerpakai / 100, teksExcelAman(k.statusPagu ?? "-")]);
+      baris.getCell(1).alignment = { horizontal: "center" };
+      kolomUang.forEach((c) => { baris.getCell(c).numFmt = FORMAT_RUPIAH; });
+      baris.getCell(12).numFmt = "0.0%";
+    }
+    const total = totalRincianKebutuhan(daftar);
+    const barisTotalKegiatan = rekap.addRow(["", teksExcelAman(k.bidang ?? "-"),
+      teksExcelAman(k.namaKegiatan), teksExcelAman(k.semester),
+      teksExcelAman(`TOTAL ${k.namaKegiatan}`), total.anggaranAwal,
+      total.tambahanMasuk, total.pengalihanKeluar,
+      total.anggaranSekarang, total.terpakai, total.sisa,
+      total.persenTerpakai / 100, teksExcelAman(k.statusPagu ?? "-")]);
+    barisTotalKegiatan.font = { bold: true, color: { argb: "FF06392B" } };
+    kolomUang.forEach((c) => {
+      barisTotalKegiatan.getCell(c).numFmt = FORMAT_RUPIAH;
+    });
+    barisTotalKegiatan.getCell(12).numFmt = "0.0%";
+  }
+  const totalSemua = totalRincianKebutuhan(semuaKebutuhan);
+  const barisTotal = rekap.addRow(["", "", "", "", "TOTAL SEMUA",
+    totalSemua.anggaranAwal, totalSemua.tambahanMasuk,
+    totalSemua.pengalihanKeluar, totalSemua.anggaranSekarang,
+    totalSemua.terpakai, totalSemua.sisa,
+    totalSemua.persenTerpakai / 100, ""]);
+  barisTotal.font = { bold: true, color: { argb: "FF06392B" } };
+  kolomUang.forEach((c) => { barisTotal.getCell(c).numFmt = FORMAT_RUPIAH; });
+  barisTotal.getCell(12).numFmt = "0.0%";
+  const catatan = rekap.addRow([
+    "Catatan metode: RAB terverifikasi terikat ke kegiatan sumber, " +
+    "bukan langsung ke rincian kebutuhan. Terpakai per kebutuhan " +
+    "dihitung dari kelompok item RAB yang cocok dengan nama " +
+    "kebutuhan; item yang tidak cocok dialokasikan proporsional " +
+    "terhadap sisa anggaran kebutuhan. Total terpakai kebutuhan " +
+    "sama persis dengan total terpakai kegiatannya. Anggaran " +
+    "Sekarang = Anggaran Awal + Tambahan/Alokasi Masuk - " +
+    "Pengalihan Keluar.",
+  ]);
+  catatan.getCell(1).alignment = { wrapText: true, vertical: "top" };
+  rekap.mergeCells(catatan.number, 1, catatan.number, 13);
+  catatan.height = 45;
+
+  const pembukuan = wb.addWorksheet("Pembukuan");
+  pembukuan.columns = [
+    { header: "Bidang / Waka", width: 22 },
+    { header: "Kegiatan", width: 38 },
+    { header: "Kebutuhan", width: 38 },
+    { header: "Tanggal", width: 20 },
+    { header: "Jenis", width: 22 },
+    { header: "Keterangan", width: 52 },
+    { header: "Alasan", width: 42 },
+    { header: "Perubahan", width: 20 },
+    { header: "Saldo Sesudah", width: 20 },
+  ];
+  gayaHeader(pembukuan.getRow(1));
+  pembukuan.views = [{ state: "frozen", ySplit: 1 }];
+  pembukuan.autoFilter = { from: "A1", to: "I1" };
+  for (const k of kegiatan) {
+    for (const r of rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? []) {
+      for (const p of r.pembukuan) {
+        const baris = pembukuan.addRow([teksExcelAman(k.bidang ?? "-"),
+          teksExcelAman(k.namaKegiatan), teksExcelAman(r.kebutuhan),
+          tanggalExcel(p.tanggal), teksExcelAman(p.jenis),
+          teksExcelAman(p.keterangan), teksExcelAman(p.alasan || "-"),
+          p.perubahan, p.saldo]);
+        baris.getCell(4).numFmt = FORMAT_TANGGAL;
+        baris.getCell(8).numFmt = FORMAT_RUPIAH;
+        baris.getCell(9).numFmt = FORMAT_RUPIAH;
+      }
+    }
+  }
 
   const rincian = wb.addWorksheet("RAB Terverifikasi");
   rincian.columns = [

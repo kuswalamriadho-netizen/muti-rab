@@ -132,9 +132,16 @@ memberi label jujur di halamannya.
   halaman Notifikasi terfilter per bidang/status dengan Lihat Rincian
   detail pagu dan Tandai Dibaca (lonceng berbadge menuju halaman itu),
   Rincian Anggaran (ringkasan total semua bidang, filter
-  bidang/semester/jenis anggaran/kegiatan/tahun, rincian per
-  kegiatan dan RAB pembentuk terpakai) dengan cetak PDF/Excel
-  mengikuti filter, Kelola Pengguna, Laporan. Hanya monitoring,
+  bidang/semester/jenis anggaran/kegiatan/tahun, tabel per
+  kebutuhan dengan kolom Anggaran Awal, Tambahan/Alokasi Masuk,
+  Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa, dan
+  persentase, pembukuan tiap kebutuhan, serta RAB pembentuk
+  terpakai) dengan cetak PDF/Excel mengikuti filter, Kelola
+  Pengguna, Laporan. Terpakai per kebutuhan dihitung dari
+  kelompok item RAB terverifikasi yang cocok dengan nama
+  kebutuhan; item yang tidak cocok dialokasikan proporsional
+  terhadap sisa anggaran kebutuhan, dan totalnya sama persis
+  dengan total terpakai kegiatannya. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
 - Waka: Dashboard (maksimal 3 notifikasi terbaru belum dibaca: RAB
@@ -145,7 +152,9 @@ memberi label jujur di halamannya.
   di dalam rincian tiap kegiatan, Perencanaan Anggaran per kegiatan per
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
   Anggaran sesudah pagu disetujui), Verifikasi RAB (daftar pengajuan
-  guru bidangnya beserta detail verifikasinya), Laporan. Bidang
+  guru bidangnya beserta detail verifikasinya), Rincian Anggaran
+  bidangnya sendiri dengan tabel per kebutuhan dan pembukuan yang
+  sama seperti Bendahara, Laporan. Bidang
   mengikuti profil akun yang login; Waka menyusun
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
@@ -160,8 +169,9 @@ memberi label jujur di halamannya.
   dibaca: pagu dan tambahan pagu menunggu verifikasi; halaman
   Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
   (pagu awal dan Verifikasi Tambahan Pagu terpisah), Rincian Anggaran
-  (sebelumnya Monitoring RAB; ringkasan total semua bidang dan
-  daftar pengajuan RAB Lihat/Cetak),
+  (sebelumnya Monitoring RAB; ringkasan total semua bidang, tabel
+  per kebutuhan dengan kolom alokasi dan pembukuan yang sama
+  seperti Bendahara, dan daftar pengajuan RAB Lihat/Cetak),
   Notifikasi, Laporan. Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.

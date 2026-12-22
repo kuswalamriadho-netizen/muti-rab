@@ -132,3 +132,147 @@ describe("filter Rincian Anggaran", () => {
       "Humas").map((r) => r.idRAB)).toEqual([2]);
   });
 });
+
+import {
+  rincianKebutuhanKegiatan, totalRincianKebutuhan,
+} from "@/lib/rincian-anggaran";
+import type { PembukuanKegiatan } from "@/lib/types";
+
+describe("rincian anggaran per kebutuhan", () => {
+  const magang: KegiatanAlokasiPagu = {
+    idKegiatan: 1, bidang: "Humas", statusPagu: "Disetujui",
+    namaKegiatan: "Kegiatan Magang", semester: "Ganjil", urutan: 1,
+    anggaranAwalKegiatan: 12000000, anggaranKegiatan: 11000000,
+    totalTerpakaiKegiatan: 950000, sisaAnggaranKegiatan: 10050000,
+    rincian: [
+      { kebutuhan: "Transportasi", jumlahAnggaran: 1000000 },
+      { kebutuhan: "Konsumsi", jumlahAnggaran: 1000000 },
+      { kebutuhan: "ATK", jumlahAnggaran: 5000000 },
+      { kebutuhan: "Dokumentasi", jumlahAnggaran: 5000000 },
+    ],
+  };
+  const pembukuan: PembukuanKegiatan[] = [
+    { idPembukuan: "pengalihan-keluar-1", jenis: "Pengalihan Keluar",
+      keterangan: "Pengalihan ke Buka Bersama", alasan: "Kelebihan",
+      tanggal: "2026-12-21T10:00:00+00:00", jumlah: -1000000 },
+    { idPembukuan: "tambahan-1", jenis: "Tambahan Disetujui",
+      keterangan: "Tambahan anggaran disetujui Kepala Sekolah",
+      alasan: "Transportasi naik", tanggal: "2026-12-21T12:00:00+00:00",
+      jumlah: 500000,
+      rincianPembukuan: [{ kebutuhan: "Transportasi", sebelum: 1000000,
+        perubahan: 500000, sesudah: 1500000 }] },
+    { idPembukuan: "pengalihan-keluar-2", jenis: "Pengalihan Keluar",
+      keterangan: "Pengalihan Transportasi ke Spanduk Buka Bersama",
+      alasan: "Spanduk kurang", tanggal: "2026-12-21T14:00:00+00:00",
+      jumlah: -500000,
+      rincianPembukuan: [{ kebutuhan: "Transportasi", sebelum: 1500000,
+        perubahan: -500000, sesudah: 1000000 }] },
+  ];
+  const rab = (idRAB: number, totalBiaya: number,
+    detail: PengajuanRAB["detail"]): PengajuanRAB => ({
+    idRAB, kodeRAB: `RAB-${idRAB}`, judulKegiatan: "Tes",
+    unitJurusan: "-", kategori: "-", tahunAnggaran: "2026/2027",
+    bidang: "Humas", pengaju: "Guru", tanggalPengajuan: "2026-12-21",
+    status: "Terverifikasi", totalBiaya, catatanWaka: "",
+    idKegiatanSumber: 1, detail,
+  });
+  const item = (kelompok: string, subtotal: number) => ({
+    idDetail: 1, kelompok, uraian: kelompok, volume: 1,
+    satuan: "Paket", hargaSatuan: subtotal, subtotal,
+  });
+
+  it("kolom alokasi dan pembukuan Transportasi sesuai rumus", () => {
+    const hasil = rincianKebutuhanKegiatan(magang, pembukuan, [
+      rab(1, 750000, [item("Transportasi", 100000),
+        item("Konsumsi", 250000), item("Bahan", 400000)]),
+      rab(2, 200000, [item("Transportasi", 200000)]),
+    ]);
+    const transportasi = hasil.find((r) => r.kebutuhan === "Transportasi")!;
+    expect(transportasi.anggaranAwal).toBe(1000000);
+    expect(transportasi.tambahanMasuk).toBe(500000);
+    expect(transportasi.pengalihanKeluar).toBe(500000);
+    expect(transportasi.anggaranSekarang).toBe(1000000);
+    expect(transportasi.pembukuan.map((p) => p.saldo))
+      .toEqual([1500000, 1000000]);
+    expect(transportasi.pembukuan[1].keterangan)
+      .toContain("ke Spanduk Buka Bersama");
+    // Kelompok cocok dibebankan langsung: Transportasi 300rb,
+    // Konsumsi 250rb; Bahan 400rb tidak cocok, proporsional.
+    expect(transportasi.terpakai).toBeGreaterThan(300000);
+    const total = totalRincianKebutuhan(hasil);
+    expect(total.anggaranSekarang).toBe(magang.anggaranKegiatan);
+    expect(total.terpakai).toBe(magang.totalTerpakaiKegiatan);
+    expect(total.sisa).toBe(magang.sisaAnggaranKegiatan);
+    expect(total.anggaranAwal + total.tambahanMasuk
+      - total.pengalihanKeluar).toBe(total.anggaranSekarang);
+    // Pengalihan lama tanpa rincian tampil sebagai penyesuaian.
+    const penyesuaian = hasil.find(
+      (r) => r.kebutuhan.includes("Penyesuaian"))!;
+    expect(penyesuaian.pengalihanKeluar).toBe(1000000);
+    expect(penyesuaian.anggaranSekarang).toBe(-1000000);
+    expect(penyesuaian.terpakai).toBe(0);
+  });
+
+  it("terpakai kelompok cocok dibatasi anggaran kebutuhan", () => {
+    const buka: KegiatanAlokasiPagu = {
+      idKegiatan: 2, bidang: "Humas", statusPagu: "Disetujui",
+      namaKegiatan: "Buka Bersama", semester: "Ganjil", urutan: 2,
+      anggaranKegiatan: 5000000, totalTerpakaiKegiatan: 550000,
+      sisaAnggaranKegiatan: 4450000,
+      rincian: [
+        { kebutuhan: "Konsumsi", jumlahAnggaran: 1000000 },
+        { kebutuhan: "Spanduk", jumlahAnggaran: 1000000 },
+        { kebutuhan: "Pemateri", jumlahAnggaran: 2000000 },
+      ],
+    };
+    const hasil = rincianKebutuhanKegiatan(buka, [
+      { idPembukuan: "pengalihan-masuk-2", jenis: "Pengalihan Masuk",
+        keterangan: "Pengalihan Spanduk dari Transportasi Kegiatan Magang",
+        alasan: "Spanduk kurang", tanggal: "2026-12-21T14:00:00+00:00",
+        jumlah: 500000,
+        rincianPembukuan: [{ kebutuhan: "Spanduk", sebelum: 500000,
+          perubahan: 500000, sesudah: 1000000 }] },
+      { idPembukuan: "pengalihan-masuk-1", jenis: "Pengalihan Masuk",
+        keterangan: "Pengalihan dari Kegiatan Magang", alasan: "Kelebihan",
+        tanggal: "2026-12-21T10:00:00+00:00", jumlah: 1000000 },
+    ], [{ ...rab(3, 550000, [item("Konsumsi", 550000)]),
+      idKegiatanSumber: 2 }]);
+    const spanduk = hasil.find((r) => r.kebutuhan === "Spanduk")!;
+    expect(spanduk.anggaranAwal).toBe(500000);
+    expect(spanduk.tambahanMasuk).toBe(500000);
+    expect(spanduk.anggaranSekarang).toBe(1000000);
+    const konsumsi = hasil.find((r) => r.kebutuhan === "Konsumsi")!;
+    expect(konsumsi.terpakai).toBe(550000);
+    expect(konsumsi.sisa).toBe(450000);
+    const total = totalRincianKebutuhan(hasil);
+    expect(total.anggaranSekarang).toBe(5000000);
+    expect(total.terpakai).toBe(550000);
+    expect(total.sisa).toBe(4450000);
+    for (const r of hasil)
+      expect(r.anggaranAwal + r.tambahanMasuk - r.pengalihanKeluar)
+        .toBe(r.anggaranSekarang);
+  });
+
+  it("kebutuhan habis dialihkan tetap tampil anggaran sekarang nol", () => {
+    const kegiatan: KegiatanAlokasiPagu = {
+      idKegiatan: 3, bidang: "Humas", statusPagu: "Disetujui",
+      namaKegiatan: "Publikasi PPDB", semester: "Genap", urutan: 3,
+      anggaranKegiatan: 3000000, totalTerpakaiKegiatan: 0,
+      sisaAnggaranKegiatan: 3000000,
+      rincian: [{ kebutuhan: "Iklan Media Sosial", jumlahAnggaran: 3000000 }],
+    };
+    const hasil = rincianKebutuhanKegiatan(kegiatan, [
+      { idPembukuan: "pengalihan-keluar-3", jenis: "Pengalihan Keluar",
+        keterangan: "Pengalihan Cetak Spanduk ke Iklan Media Sosial",
+        alasan: "Pindah media", tanggal: "2026-12-22T10:00:00+00:00",
+        jumlah: -1000000,
+        rincianPembukuan: [{ kebutuhan: "Cetak Spanduk", sebelum: 1000000,
+          perubahan: -1000000, sesudah: 0 }] },
+    ], []);
+    const spanduk = hasil.find((r) => r.kebutuhan === "Cetak Spanduk")!;
+    expect(spanduk.anggaranAwal).toBe(1000000);
+    expect(spanduk.pengalihanKeluar).toBe(1000000);
+    expect(spanduk.anggaranSekarang).toBe(0);
+    expect(totalRincianKebutuhan(hasil).anggaranSekarang).toBe(3000000);
+  });
+});
