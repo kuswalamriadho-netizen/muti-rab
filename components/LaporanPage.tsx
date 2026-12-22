@@ -7,6 +7,9 @@
 // (dijaga RLS database) dan tanpa nominal pagu. Monitoring RAB
 // peran non-Staf tidak menampilkan Draft. Cetak per RAB di tiap
 // baris, Cetak Semua RAB dan Export Excel mengikuti filter.
+// Kolom Aksi (Lihat Rincian + Cetak) menempel di kanan tabel agar
+// selalu terlihat untuk semua peran, termasuk Waka yang punya
+// kolom Catatan Waka tambahan.
 //
 // Cetak/export terkunci selama pengajuan/pejabat dimuat. Peringatan
 // parsial dari lib data ditampilkan; cetak terkunci bila nama
@@ -899,23 +902,23 @@ export default function LaporanPage({
             </p>
           </>
         ) : null}
-        <Tabel kolom={kolom}>
+        <Tabel kolom={kolom} aksiMenempel={bolehCetak}>
           {hasil.length === 0 ? <BarisKosong kolom={kolom.length} pesan={pesanKosong} /> : null}
           {hasil.map((r) => {
             const alasanBaris = alasanCetakBaris(r);
             return (
-            <tr key={r.idRAB}>
+            <tr key={r.idRAB} className="group">
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
               <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
               {tampilkanBidang ? <td>{r.bidang}</td> : null}
               {peran === "Staf/Guru" ? null : <td>{r.pengaju}</td>}
-              <td>{r.kegiatanSumber ? `${r.kegiatanSumber} (${r.semesterKegiatanSumber ?? "-"})` : "-"}</td>
+              <td className="max-w-[210px]">{r.kegiatanSumber ? `${r.kegiatanSumber} (${r.semesterKegiatanSumber ?? "-"})` : "-"}</td>
               <td className="whitespace-nowrap">{formatTanggal(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
               <td><BadgeStatus status={r.status} /></td>
-              {tampilkanCatatan ? <td className="min-w-[180px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td> : null}
+              {tampilkanCatatan ? <td className="min-w-[130px] max-w-[220px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td> : null}
               {bolehCetak ? (
-                <td className="no-print whitespace-nowrap">
+                <td className="no-print sticky right-0 z-[5] whitespace-nowrap bg-white shadow-[-10px_0_14px_-10px_rgba(6,57,43,0.35)] group-hover:bg-[#F2F8F4]">
                   <span className="flex flex-wrap gap-1.5">
                     {monitoring ? (
                       <button type="button"

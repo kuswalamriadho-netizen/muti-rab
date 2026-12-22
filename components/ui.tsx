@@ -227,10 +227,15 @@ export function ProgressPagu({ persen, label = "Persentase anggaran terpakai" }:
   );
 }
 
-export function Tabel({ kolom, children, caption }: {
+export function Tabel({ kolom, children, caption, aksiMenempel = false }: {
   kolom: string[]; children: ReactNode;
   /** Keterangan tabel untuk pembaca layar; bawaan menyebut kolomnya. */
   caption?: string;
+  /** Kolom Aksi menempel di kanan agar tombolnya selalu terlihat
+   *  walau tabel digeser mendatar (mis. Monitoring RAB Waka yang
+   *  punya kolom Catatan Waka tambahan). Sel Aksi di baris harus
+   *  diberi kelas sticky yang sama oleh pemanggil. */
+  aksiMenempel?: boolean;
 }) {
   const keterangan = caption ?? `Tabel data dengan kolom ${kolom.join(", ")}`;
   return (
@@ -241,7 +246,7 @@ export function Tabel({ kolom, children, caption }: {
         <thead>
           <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
             {kolom.map((k, i) => (
-              <th key={`${k}-${i}`} scope="col" className={`border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold ${k === "Aksi" ? "no-print" : ""}`}>{k}</th>
+              <th key={`${k}-${i}`} scope="col" className={`border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold ${k === "Aksi" ? "no-print" : ""} ${aksiMenempel && k === "Aksi" ? "sticky right-0 z-10 bg-[#EAF4EE] shadow-[-10px_0_14px_-10px_rgba(6,57,43,0.35)]" : ""}`}>{k}</th>
             ))}
           </tr>
         </thead>
