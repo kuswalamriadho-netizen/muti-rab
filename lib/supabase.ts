@@ -49,8 +49,13 @@ const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const supabase: SupabaseClient | null =
   url && publishableKey
     ? createClient(url, publishableKey, {
+        // Refresh token dikoordinasikan lib/auth.ts antar-tab
+        // (kunci + BroadcastChannel). autoRefreshToken bawaan di
+        // tiap tab dapat memakai refresh token lama yang sama
+        // (terutama sessionStorage hasil duplikasi tab) sehingga
+        // sesi sah tercabut dan pengguna keluar saat pindah tab.
         auth: { storage: penyimpananSesi, persistSession: true,
-          autoRefreshToken: true, detectSessionInUrl: false },
+          autoRefreshToken: false, detectSessionInUrl: false },
       })
     : null;
 

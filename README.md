@@ -433,6 +433,15 @@ muti-rab-frontend/
   kata sandi lewat API server, sesi lama dicabut, dan pengguna
   masuk lagi dengan kata sandi baru. Admin tetap pihak tepercaya
   penuh karena menentukan kata sandi awal/reset sementara.
+- **Keluar sendiri saat pindah tab (401)** Jalankan seluruh
+  `Perbaikan_Sesi_Pindah_Tab_MUTI-RAB.sql` (SQL 27) sesudah SQL 26,
+  lalu pull frontend terbaru dan mulai ulang server. SQL 27
+  mengakui sesi sah yang dibuat sesaat sebelum penanda
+  `sesi_berlaku_sejak` (mis. sesi Admin yang mengganti kata sandi
+  awal) selama tokennya masih berlaku dan sesinya belum dicabut;
+  sesi yang sudah dicabut tetap ditolak. Frontend menyegarkan
+  token terkoordinasi antar-tab dan gangguan sesaat saat fokus
+  tidak lagi mengeluarkan pengguna.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API

@@ -6,7 +6,7 @@
 // bidang akun yang login tanpa hardcode bidang tertentu.
 
 import { useEffect, useState } from "react";
-import { ambilProfilLogin, periksaSesiLogin, type ProfilLogin } from "./auth";
+import { ambilProfilLogin, periksaSesiLoginHasil, type ProfilLogin } from "./auth";
 import { DAFTAR_BIDANG } from "./data";
 import type { Bidang } from "./types";
 
@@ -15,10 +15,12 @@ export function useProfilLogin(): ProfilLogin | null {
   useEffect(() => {
     let aktif = true;
     setProfil(ambilProfilLogin());
-    periksaSesiLogin().then((segar) => { if (aktif) setProfil(segar); });
-    const fokus = () => periksaSesiLogin().then((segar) => {
-      if (aktif) setProfil(segar);
+    const periksa = () => periksaSesiLoginHasil().then((hasil) => {
+      if (!aktif || hasil.status === "gangguan") return;
+      setProfil(hasil.status === "sah" ? hasil.profil : null);
     });
+    void periksa();
+    const fokus = () => { void periksa(); };
     window.addEventListener("focus", fokus);
     return () => { aktif = false; window.removeEventListener("focus", fokus); };
   }, []);

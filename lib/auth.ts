@@ -14,9 +14,8 @@
 
 import {
   emailDariUsername,
-  iatDariToken,
   peranDariRoleDb,
-  sesiPerluDisegarkan,
+  tokenPerluDisegarkan,
   roleDbValid,
   tujuanDariRoleDb,
   type ProfilLogin,
@@ -29,6 +28,95 @@ export type { ProfilLogin, RoleDb } from "./auth-logika";
 export { inisialDariNama, labelPeranProfil } from "./auth-logika";
 
 const KUNCI_PROFIL = "muti-rab-profil-login";
+
+// --- Koordinasi sesi antar-tab -------------------------------------
+// Tiap tab dapat mempunyai salinan sessionStorage sendiri (tab hasil
+// duplikasi). Tanpa koordinasi, dua tab menyegarkan refresh token
+// yang sama; pemakaian ulang token lama dapat mencabut sesi sah
+// sehingga pengguna terlempar 401 hanya karena pindah tab. Karena
+// itu refresh hanya dilakukan pemegang kunci antar-tab dan hasilnya
+// disiarkan ke tab lain lewat BroadcastChannel.
+type PesanSesi =
+  | { jenis: "sesi-baru"; accessToken: string; refreshToken: string;
+      expiresAt: number }
+  | { jenis: "keluar" };
+let saluranSesi: BroadcastChannel | null = null;
+let menerapkanSesiLain = false;
+function siapkanSaluranSesi(): void {
+  if (saluranSesi || typeof window === "undefined"
+      || typeof BroadcastChannel === "undefined" || !supabase) return;
+  saluranSesi = new BroadcastChannel("muti-rab-sesi");
+  saluranSesi.onmessage = (event: MessageEvent<PesanSesi>) => {
+    const pesan = event.data;
+    if (!pesan || menerapkanSesiLain) return;
+    if (pesan.jenis === "keluar") {
+      hapusProfilLogin();
+      bersihCachePagu();
+      void supabase!.auth.signOut({ scope: "local" }).catch(() => {});
+      return;
+    }
+    void (async () => {
+      const { data } = await supabase!.auth.getSession();
+      const sekarang = data.session?.expires_at ?? 0;
+      if (pesan.expiresAt <= sekarang) return;
+      menerapkanSesiLain = true;
+      try {
+        await supabase!.auth.setSession({
+          access_token: pesan.accessToken,
+          refresh_token: pesan.refreshToken,
+        });
+      } catch { /* tab ini memeriksa ulang saat fokus */ }
+      menerapkanSesiLain = false;
+    })();
+  };
+}
+function siarkanSesi(session: {
+  access_token: string; refresh_token: string; expires_at?: number;
+} | null): void {
+  siapkanSaluranSesi();
+  if (!session || !saluranSesi) return;
+  saluranSesi.postMessage({
+    jenis: "sesi-baru", accessToken: session.access_token,
+    refreshToken: session.refresh_token,
+    expiresAt: session.expires_at ?? 0,
+  } satisfies PesanSesi);
+}
+type HasilSegarkan = "cukup" | "disegarkan" | "tidak-ada"
+  | "tidak-sah" | "gangguan";
+async function segarkanTokenTerkoordinasi(
+  paksa = false,
+): Promise<HasilSegarkan> {
+  if (!supabase) return "gangguan";
+  siapkanSaluranSesi();
+  const kerja = async (): Promise<HasilSegarkan> => {
+    const { data, error } = await supabase!.auth.getSession();
+    if (error) return "gangguan";
+    if (!data.session) return "tidak-ada";
+    if (!paksa && !tokenPerluDisegarkan(
+      data.session.expires_at, Math.floor(Date.now() / 1000))) {
+      return "cukup";
+    }
+    const { data: baru, error: errorSegarkan } =
+      await supabase!.auth.refreshSession();
+    if (errorSegarkan || !baru.session) {
+      const pesan = (errorSegarkan?.message ?? "").toLowerCase();
+      return /invalid|revoked|reuse|not found|expired/.test(pesan)
+        ? "tidak-sah" : "gangguan";
+    }
+    siarkanSesi(baru.session);
+    return "disegarkan";
+  };
+  try {
+    const kunci = (navigator as Navigator & {
+      locks?: { request<T>(nama: string, cb: () => Promise<T>): Promise<T> };
+    }).locks;
+    return kunci
+      ? await kunci.request("muti-rab-segarkan-token", kerja)
+      : await kerja();
+  } catch {
+    return "gangguan";
+  }
+}
 
 export type HasilMasuk =
   | { berhasil: true; profil: ProfilLogin; tujuan: string }
@@ -113,6 +201,8 @@ export function hapusProfilLogin(): void {
 
 /** Tutup sesi Supabase dan bersihkan profil tersimpan. */
 export async function keluar(): Promise<void> {
+  siapkanSaluranSesi();
+  saluranSesi?.postMessage({ jenis: "keluar" } satisfies PesanSesi);
   hapusProfilLogin();
   bersihCachePagu();
   if (!supabase) return;
@@ -212,52 +302,125 @@ export async function masuk(
   }
 
   simpanProfilLogin(profil);
+  siarkanSesi(sesi.session);
   return { berhasil: true, profil,
     tujuan: profil.wajibGantiSandi
       ? "/ganti-kata-sandi" : tujuanDariRoleDb(profil.role) };
 }
 
+export type HasilPeriksaSesi =
+  | { status: "sah"; profil: ProfilLogin }
+  | { status: "tidak-sah" }
+  | { status: "gangguan" };
+
+let pemeriksaanBerjalan: Promise<HasilPeriksaSesi> | null = null;
+
 /**
- * Periksa sesi yang sedang berjalan untuk route guard: pengguna harus
- * benar-benar terautentikasi di Supabase Auth (getUser memvalidasi
- * token ke server), profilnya ada di tabel pengguna, dan akunnya
- * aktif. Mengembalikan profil segar dari database (sekaligus
- * menyegarkan salinan localStorage), atau null bila tidak lolos.
+ * Periksa sesi berjalan dengan membedakan tiga hasil:
+ * - "sah": token, profil aktif, dan sesi_saya_sah lolos;
+ * - "tidak-sah": sesi memang tidak ada/dicabut/akun nonaktif,
+ *   barulah pengguna dikeluarkan;
+ * - "gangguan": jaringan/RPC sesaat gagal. Hasil ini TIDAK boleh
+ *   mengeluarkan pengguna yang sedang membuka halaman; pemanggil
+ *   mempertahankan tampilan dan mencoba lagi. Inilah yang mencegah
+ *   401 hanya karena pindah tab/fokus kembali.
+ * Pemeriksaan bersamaan (fokus + visibility + TOKEN_REFRESHED)
+ * digabung menjadi satu (single-flight).
  */
-export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
-  if (!supabase) return null;
+export function periksaSesiLoginHasil(): Promise<HasilPeriksaSesi> {
+  if (pemeriksaanBerjalan) return pemeriksaanBerjalan;
+  pemeriksaanBerjalan = periksaSesiSekali().finally(() => {
+    pemeriksaanBerjalan = null;
+  });
+  return pemeriksaanBerjalan;
+}
+
+async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
+  if (!supabase) return { status: "gangguan" };
   try {
-    const { data: penggunaAuth, error: errorAuth } =
+    const segarkan = await segarkanTokenTerkoordinasi();
+    if (segarkan === "tidak-ada") return { status: "tidak-sah" };
+    if (segarkan === "gangguan") return { status: "gangguan" };
+    if (segarkan === "tidak-sah") {
+      await keluar();
+      return { status: "tidak-sah" };
+    }
+    let { data: penggunaAuth, error: errorAuth } =
       await supabase.auth.getUser();
-    if (errorAuth || !penggunaAuth.user) return null;
-    const bacaProfil = () => supabase!
+    if (errorAuth || !penggunaAuth.user) {
+      const status = (errorAuth as { status?: number } | null)?.status;
+      if (status !== 401 && status !== 403) return { status: "gangguan" };
+      // Token mungkin baru dirotasi tab lain: segarkan terkoordinasi
+      // sekali dan periksa ulang sebelum menyatakan sesi berakhir.
+      const ulang = await segarkanTokenTerkoordinasi(true);
+      if (ulang === "gangguan") return { status: "gangguan" };
+      if (ulang === "tidak-ada" || ulang === "tidak-sah") {
+        await keluar();
+        return { status: "tidak-sah" };
+      }
+      ({ data: penggunaAuth, error: errorAuth } =
+        await supabase.auth.getUser());
+      if (errorAuth || !penggunaAuth.user) {
+        const statusUlang =
+          (errorAuth as { status?: number } | null)?.status;
+        if (statusUlang !== 401 && statusUlang !== 403) {
+          return { status: "gangguan" };
+        }
+        await keluar();
+        return { status: "tidak-sah" };
+      }
+    }
+    const { data: baris, error: errorProfil } = await supabase
       .from("pengguna")
       .select(PILIH_PROFIL)
       .eq("auth_user_id", penggunaAuth.user.id)
       .maybeSingle();
-    const { data: baris, error: errorProfil } = await bacaProfil();
-    if (errorProfil || !baris) return null;
+    if (errorProfil) return { status: "gangguan" };
+    if (!baris) return { status: "tidak-sah" };
     const pengguna = baris as BarisPengguna;
-    if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) return null;
-    // Sesi yang diterbitkan sebelum penanda pencabutan tidak
-    // disembuhkan dengan refresh; pengguna wajib login ulang.
+    if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) {
+      await keluar();
+      return { status: "tidak-sah" };
+    }
     if (!pengguna.wajib_ganti_sandi) {
-      const { data: sesi } = await supabase.auth.getSession();
-      const iat = sesi.session ? iatDariToken(sesi.session.access_token) : null;
-      const { data: sesiSah, error: errorSesiSah } =
+      let { data: sesiSah, error: errorSesiSah } =
         await supabase.rpc("sesi_saya_sah");
-      if ((!errorSesiSah && sesiSah !== true)
-          || sesiPerluDisegarkan(iat, pengguna.sesi_berlaku_sejak)) {
-        await keluar();
-        return null;
+      if (errorSesiSah) return { status: "gangguan" };
+      if (sesiSah !== true) {
+        // Beri satu kesempatan refresh terkoordinasi (token tab ini
+        // mungkin tertinggal rotasi tab lain), lalu periksa ulang.
+        const ulang = await segarkanTokenTerkoordinasi(true);
+        if (ulang === "gangguan") return { status: "gangguan" };
+        if (ulang === "tidak-ada" || ulang === "tidak-sah") {
+          await keluar();
+          return { status: "tidak-sah" };
+        }
+        ({ data: sesiSah, error: errorSesiSah } =
+          await supabase.rpc("sesi_saya_sah"));
+        if (errorSesiSah) return { status: "gangguan" };
+        if (sesiSah !== true) {
+          await keluar();
+          return { status: "tidak-sah" };
+        }
       }
     }
     const profil = profilDariBaris(pengguna);
     simpanProfilLogin(profil);
-    return profil;
+    return { status: "sah", profil };
   } catch {
-    return null;
+    return { status: "gangguan" };
   }
+}
+
+/**
+ * Bentuk lama untuk pemanggil awal halaman: profil bila sah,
+ * null bila tidak sah/gangguan. Pemeriksaan ulang saat fokus
+ * memakai periksaSesiLoginHasil agar gangguan sesaat tidak
+ * mengeluarkan pengguna.
+ */
+export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
+  const hasil = await periksaSesiLoginHasil();
+  return hasil.status === "sah" ? hasil.profil : null;
 }
 
 /**

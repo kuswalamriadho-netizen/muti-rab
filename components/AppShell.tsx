@@ -16,7 +16,7 @@ import {
   inisialDariNama,
   keluar as keluarSupabase,
   labelPeranProfil,
-  periksaSesiLogin,
+  periksaSesiLoginHasil,
   type ProfilLogin,
 } from "@/lib/auth";
 import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
@@ -108,16 +108,29 @@ export default function AppShell({
     : [];
   useEffect(() => {
     let aktif = true;
-    const periksa = () => periksaSesiLogin().then((hasil) => {
+    let timerCobaLagi: ReturnType<typeof setTimeout> | null = null;
+    const periksa = () => periksaSesiLoginHasil().then((hasil) => {
       if (!aktif) return;
-      if (!hasil) { setAkses({ status: "belum-masuk" }); return; }
-      if (hasil.wajibGantiSandi) {
+      if (hasil.status === "gangguan") {
+        // Gangguan sesaat (jaringan/RPC/rotasi token antar-tab)
+        // tidak mengeluarkan pengguna: tampilan dipertahankan dan
+        // pemeriksaan dicoba lagi. Hanya "tidak-sah" yang 401.
+        timerCobaLagi = setTimeout(() => { void periksa(); }, 3000);
+        return;
+      }
+      if (hasil.status === "tidak-sah") {
+        setAkses({ status: "belum-masuk" });
+        return;
+      }
+      const profil = hasil.profil;
+      if (profil.wajibGantiSandi) {
         router.replace("/ganti-kata-sandi");
         return;
       }
       setAkses({
-        status: peranDariRoleDb(hasil.role) === peran ? "diizinkan" : "ditolak",
-        profil: hasil,
+        status: peranDariRoleDb(profil.role) === peran
+          ? "diizinkan" : "ditolak",
+        profil,
       });
     });
     void periksa();
@@ -128,11 +141,22 @@ export default function AppShell({
       }
     });
     const fokus = () => { void periksa(); };
+    const saatTerlihat = () => {
+      if (document.visibilityState === "visible") void periksa();
+    };
     window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", saatTerlihat);
+    // Refresh token kini terkoordinasi antar-tab (bukan
+    // autoRefreshToken tiap tab), jadi periksa berkala agar token
+    // disegarkan sebelum kedaluwarsa walau halaman lama terbuka.
+    const berkala = setInterval(() => { void periksa(); }, 4 * 60 * 1000);
     return () => {
       aktif = false;
+      if (timerCobaLagi) clearTimeout(timerCobaLagi);
+      clearInterval(berkala);
       langganan?.data.subscription.unsubscribe();
       window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", saatTerlihat);
     };
   }, [peran, router, pathname]);
   useEffect(() => {

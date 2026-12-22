@@ -140,6 +140,19 @@ export function sesiPerluDisegarkan(
   return iatToken < Math.floor(penanda / 1000);
 }
 
+/**
+ * Token perlu disegarkan terkoordinasi bila masa berlakunya
+ * tinggal <= 90 detik (atau sudah lewat). expiresAt dalam detik
+ * epoch seperti Session.expires_at Supabase.
+ */
+export function tokenPerluDisegarkan(
+  expiresAt: number | null | undefined,
+  sekarangDetik: number,
+): boolean {
+  if (!expiresAt) return true;
+  return expiresAt - sekarangDetik <= 90;
+}
+
 /** Ambil iat (detik) dari JWT tanpa memverifikasi tanda tangan. */
 export function iatDariToken(token: string): number | null {
   try {

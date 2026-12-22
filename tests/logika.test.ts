@@ -4,7 +4,8 @@ import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import {
   emailDariUsername, iatDariToken, peranDariRoleDb, roleDbDariPeran,
-  roleDbValid, sesiPerluDisegarkan, tujuanDariRoleDb,
+  roleDbValid, sesiPerluDisegarkan, tokenPerluDisegarkan,
+  tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import {
   namaFileExcelRincianAnggaran, tanggalExcel, teksExcelAman,
@@ -61,6 +62,12 @@ describe("username dan Excel", () => {
       .toString("base64url")}.y`;
     expect(iatDariToken(token)).toBe(1797957660);
     expect(iatDariToken("bukan-token")).toBeNull();
+  });
+  it("token disegarkan terkoordinasi menjelang kedaluwarsa", () => {
+    expect(tokenPerluDisegarkan(1000, 800)).toBe(false);
+    expect(tokenPerluDisegarkan(1000, 910)).toBe(true);
+    expect(tokenPerluDisegarkan(1000, 1001)).toBe(true);
+    expect(tokenPerluDisegarkan(null, 800)).toBe(true);
   });
   it("tanggal Excel memakai tanggal WIB tengah hari UTC", () => {
     expect(tanggalExcel("2026-12-21T18:30:00+00:00").toISOString())
