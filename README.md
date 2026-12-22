@@ -456,6 +456,18 @@ muti-rab-frontend/
   di PostgreSQL hanya true bila semua kolom terisi; profil dengan
   kolom kosong (mis. bidang Admin) selalu false. SQL 29 memeriksa
   `(profil_saat_ini()).id_pengguna is not null`.
+- **Dashboard angka strip, pagu kosong, nama pengaju/kegiatan
+  sumber belum terbaca** Jalankan seluruh
+  `Perbaikan_RPC_Baca_MUTI-RAB.sql` (SQL 30) sesudah SQL 29,
+  lalu muat ulang dashboard (pull frontend tidak wajib untuk
+  perbaikan ini). Penyebabnya empat fungsi baca SQL 26
+  (`ambil_pagu_saya`, `ambil_pejabat_tanda_tangan`,
+  `ambil_kegiatan_sumber_saya`, `ambil_nama_pengaju`) ditulis
+  PL/pgSQL `RETURN QUERY` dengan kolom hasil `text`, sedangkan
+  kolom tabel asalnya `varchar`; PostgreSQL menolaknya dengan
+  "structure of query does not match function result type",
+  jadi setiap panggilan RPC itu selalu error. SQL 30 memberi
+  cast eksplisit `::text` pada semua kolom hasil.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API
