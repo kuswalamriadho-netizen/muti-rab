@@ -26,14 +26,20 @@ export function aturIngatSaya(ingat: boolean): void {
 const penyimpananSesi = {
   getItem(kunci: string): string | null {
     try {
-      return (ingatSayaAktif() ? window.localStorage : window.sessionStorage)
-        .getItem(kunci);
+      // Baca keduanya: bendera global dapat berubah oleh login di
+      // tab lain; sesi tab ini tidak boleh tiba-tiba hilang.
+      return window.localStorage.getItem(kunci)
+        ?? window.sessionStorage.getItem(kunci);
     } catch { return null; }
   },
   setItem(kunci: string, nilai: string): void {
     try {
-      (ingatSayaAktif() ? window.localStorage : window.sessionStorage)
-        .setItem(kunci, nilai);
+      const tujuan = ingatSayaAktif()
+        ? window.localStorage : window.sessionStorage;
+      const lain = ingatSayaAktif()
+        ? window.sessionStorage : window.localStorage;
+      tujuan.setItem(kunci, nilai);
+      lain.removeItem(kunci);
     } catch { /* abaikan */ }
   },
   removeItem(kunci: string): void {

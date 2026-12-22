@@ -4,7 +4,7 @@ import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import {
   emailDariUsername, iatDariToken, peranDariRoleDb, roleDbDariPeran,
-  roleDbValid, sesiPerluDisegarkan, tokenPerluDisegarkan,
+  roleDbValid, sesiPerluDisegarkan, siaranKeluarBerlaku, tokenPerluDisegarkan,
   tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import {
@@ -22,6 +22,14 @@ describe("tahun anggaran Juli-Juni", () => {
   });
   it("Juli memulai tahun ajaran baru", () => {
     expect(tahunAnggaranPada(new Date(2027, 6, 1))).toBe("2027/2028");
+  });
+});
+describe("siaran keluar antar-tab", () => {
+  it("tab lama tidak membunuh login baru", () => {
+    expect(siaranKeluarBerlaku(1000, 2000)).toBe(false);
+    expect(siaranKeluarBerlaku(2000, 2000)).toBe(true);
+    expect(siaranKeluarBerlaku(undefined, 2000)).toBe(false);
+    expect(siaranKeluarBerlaku(1000, undefined)).toBe(true);
   });
 });
 describe("format dan validasi", () => {

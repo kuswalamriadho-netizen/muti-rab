@@ -442,6 +442,12 @@ muti-rab-frontend/
   sesi yang sudah dicabut tetap ditolak. Frontend menyegarkan
   token terkoordinasi antar-tab dan gangguan sesaat saat fokus
   tidak lagi mengeluarkan pengguna.
+- **Sudah login malah 401** Jalankan seluruh
+  `Perbaikan_Login_Sesi_MUTI-RAB.sql` (SQL 28) sesudah SQL 27,
+  lalu pull frontend terbaru, mulai ulang server, dan masuk lagi.
+  SQL 28 menormalkan penanda sesi masa depan dan memberi toleransi
+  selisih jam; frontend tidak lagi menyiarkan pembersihan sesi tab
+  lama ke login baru di tab lain.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API

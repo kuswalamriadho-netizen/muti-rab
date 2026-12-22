@@ -15,6 +15,7 @@
 import {
   emailDariUsername,
   peranDariRoleDb,
+  siaranKeluarBerlaku,
   tokenPerluDisegarkan,
   roleDbValid,
   tujuanDariRoleDb,
@@ -39,7 +40,7 @@ const KUNCI_PROFIL = "muti-rab-profil-login";
 type PesanSesi =
   | { jenis: "sesi-baru"; accessToken: string; refreshToken: string;
       expiresAt: number }
-  | { jenis: "keluar" };
+  | { jenis: "keluar"; expiresAt?: number };
 let saluranSesi: BroadcastChannel | null = null;
 let menerapkanSesiLain = false;
 function siapkanSaluranSesi(): void {
@@ -50,9 +51,16 @@ function siapkanSaluranSesi(): void {
     const pesan = event.data;
     if (!pesan || menerapkanSesiLain) return;
     if (pesan.jenis === "keluar") {
-      hapusProfilLogin();
-      bersihCachePagu();
-      void supabase!.auth.signOut({ scope: "local" }).catch(() => {});
+      void (async () => {
+        const { data } = await supabase!.auth.getSession();
+        // Tab lama yang sesinya berakhir tidak boleh mengeluarkan
+        // login baru di tab ini.
+        if (!siaranKeluarBerlaku(pesan.expiresAt,
+          data.session?.expires_at)) return;
+        hapusProfilLogin();
+        bersihCachePagu();
+        await supabase!.auth.signOut({ scope: "local" }).catch(() => {});
+      })();
       return;
     }
     void (async () => {
@@ -165,8 +173,8 @@ export function simpanProfilLogin(profil: ProfilLogin): void {
 /** Baca profil login tersimpan; null bila belum login / datanya rusak. */
 export function ambilProfilLogin(): ProfilLogin | null {
   try {
-    const mentah = (ingatSayaAktif()
-      ? window.localStorage : window.sessionStorage).getItem(KUNCI_PROFIL);
+    const mentah = window.localStorage.getItem(KUNCI_PROFIL)
+      ?? window.sessionStorage.getItem(KUNCI_PROFIL);
     if (!mentah) return null;
     const data = JSON.parse(mentah) as Partial<ProfilLogin>;
     if (
@@ -200,9 +208,16 @@ export function hapusProfilLogin(): void {
 }
 
 /** Tutup sesi Supabase dan bersihkan profil tersimpan. */
-export async function keluar(): Promise<void> {
-  siapkanSaluranSesi();
-  saluranSesi?.postMessage({ jenis: "keluar" } satisfies PesanSesi);
+export async function keluar(siarkanKeTabLain = false): Promise<void> {
+  // Hanya klik Keluar eksplisit yang disiarkan. Pembersihan sesi
+  // tidak sah di tab lama tidak boleh membunuh login baru tab lain.
+  if (siarkanKeTabLain) {
+    siapkanSaluranSesi();
+    const { data } = supabase
+      ? await supabase.auth.getSession() : { data: { session: null } };
+    saluranSesi?.postMessage({ jenis: "keluar",
+      expiresAt: data.session?.expires_at ?? 0 } satisfies PesanSesi);
+  }
   hapusProfilLogin();
   bersihCachePagu();
   if (!supabase) return;
@@ -301,6 +316,20 @@ export async function masuk(
     );
   }
 
+  if (!profil.wajibGantiSandi) {
+    let { data: sesiSah, error: errorSesiSah } =
+      await supabase.rpc("sesi_saya_sah");
+    if (!errorSesiSah && sesiSah !== true) {
+      await segarkanTokenTerkoordinasi(true);
+      ({ data: sesiSah, error: errorSesiSah } =
+        await supabase.rpc("sesi_saya_sah"));
+    }
+    if (errorSesiSah || sesiSah !== true) {
+      return tolak(
+        "Login berhasil, tetapi sesi ditolak database. " +
+        "Jalankan SQL 28 Perbaikan Login Sesi, lalu masuk lagi.");
+    }
+  }
   simpanProfilLogin(profil);
   siarkanSesi(sesi.session);
   return { berhasil: true, profil,
@@ -314,6 +343,7 @@ export type HasilPeriksaSesi =
   | { status: "gangguan" };
 
 let pemeriksaanBerjalan: Promise<HasilPeriksaSesi> | null = null;
+let sesiDitolakBeruntun = 0;
 
 /**
  * Periksa sesi berjalan dengan membedakan tiga hasil:
@@ -399,11 +429,14 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
           await supabase.rpc("sesi_saya_sah"));
         if (errorSesiSah) return { status: "gangguan" };
         if (sesiSah !== true) {
+          sesiDitolakBeruntun += 1;
+          if (sesiDitolakBeruntun < 3) return { status: "gangguan" };
           await keluar();
           return { status: "tidak-sah" };
         }
       }
     }
+    sesiDitolakBeruntun = 0;
     const profil = profilDariBaris(pengguna);
     simpanProfilLogin(profil);
     return { status: "sah", profil };

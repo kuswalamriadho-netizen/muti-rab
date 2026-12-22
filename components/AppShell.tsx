@@ -178,7 +178,7 @@ export default function AppShell({
     };
   }, [menuTerbuka]);
   const keluar = async () => {
-    await keluarSupabase();
+    await keluarSupabase(true);
     router.push("/");
   };
 

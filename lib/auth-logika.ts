@@ -165,3 +165,13 @@ export function iatDariToken(token: string): number | null {
     return null;
   }
 }
+
+/** Siaran keluar tab lama tidak boleh membunuh login yang lebih baru. */
+export function siaranKeluarBerlaku(
+  expiresPesan: number | null | undefined,
+  expiresSendiri: number | null | undefined,
+): boolean {
+  if (!expiresSendiri) return true;
+  if (!expiresPesan) return false;
+  return expiresSendiri <= expiresPesan;
+}
