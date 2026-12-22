@@ -135,7 +135,8 @@ memberi label jujur di halamannya.
   bidang/semester/jenis anggaran/kegiatan/tahun, tabel per
   kebutuhan dengan kolom Anggaran Awal, Tambahan/Alokasi Masuk,
   Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa, dan
-  persentase, pembukuan tiap kebutuhan, serta RAB pembentuk
+  persentase (nominal Terpakai merah bertanda minus, tombol
+  Rincian membuka perubahan tiap kebutuhan), serta RAB pembentuk
   terpakai) dengan cetak PDF/Excel mengikuti filter, Kelola
   Pengguna, Laporan. Terpakai per kebutuhan dihitung dari
   kelompok item RAB terverifikasi yang cocok dengan nama
@@ -153,8 +154,8 @@ memberi label jujur di halamannya.
   semester (termasuk Tambah Kegiatan Baru dan Ajukan Tambahan
   Anggaran sesudah pagu disetujui), Verifikasi RAB (daftar pengajuan
   guru bidangnya beserta detail verifikasinya), Rincian Anggaran
-  bidangnya sendiri dengan tabel per kebutuhan dan pembukuan yang
-  sama seperti Bendahara, Laporan. Bidang
+  bidangnya sendiri dengan tabel per kebutuhan, Terpakai merah
+  minus, dan tombol Rincian yang sama seperti Bendahara, Laporan. Bidang
   mengikuti profil akun yang login; Waka menyusun
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
@@ -170,8 +171,9 @@ memberi label jujur di halamannya.
   Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
   (pagu awal dan Verifikasi Tambahan Pagu terpisah), Rincian Anggaran
   (sebelumnya Monitoring RAB; ringkasan total semua bidang, tabel
-  per kebutuhan dengan kolom alokasi dan pembukuan yang sama
-  seperti Bendahara, dan daftar pengajuan RAB Lihat/Cetak),
+  per kebutuhan dengan kolom alokasi, Terpakai merah minus, dan
+  tombol Rincian yang sama seperti Bendahara, dan daftar
+  pengajuan RAB Lihat/Cetak),
   Notifikasi, Laporan. Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.

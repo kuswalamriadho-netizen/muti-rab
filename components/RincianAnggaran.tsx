@@ -51,6 +51,10 @@ const formatMasuk = (nilai: number) =>
   nilai > 0 ? `+${formatRupiah(nilai).replace("Rp ", "")}` : "—";
 const formatKeluar = (nilai: number) =>
   nilai > 0 ? `−${formatRupiah(nilai).replace("Rp ", "")}` : "—";
+// Terpakai tampil merah bertanda minus seperti Pengalihan Keluar
+// (keputusan Riadho 22 Desember 2026); nol tampil —. Nilai data
+// dan Excel tetap angka positif.
+const formatTerpakai = formatKeluar;
 const formatAngka = (nilai: number) =>
   formatRupiah(nilai).replace("Rp ", "");
 
@@ -306,7 +310,7 @@ export default function RincianAnggaran({
                       <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(r.tambahanMasuk)}</td>
                       <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(r.pengalihanKeluar)}</td>
                       <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.anggaranSekarang)}</td>
-                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.terpakai)}</td>
+                      <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatTerpakai(r.terpakai)}</td>
                       <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(r.sisa)}</td>
                       <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(r.persenTerpakai)}</td>
                     </tr>
@@ -319,7 +323,7 @@ export default function RincianAnggaran({
                     <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(total.tambahanMasuk)}</td>
                     <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(total.pengalihanKeluar)}</td>
                     <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.anggaranSekarang)}</td>
-                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.terpakai)}</td>
+                    <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatTerpakai(total.terpakai)}</td>
                     <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(total.sisa)}</td>
                     <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(total.persenTerpakai)}</td>
                   </tr>
@@ -333,7 +337,7 @@ export default function RincianAnggaran({
             <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatMasuk(totalSemuaKebutuhan.tambahanMasuk)}</td>
             <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatKeluar(totalSemuaKebutuhan.pengalihanKeluar)}</td>
             <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranSekarang)}</td>
-            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.terpakai)}</td>
+            <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatTerpakai(totalSemuaKebutuhan.terpakai)}</td>
             <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.sisa)}</td>
             <td className="whitespace-nowrap border border-black px-2 py-2 text-right tabular-nums">{persenSatuDesimal(totalSemuaKebutuhan.persenTerpakai)}</td>
           </tr></tfoot>
@@ -522,7 +526,7 @@ export default function RincianAnggaran({
                                   <td className="whitespace-nowrap text-right font-bold tabular-nums text-[#0B6B4F]">{formatMasuk(r.tambahanMasuk)}</td>
                                   <td className="whitespace-nowrap text-right font-bold tabular-nums text-[#B91C1C]">{formatKeluar(r.pengalihanKeluar)}</td>
                                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatAngka(r.anggaranSekarang)}</td>
-                                  <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(r.terpakai)}</td>
+                                  <td className="whitespace-nowrap text-right font-bold tabular-nums text-[#B91C1C]">{formatTerpakai(r.terpakai)}</td>
                                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatAngka(r.sisa)}</td>
                                   <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(r.persenTerpakai)}</td>
                                   <td>
@@ -530,7 +534,7 @@ export default function RincianAnggaran({
                                       onClick={() => alihkanPembukuan(kunci)}
                                       aria-expanded={iniTerbuka}
                                       className="whitespace-nowrap rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
-                                      {iniTerbuka ? "Tutup" : "Pembukuan"}
+                                      {iniTerbuka ? "Tutup" : "Rincian"}
                                     </button>
                                   </td>
                                 </tr>
@@ -538,7 +542,7 @@ export default function RincianAnggaran({
                                   <tr>
                                     <td colSpan={9} className="bg-[#F7FBF8]">
                                       <p className="mb-2 text-[13px] font-extrabold text-[#0F2E24]">
-                                        Pembukuan {r.kebutuhan} — {k.namaKegiatan}
+                                        Rincian {r.kebutuhan} — {k.namaKegiatan}
                                       </p>
                                       {r.pembukuan.length === 0 ? (
                                         <p className="text-sm text-[#5F7166]">
@@ -581,7 +585,9 @@ export default function RincianAnggaran({
                                           <li className="flex flex-wrap justify-between gap-2 border-t border-[#DCE8DF] pt-2 font-bold text-[#0F2E24]">
                                             <span>Anggaran sekarang • Terpakai • Sisa</span>
                                             <span className="tabular-nums">
-                                              {formatRupiah(r.anggaranSekarang)} • {formatRupiah(r.terpakai)} • {formatRupiah(r.sisa)}
+                                              {formatRupiah(r.anggaranSekarang)} •{" "}
+                                              <span className="text-[#B91C1C]">−{formatRupiah(r.terpakai)}</span>
+                                              {" "}• {formatRupiah(r.sisa)}
                                             </span>
                                           </li>
                                         </ul>
@@ -598,7 +604,7 @@ export default function RincianAnggaran({
                             <td className="whitespace-nowrap text-right tabular-nums text-[#0B6B4F]">{formatMasuk(total.tambahanMasuk)}</td>
                             <td className="whitespace-nowrap text-right tabular-nums text-[#B91C1C]">{formatKeluar(total.pengalihanKeluar)}</td>
                             <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.anggaranSekarang)}</td>
-                            <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.terpakai)}</td>
+                            <td className="whitespace-nowrap text-right tabular-nums text-[#B91C1C]">{formatTerpakai(total.terpakai)}</td>
                             <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(total.sisa)}</td>
                             <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(total.persenTerpakai)}</td>
                             <td />
@@ -613,7 +619,7 @@ export default function RincianAnggaran({
                         <td className="whitespace-nowrap text-right tabular-nums">{formatMasuk(totalSemuaKebutuhan.tambahanMasuk)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{formatKeluar(totalSemuaKebutuhan.pengalihanKeluar)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranSekarang)}</td>
-                        <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.terpakai)}</td>
+                        <td className="whitespace-nowrap text-right tabular-nums text-[#FCA5A5]">{formatTerpakai(totalSemuaKebutuhan.terpakai)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.sisa)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{persenSatuDesimal(totalSemuaKebutuhan.persenTerpakai)}</td>
                         <td />
@@ -623,7 +629,7 @@ export default function RincianAnggaran({
                 </table>
               </div>
               <div className="mt-4 rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-4 py-3.5 text-[13px] text-[#92400E]">
-                <p className="font-extrabold">Catatan metode terpakai per kebutuhan</p>
+                <p className="font-extrabold">Catatan rincian</p>
                 <p className="mt-1">
                   RAB terverifikasi terikat ke kegiatan sumber, bukan
                   langsung ke rincian kebutuhan. Terpakai per kebutuhan
@@ -632,7 +638,7 @@ export default function RincianAnggaran({
                   kebutuhan mana pun dialokasikan proporsional terhadap
                   sisa anggaran kebutuhan. Total terpakai semua kebutuhan
                   sama persis dengan total terpakai kegiatannya. Tombol
-                  Pembukuan membuka tanggal, alasan, rincian asal/tujuan,
+                  Rincian membuka tanggal, alasan, rincian asal/tujuan,
                   jumlah +/−, dan saldo sesudah tiap perubahan. Total
                   pagu bidang tetap saat pengalihan; tambahan yang
                   disetujui menambah total pagu.
