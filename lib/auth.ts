@@ -327,7 +327,7 @@ export async function masuk(
     if (errorSesiSah || sesiSah !== true) {
       return tolak(
         "Login berhasil, tetapi sesi ditolak database. " +
-        "Jalankan SQL 28 Perbaikan Login Sesi, lalu masuk lagi.");
+        "Jalankan SQL 29 Perbaikan Sesi Saya Sah, lalu masuk lagi.");
     }
   }
   simpanProfilLogin(profil);

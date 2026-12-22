@@ -448,6 +448,14 @@ muti-rab-frontend/
   SQL 28 menormalkan penanda sesi masa depan dan memberi toleransi
   selisih jam; frontend tidak lagi menyiarkan pembersihan sesi tab
   lama ke login baru di tab lain.
+- **Login benar tetap "sesi ditolak database"** Jalankan seluruh
+  `Perbaikan_Sesi_Saya_Sah_MUTI-RAB.sql` (SQL 29) sesudah SQL 28,
+  lalu masuk lagi (pull frontend tidak wajib untuk perbaikan ini).
+  Penyebabnya definisi lama `sesi_saya_sah()` memakai
+  `profil_saat_ini() is not null` pada tipe baris gabungan, yang
+  di PostgreSQL hanya true bila semua kolom terisi; profil dengan
+  kolom kosong (mis. bidang Admin) selalu false. SQL 29 memeriksa
+  `(profil_saat_ini()).id_pengguna is not null`.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API
