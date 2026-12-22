@@ -74,3 +74,61 @@ describe("dedupe notifikasi Bendahara", () => {
     ])).toHaveLength(2);
   });
 });
+
+import {
+  filterKegiatanRincian, filterPengajuanRincian, jenisDariParam,
+  ringkasKegiatan,
+} from "@/lib/rincian-anggaran";
+import type { KegiatanAlokasiPagu, PengajuanRAB } from "@/lib/types";
+
+describe("filter Rincian Anggaran", () => {
+  const kegiatan: KegiatanAlokasiPagu[] = [
+    { idKegiatan: 1, bidang: "Humas", statusPagu: "Disetujui",
+      namaKegiatan: "Kegiatan Magang", semester: "Ganjil", urutan: 1,
+      anggaranKegiatan: 11000000, totalTerpakaiKegiatan: 750000,
+      sisaAnggaranKegiatan: 10250000, rincian: [] },
+    { idKegiatan: 2, bidang: "Humas", statusPagu: "Disetujui",
+      namaKegiatan: "Publikasi PPDB", semester: "Genap", urutan: 2,
+      anggaranKegiatan: 3000000, totalTerpakaiKegiatan: 0,
+      sisaAnggaranKegiatan: 3000000, rincian: [] },
+    { idKegiatan: 3, bidang: "Kurikulum", statusPagu: "Diajukan",
+      namaKegiatan: "Pelatihan", semester: "Ganjil", urutan: 1,
+      anggaranKegiatan: 5000000, totalTerpakaiKegiatan: 0,
+      sisaAnggaranKegiatan: 5000000, rincian: [] },
+  ];
+  it("jenis dari kartu dashboard", () => {
+    expect(jenisDariParam("masuk")).toBe("Anggaran Masuk");
+    expect(jenisDariParam("sisa")).toBe("Sisa / Tidak Terpakai");
+    expect(jenisDariParam(null)).toBe("Semua Anggaran");
+  });
+  it("hanya pagu disetujui dan bidang terkunci Waka", () => {
+    const hasil = filterKegiatanRincian(kegiatan,
+      { bidang: "Semua Bidang", semester: "Semua Semester", kegiatan: "Semua Kegiatan" },
+      "Humas");
+    expect(hasil.map((k) => k.idKegiatan)).toEqual([1, 2]);
+    const ganjil = filterKegiatanRincian(kegiatan,
+      { bidang: "Humas", semester: "Ganjil", kegiatan: "Semua Kegiatan" });
+    expect(ringkasKegiatan(ganjil).masuk).toBe(11000000);
+    expect(ringkasKegiatan(hasil).persenTerpakai).toBeCloseTo(5.357, 2);
+  });
+  it("pengajuan mengikuti kegiatan sumber hasil filter", () => {
+    const dasar = {
+      kodeRAB: "RAB-1", judulKegiatan: "Buka Bersama", unitJurusan: "-",
+      kategori: "-", tahunAnggaran: "2026/2027", bidang: "Humas" as const,
+      pengaju: "Guru", tanggalPengajuan: "2026-12-21", totalBiaya: 250000,
+      catatanWaka: "", detail: [],
+    };
+    const pengajuan: PengajuanRAB[] = [
+      { ...dasar, idRAB: 1, status: "Terverifikasi", idKegiatanSumber: 1 },
+      { ...dasar, idRAB: 2, status: "Diajukan", idKegiatanSumber: null },
+    ];
+    const hasilKegiatan = filterKegiatanRincian(kegiatan,
+      { bidang: "Humas", semester: "Genap", kegiatan: "Semua Kegiatan" });
+    expect(filterPengajuanRincian(pengajuan, hasilKegiatan,
+      { bidang: "Humas", semester: "Genap", kegiatan: "Semua Kegiatan" },
+      "Humas")).toHaveLength(0);
+    expect(filterPengajuanRincian(pengajuan, hasilKegiatan,
+      { bidang: "Humas", semester: "Semua Semester", kegiatan: "Semua Kegiatan" },
+      "Humas").map((r) => r.idRAB)).toEqual([2]);
+  });
+});

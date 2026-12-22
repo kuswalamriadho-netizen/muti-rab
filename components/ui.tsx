@@ -1,6 +1,7 @@
 // Komponen tampilan bersama: kartu, badge status, tabel, tombol, filter.
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Ikon, WARNA_IKON, type NamaIkon } from "./icons";
 import type { StatusPagu, StatusRAB } from "@/lib/types";
 
@@ -33,9 +34,16 @@ export function JudulKartu({ judul, keterangan, kanan }: { judul: string; ketera
 }
 
 export function KartuRingkasan({
-  label, nilai, ikon, indeksWarna = 0, keterangan,
+  label, nilai, ikon, indeksWarna = 0, keterangan, href, onClick, aktif,
 }: {
-  label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number; keterangan?: string;
+  label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number;
+  keterangan?: string;
+  /** Bila terisi kartu bisa diklik (Lihat rincian) menuju href ini. */
+  href?: string;
+  /** Bila terisi kartu bisa diklik menjalankan aksi ini. */
+  onClick?: () => void;
+  /** Kartu terpilih (bingkai hijau) pada halaman Rincian Anggaran. */
+  aktif?: boolean;
 }) {
   // Nilai selalu satu baris (Rp tidak terpisah di atas angka):
   // ukuran font menyesuaikan panjang nilai agar tetap muat di
@@ -48,21 +56,31 @@ export function KartuRingkasan({
       : nilai.length <= 16
         ? "text-[19px] leading-6"
         : "text-[16px] leading-5";
-  return (
-    <div className="rounded-[18px] border border-[#DCE8DF] bg-white p-6 shadow-[0_2px_10px_rgba(6,57,43,0.05)]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] font-semibold text-[#5F7166]">{label}</p>
-          <p className={`mt-2 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] ${ukuranNilai}`}>{nilai}</p>
-          {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
-        </div>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
-          style={{ backgroundColor: WARNA_IKON[indeksWarna % WARNA_IKON.length] }}>
-          <Ikon nama={ikon} />
-        </span>
+  const bisaKlik = Boolean(href || onClick);
+  const isi = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-semibold text-[#5F7166]">{label}</p>
+        <p className={`mt-2 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] ${ukuranNilai}`}>{nilai}</p>
+        {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
+        {bisaKlik ? (
+          <p className="mt-1.5 text-[13px] font-bold text-[#0B6B4F]">Lihat rincian ›</p>
+        ) : null}
       </div>
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+        style={{ backgroundColor: WARNA_IKON[indeksWarna % WARNA_IKON.length] }}>
+        <Ikon nama={ikon} />
+      </span>
     </div>
   );
+  const kelasKartu = `block w-full rounded-[18px] border bg-white p-6 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] ${
+    aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
+  } ${bisaKlik ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-[#0B6B4F] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]" : ""}`;
+  if (href) return <Link href={href} className={kelasKartu}>{isi}</Link>;
+  if (onClick) return (
+    <button type="button" onClick={onClick} className={kelasKartu}>{isi}</button>
+  );
+  return <div className={kelasKartu}>{isi}</div>;
 }
 
 const gayaStatus: Record<StatusRAB, string> = {
@@ -152,14 +170,16 @@ export function BarisKosong({ kolom, pesan = "Tidak ada data yang cocok dengan f
 }
 
 export function PilihFilter({
-  label, nilai, onChange, opsi,
+  label, nilai, onChange, opsi, nonaktif,
 }: {
   label: string; nilai: string; onChange: (v: string) => void; opsi: string[];
+  nonaktif?: boolean;
 }) {
   return (
     <label className="block min-w-[170px] flex-1">
       <span className={kelasLabel}>{label}</span>
-      <select className={kelasInput} value={nilai} onChange={(e) => onChange(e.target.value)}>
+      <select className={`${kelasInput} disabled:cursor-not-allowed disabled:opacity-70`}
+        value={nilai} disabled={nonaktif} onChange={(e) => onChange(e.target.value)}>
         {opsi.map((o) => (
           <option key={o} value={o}>{o}</option>
         ))}

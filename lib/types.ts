@@ -69,6 +69,7 @@ export type SemesterKegiatan = "Ganjil" | "Genap";
 export interface KegiatanAlokasiPagu {
   idKegiatan?: number;
   idPagu?: number;
+  tahunAnggaran?: string;
   bidang?: Bidang;
   statusPagu?: StatusPagu;
   namaKegiatan: string;

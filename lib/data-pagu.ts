@@ -10,7 +10,7 @@
 //   Sekolah. Volume/satuan/harga satuan hanya ada di RAB guru.
 // - Kepala Sekolah memverifikasi pagu semua bidang (Setujui Pagu /
 //   Minta Revisi dengan catatan) melihat rincian per kegiatan.
-// - Bendahara hanya memonitoring dan melihat rincian terpakai;
+// - Bendahara hanya memonitoring rincian anggaran;
 //   Bendahara tidak menetapkan/mengedit pagu.
 // - Pengajuan RAB guru hanya bisa diajukan ke bidang yang pagunya
 //   berstatus Disetujui Kepala Sekolah.
@@ -63,13 +63,18 @@ let janjiPagu: Promise<HasilPagu> | null = null;
 let janjiPaguPada = 0;
 const TTL_CACHE_PAGU_MS = 15_000;
 
-export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
-  if (paksaMuatUlang || Date.now() - janjiPaguPada > TTL_CACHE_PAGU_MS) {
+export function ambilPaguAnggaranTahun(
+  tahunAnggaran: string, paksaMuatUlang = false,
+): Promise<HasilPagu> {
+  // Cache hanya untuk tahun berjalan; tahun lain dibaca segar.
+  const pakaiCache = tahunAnggaran === TAHUN_ANGGARAN;
+  if (pakaiCache
+    && (paksaMuatUlang || Date.now() - janjiPaguPada > TTL_CACHE_PAGU_MS)) {
     janjiPagu = null;
   }
-  if (!janjiPagu) {
-    janjiPaguPada = Date.now();
-    janjiPagu = (async (): Promise<HasilPagu> => {
+  if (!pakaiCache || !janjiPagu) {
+    if (pakaiCache) janjiPaguPada = Date.now();
+    const janji = (async (): Promise<HasilPagu> => {
       if (!supabase) return CADANGAN;
       try {
         const { data: sesi } = await supabase.auth.getSession();
@@ -77,7 +82,7 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
         const { data, error } = await ambilSemuaBaris<BarisPagu>((dari, sampai) =>
           supabase!.from("pagu_anggaran")
             .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu, status_pagu, catatan_verifikasi_pagu, alasan_penarikan_pagu")
-            .eq("tahun_anggaran", TAHUN_ANGGARAN)
+            .eq("tahun_anggaran", tahunAnggaran)
             .order("id_pagu", { ascending: true }).range(dari, sampai));
         if (error || !data) return CADANGAN;
         const daftar = data
@@ -97,11 +102,17 @@ export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
       } catch { return CADANGAN; }
     })().then((hasil) => {
       // Hasil gagal tidak di-cache: percobaan berikut membaca ulang.
-      if (hasil.sumber !== "supabase") janjiPagu = null;
+      if (pakaiCache && hasil.sumber !== "supabase") janjiPagu = null;
       return hasil;
     });
+    if (pakaiCache) janjiPagu = janji;
+    return janji;
   }
   return janjiPagu;
+}
+
+export function ambilPaguAnggaran(paksaMuatUlang = false): Promise<HasilPagu> {
+  return ambilPaguAnggaranTahun(TAHUN_ANGGARAN, paksaMuatUlang);
 }
 
 export function totalDari(daftar: PaguAnggaran[]) {
@@ -375,7 +386,7 @@ export async function ambilSemuaKegiatanHasil(
       if (dibaca.error) return { kegiatan: [], error: dibaca.error };
       hasil.push(...dibaca.kegiatan.map((k) => ({
         ...k, idPagu: pagu.idPagu, bidang: pagu.bidang,
-        statusPagu: pagu.statusPagu,
+        statusPagu: pagu.statusPagu, tahunAnggaran: pagu.tahunAnggaran,
       })));
     }
     return { kegiatan: hasil, error: null };

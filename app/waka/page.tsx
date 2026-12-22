@@ -54,10 +54,10 @@ export default function DashboardWaka() {
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0)} ikon="chart" indeksWarna={1} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} />
+        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} href="/waka/rincian-anggaran?jenis=masuk" />
+        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0)} ikon="chart" indeksWarna={1} href="/waka/rincian-anggaran?jenis=terpakai" />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} href="/waka/rincian-anggaran?jenis=sisa" />
+        <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} href="/waka/rincian-anggaran?jenis=pengajuan" />
       </div>
 
       <KartuNotifikasiTerbaru peran="Waka"

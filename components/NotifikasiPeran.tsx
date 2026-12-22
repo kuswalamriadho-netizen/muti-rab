@@ -162,7 +162,7 @@ function aksiPanel(peran: Role, n: NotifikasiUmum):
   if (peran === "Waka")
     return { href: "/waka/pagu", label: "Buka Perencanaan Anggaran" };
   if (peran === "Bendahara")
-    return { href: "/bendahara/pagu", label: "Buka Rincian Terpakai" };
+    return { href: "/bendahara/pagu", label: "Buka Rincian Anggaran" };
   return null;
 }
 

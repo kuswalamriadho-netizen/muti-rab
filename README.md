@@ -131,8 +131,10 @@ memberi label jujur di halamannya.
 - Bendahara: Dashboard (maksimal 3 notifikasi terbaru belum dibaca),
   halaman Notifikasi terfilter per bidang/status dengan Lihat Rincian
   detail pagu dan Tandai Dibaca (lonceng berbadge menuju halaman itu),
-  Rincian Terpakai per Waka/kegiatan dengan filter dan
-  cetak PDF/Excel, Kelola Pengguna, Laporan. Hanya monitoring,
+  Rincian Anggaran (ringkasan total semua bidang, filter
+  bidang/semester/jenis anggaran/kegiatan/tahun, rincian per
+  kegiatan dan RAB pembentuk terpakai) dengan cetak PDF/Excel
+  mengikuti filter, Kelola Pengguna, Laporan. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
 - Waka: Dashboard (maksimal 3 notifikasi terbaru belum dibaca: RAB
@@ -157,7 +159,9 @@ memberi label jujur di halamannya.
 - Kepala Sekolah: Dashboard (maksimal 3 notifikasi terbaru belum
   dibaca: pagu dan tambahan pagu menunggu verifikasi; halaman
   Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
-  (pagu awal dan Verifikasi Tambahan Pagu terpisah), Monitoring RAB,
+  (pagu awal dan Verifikasi Tambahan Pagu terpisah), Rincian Anggaran
+  (sebelumnya Monitoring RAB; ringkasan total semua bidang dan
+  daftar pengajuan RAB Lihat/Cetak),
   Notifikasi, Laporan. Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.

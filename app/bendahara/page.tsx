@@ -17,10 +17,10 @@ export default function DashboardBendahara() {
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
-        <KartuRingkasan label="Jumlah Pengajuan" nilai={String(daftarPengajuan.length)} ikon="file" indeksWarna={3} />
+        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} href="/bendahara/pagu?jenis=masuk" />
+        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} href="/bendahara/pagu?jenis=terpakai" />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} href="/bendahara/pagu?jenis=sisa" />
+        <KartuRingkasan label="Jumlah Pengajuan" nilai={String(daftarPengajuan.length)} ikon="file" indeksWarna={3} href="/bendahara/pagu?jenis=pengajuan" />
       </div>
 
       <KartuNotifikasiTerbaru peran="Bendahara"
