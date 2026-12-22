@@ -23,7 +23,7 @@ import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/da
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
-import type { Bidang, Role } from "@/lib/types";
+import type { Bidang, PengajuanRAB, Role } from "@/lib/types";
 
 export default function LaporanPage({
   peran, judul, breadcrumb, keterangan, tampilkanBidang = true,
@@ -53,6 +53,7 @@ export default function LaporanPage({
   const [nbmSaya, setNbmSaya] = useState("-");
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
   const [bidangProfil, setBidangProfil] = useState<string | undefined>(undefined);
+  const [detail, setDetail] = useState<PengajuanRAB | null>(null);
   useEffect(() => {
     setTanggalCetak(formatTanggal(new Date().toISOString()));
     ambilPejabat().then(setPejabat);
@@ -190,7 +191,7 @@ export default function LaporanPage({
     ["Status", status],
     ["Total Biaya Terverifikasi", formatRupiah(totalTerverifikasi)],
     ["Bidang / Waka Tujuan", bidangCetak ?? "Semua Bidang"],
-    ["Total Sisa Pagu", formatRupiah(sisaPagu)],
+    ...(peran === "Staf/Guru" ? [] : [["Total Sisa Pagu", formatRupiah(sisaPagu)] as [string, string]]),
   ];
 
   const cetakRekap = async () => {
@@ -313,7 +314,6 @@ export default function LaporanPage({
           <div className="no-print grid gap-5 sm:grid-cols-3">
             <KartuRingkasan label="Jumlah Pengajuan" nilai={String(hasil.length)} ikon="file" indeksWarna={1} />
             <KartuRingkasan label="Total Biaya Terverifikasi" nilai={formatRupiah(totalTerverifikasi)} ikon="check" indeksWarna={0} />
-            <KartuRingkasan label="Total Sisa Pagu" nilai={formatRupiah(sisaPagu)} ikon="wallet" indeksWarna={2} />
           </div>
         </>
       )}
@@ -383,7 +383,15 @@ export default function LaporanPage({
               {tampilkanCatatan ? <td className="min-w-[180px] text-[13px] text-[#5F7166]">{r.catatanWaka}</td> : null}
               {bolehCetak ? (
                 <td className="no-print whitespace-nowrap">
-                  <LinkCetakPengajuan idRAB={r.idRAB} dari={dariLaporan} />
+                  <span className="flex flex-wrap gap-1.5">
+                    {monitoring ? (
+                      <button type="button" onClick={() => setDetail(r)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#0B6B4F] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC]">
+                        <Ikon nama="eye" className="h-3.5 w-3.5" /> Lihat Rincian
+                      </button>
+                    ) : null}
+                    <LinkCetakPengajuan idRAB={r.idRAB} dari={dariLaporan} />
+                  </span>
                 </td>
               ) : null}
             </tr>
@@ -405,7 +413,8 @@ export default function LaporanPage({
               </span>
             </div>
             <p className="mt-3 text-[13px] text-[#5F7166]">
-              Tombol Cetak di tiap baris = PDF satu RAB saja, lengkap
+              Tombol Lihat Rincian membuka detail RAB di halaman ini;
+              tombol Cetak di tiap baris = PDF satu RAB saja, lengkap
               dengan rincian itemnya. Export Excel mengikuti filter yang
               sama (Rekap Pengajuan + Rincian Item).
             </p>
@@ -415,6 +424,100 @@ export default function LaporanPage({
         )}
       </Kartu>
       </div>
+      {monitoring && detail ? (
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog" aria-modal="true" aria-labelledby="judul-detail-monitoring-rab"
+          onClick={() => setDetail(null)}>
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 id="judul-detail-monitoring-rab" className="text-lg font-extrabold text-[#0F2E24]">
+                  Detail Pengajuan RAB
+                </h2>
+                <p className="text-sm text-[#5F7166]">
+                  {detail.kodeRAB} • {formatTanggal(detail.tanggalPengajuan)}
+                </p>
+              </div>
+              <button type="button" onClick={() => setDetail(null)}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                Tutup
+              </button>
+            </div>
+            <div className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3">
+              <p className="text-base font-extrabold text-[#0F2E24]">{detail.judulKegiatan}</p>
+              <p className="mt-1 text-sm text-[#5F7166]">
+                Bidang Tujuan {detail.bidang} • Pengaju {detail.pengaju} •
+                Unit/Jurusan {detail.unitJurusan} • Kategori {detail.kategori} •
+                Tahun Anggaran {detail.tahunAnggaran}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <BadgeStatus status={detail.status} />
+                <span className="text-sm font-bold tabular-nums text-[#0F2E24]">
+                  Total {formatRupiah(detail.totalBiaya)}
+                </span>
+              </div>
+              <p className="mt-2 text-sm font-semibold text-[#0B6B4F]">
+                Kegiatan sumber anggaran: {detail.kegiatanSumber
+                  ? `${detail.kegiatanSumber}${detail.semesterKegiatanSumber ? ` (Semester ${detail.semesterKegiatanSumber})` : ""}`
+                  : "-"}
+              </p>
+            </div>
+            <div className="mt-4 overflow-x-auto rounded-xl border border-[#DCE8DF]">
+              <table className="w-full min-w-[720px] border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
+                    {["Kelompok", "Uraian", "Volume", "Satuan", "Harga Satuan", "Subtotal"].map((h) => (
+                      <th key={h} className={`border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold ${h === "Harga Satuan" || h === "Subtotal" ? "text-right" : ""}`}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&>tr:hover]:bg-[#F2F8F4] [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle">
+                  {detail.detail.length === 0 ? (
+                    <tr><td colSpan={6} className="py-5 text-center text-sm text-[#5F7166]">
+                      Belum ada rincian item pada pengajuan ini.
+                    </td></tr>
+                  ) : null}
+                  {detail.detail.map((d) => (
+                    <tr key={d.idDetail}>
+                      <td className="font-semibold text-[#0F2E24]">{d.kelompok}</td>
+                      <td>{d.uraian}</td>
+                      <td className="tabular-nums">{d.volume}</td>
+                      <td>{d.satuan}</td>
+                      <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(d.hargaSatuan)}</td>
+                      <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(d.subtotal)}</td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td colSpan={5} className="text-right font-extrabold">TOTAL BIAYA</td>
+                    <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                      {formatRupiah(detail.totalBiaya)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
+              <p className="font-extrabold">Catatan Waka</p>
+              <p className="mt-1">{detail.catatanWaka || "Belum ada catatan Waka."}</p>
+            </div>
+            {detail.status === "Ditarik Pengaju" && detail.alasanPenarikan ? (
+              <p className="mt-3 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
+                <strong>Alasan Penarikan:</strong> {detail.alasanPenarikan}
+              </p>
+            ) : null}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={() => setDetail(null)}
+                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                Tutup
+              </button>
+              <LinkCetakPengajuan idRAB={detail.idRAB} dari={dariLaporan} />
+            </div>
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

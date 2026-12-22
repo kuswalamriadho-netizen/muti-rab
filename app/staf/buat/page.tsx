@@ -138,7 +138,6 @@ export default function BuatPengajuan() {
     valid: false,
     pesan: `Pagu bidang ${bidang} belum disetujui Kepala Sekolah (status: ${pagu.statusPagu}), pengajuan belum bisa diajukan. Simpan sebagai draft dulu.`,
   };
-  const estimasiSisa = pagu.sisaPagu - total;
   const subtotalKelompok = useMemo(() => {
     const hasil: { nama: string; subtotal: number }[] = [];
     for (const i of items) {
@@ -221,7 +220,7 @@ export default function BuatPengajuan() {
           </label>
         </div>
 
-        <div className="mt-5 grid gap-4 rounded-2xl border border-[#BFE6D2] bg-[#E6F4EC] p-5 sm:grid-cols-3">
+        <div className="mt-5 grid gap-4 rounded-2xl border border-[#BFE6D2] bg-[#E6F4EC] p-5 sm:grid-cols-2">
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Informasi Pagu Bidang {bidang}</p>
             <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
@@ -232,10 +231,6 @@ export default function BuatPengajuan() {
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Pagu Disetujui Kepala Sekolah</p>
             <p className="mt-1 text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(paguDisetujui ? pagu.jumlahPagu : 0)}</p>
-          </div>
-          <div>
-            <p className="text-xs font-semibold text-[#5F7166]">Sisa Pagu Anggaran</p>
-            <p className="mt-1 text-lg font-extrabold tabular-nums text-[#0B6B4F]">{formatRupiah(paguDisetujui ? pagu.sisaPagu : 0)}</p>
           </div>
         </div>
       </Kartu>
@@ -314,17 +309,9 @@ export default function BuatPengajuan() {
           </div>
         ) : null}
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl bg-[#06392B] p-5 text-white">
-            <p className="text-xs font-bold uppercase tracking-wide text-white/70">Total Biaya Pengajuan (Otomatis)</p>
-            <p className="mt-1 text-[26px] font-extrabold tabular-nums">{formatRupiah(total)}</p>
-          </div>
-          <div className="rounded-2xl border border-[#DCE8DF] bg-[#F2F8F4] p-5">
-            <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">Estimasi Sisa Pagu Setelah Pengajuan</p>
-            <p className={`mt-1 text-[26px] font-extrabold tabular-nums ${estimasiSisa < 0 ? "text-[#DC2626]" : "text-[#0B6B4F]"}`}>
-              {formatRupiah(estimasiSisa)}
-            </p>
-          </div>
+        <div className="mt-5 rounded-2xl bg-[#06392B] p-5 text-white">
+          <p className="text-xs font-bold uppercase tracking-wide text-white/70">Total Biaya Pengajuan (Otomatis)</p>
+          <p className="mt-1 text-[26px] font-extrabold tabular-nums">{formatRupiah(total)}</p>
         </div>
 
         {!validasi.valid && validasi.pesan ? (

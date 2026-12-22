@@ -146,8 +146,9 @@ memberi label jujur di halamannya.
   Lihat rincian per kartu dan tanpa kartu Pengajuan Terverifikasi)
   dengan cetak PDF/Excel mengikuti
   filter, Kelola Pengguna, Monitoring RAB (daftar RAB semua
-  bidang, filter cari/status/bidang/tahun, Cetak per RAB, Cetak
-  Semua RAB dan Export Excel mengikuti filter). Terpakai per kebutuhan dihitung dari
+  bidang, filter cari/status/bidang/tahun, Lihat Rincian detail
+  RAB, Cetak per RAB, Cetak Semua RAB dan Export Excel mengikuti
+  filter). Terpakai per kebutuhan dihitung dari
   kelompok item RAB terverifikasi yang cocok dengan nama
   kebutuhan; item yang tidak cocok dialokasikan proporsional
   terhadap sisa anggaran kebutuhan, dan totalnya sama persis
@@ -167,8 +168,9 @@ memberi label jujur di halamannya.
   guru bidangnya beserta detail verifikasinya), Rincian Anggaran
   bidangnya sendiri dengan tabel per kebutuhan, Terpakai merah
   minus, dan tombol Rincian yang sama seperti Bendahara,
-  Monitoring RAB bidangnya sendiri (filter bidang terkunci, Cetak
-  per RAB, Cetak Semua RAB dan Export Excel mengikuti filter).
+  Monitoring RAB bidangnya sendiri (filter bidang terkunci, Lihat
+  Rincian detail RAB, Cetak per RAB, Cetak Semua RAB dan Export
+  Excel mengikuti filter).
   Bidang
   mengikuti profil akun yang login; Waka menyusun
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
@@ -177,7 +179,10 @@ memberi label jujur di halamannya.
 - Staf/Guru: Dashboard (maksimal 3 notifikasi terbaru belum dibaca:
   status RAB terverifikasi/revisi/ditolak beserta catatan Waka dan
   kegiatan sumber; halaman Notifikasi terfilter status), Pengajuan
-  RAB (RAB saya), Buat Pengajuan RAB, Laporan.
+  RAB (RAB saya), Buat Pengajuan RAB, Laporan (kartu Jumlah
+  Pengajuan dan Total Biaya Terverifikasi, tanpa Total Sisa Pagu;
+  guru tidak melihat sisa pagu Waka di dashboard, form, maupun
+  laporan).
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
 - Kepala Sekolah: Dashboard (panel tiga kartu anggaran satu tombol
@@ -191,8 +196,9 @@ memberi label jujur di halamannya.
   per kebutuhan dengan kolom alokasi, Terpakai merah minus, dan
   tombol Rincian yang sama seperti Bendahara, dan daftar
   pengajuan RAB Lihat/Cetak),
-  Notifikasi, Monitoring RAB semua bidang (Cetak per RAB, Cetak
-  Semua RAB dan Export Excel mengikuti filter). Menyetujui
+  Notifikasi, Monitoring RAB semua bidang (Lihat Rincian detail
+  RAB, Cetak per RAB, Cetak Semua RAB dan Export Excel mengikuti
+  filter). Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.
 

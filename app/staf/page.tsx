@@ -20,7 +20,7 @@ export default function DashboardStaf() {
     <AppShell peran="Staf/Guru" judul="Dashboard Staf/Guru" breadcrumb="Beranda / Dashboard">
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-[#5F7166]">
-          Tahun Anggaran {TAHUN_ANGGARAN} — Pantau status pengajuan RAB Anda dan ketersediaan pagu setiap bidang tujuan.
+          Tahun Anggaran {TAHUN_ANGGARAN} — Pantau status pengajuan RAB Anda.
         </p>
         <Link href="/staf/buat" className={kelasTombolUtama}>
           <Ikon nama="plus" className="h-[18px] w-[18px]" /> Buat RAB Baru
@@ -42,7 +42,7 @@ export default function DashboardStaf() {
 
       <Kartu>
         <JudulKartu judul="Pagu Bidang Tujuan"
-          keterangan={`Pagu disetujui Kepala Sekolah dan sisa pagu masing-masing bidang untuk Tahun Anggaran {TAHUN_ANGGARAN} — ${labelSumberPagu(sumber)}`}
+          keterangan={`Status pagu masing-masing bidang untuk Tahun Anggaran {TAHUN_ANGGARAN} — ${labelSumberPagu(sumber)}`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">5 Bidang Aktif</span>} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {paguAnggaran.map((p) => (
@@ -50,8 +50,6 @@ export default function DashboardStaf() {
               <p className="text-sm font-extrabold text-[#06392B]">{p.bidang}</p><p className="text-xs text-[#5F7166]">Status: {p.statusPagu}</p>
               <p className="mt-2 text-xs text-[#5F7166]">Pagu</p>
               <p className="text-sm font-bold tabular-nums">{formatRupiah(p.statusPagu === "Disetujui" ? p.jumlahPagu : 0)}</p>
-              <p className="mt-1.5 text-xs text-[#5F7166]">Sisa</p>
-              <p className="text-sm font-bold tabular-nums text-[#0B6B4F]">{formatRupiah(p.statusPagu === "Disetujui" ? p.sisaPagu : 0)}</p>
             </div>
           ))}
         </div>
