@@ -1,5 +1,5 @@
 import LaporanPage from "@/components/LaporanPage";
-export default function LaporanKepalaSekolah() {
-  return <LaporanPage peran="Kepala Sekolah" judul="Laporan Pengajuan RAB" breadcrumb="Beranda / Laporan • Laporan semua bidang"
-    keterangan="Saring, mencetak, dan mengekspor laporan RAB lintas bidang berdasarkan periode, tahun anggaran, bidang, dan status."  bolehCetak bolehExport />;
+export default function MonitoringRABKepalaSekolah() {
+  return <LaporanPage peran="Kepala Sekolah" judul="Monitoring RAB" breadcrumb="Beranda / Monitoring RAB • Semua bidang"
+    keterangan="Daftar pengajuan RAB lintas bidang untuk pengawasan dan arsip; cetak per RAB atau cetak semua hasil filter."  bolehCetak bolehExport />;
 }

@@ -137,8 +137,12 @@ memberi label jujur di halamannya.
   Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa, dan
   persentase (nominal Terpakai merah bertanda minus, tombol
   Rincian membuka perubahan tiap kebutuhan), serta RAB pembentuk
-  terpakai) dengan cetak PDF/Excel mengikuti filter, Kelola
-  Pengguna, Laporan. Terpakai per kebutuhan dihitung dari
+  terpakai; tiga kartu Anggaran Masuk/Sudah Terpakai/Sisa satu
+  tombol Lihat Rincian Anggaran, kartu Pengajuan Terverifikasi
+  tombol Buka Monitoring RAB) dengan cetak PDF/Excel mengikuti
+  filter, Kelola Pengguna, Monitoring RAB (daftar RAB semua
+  bidang, filter cari/status/bidang/tahun, Cetak per RAB, Cetak
+  Semua RAB dan Export Excel mengikuti filter). Terpakai per kebutuhan dihitung dari
   kelompok item RAB terverifikasi yang cocok dengan nama
   kebutuhan; item yang tidak cocok dialokasikan proporsional
   terhadap sisa anggaran kebutuhan, dan totalnya sama persis
@@ -155,7 +159,10 @@ memberi label jujur di halamannya.
   Anggaran sesudah pagu disetujui), Verifikasi RAB (daftar pengajuan
   guru bidangnya beserta detail verifikasinya), Rincian Anggaran
   bidangnya sendiri dengan tabel per kebutuhan, Terpakai merah
-  minus, dan tombol Rincian yang sama seperti Bendahara, Laporan. Bidang
+  minus, dan tombol Rincian yang sama seperti Bendahara,
+  Monitoring RAB bidangnya sendiri (filter bidang terkunci, Cetak
+  per RAB, Cetak Semua RAB dan Export Excel mengikuti filter).
+  Bidang
   mengikuti profil akun yang login; Waka menyusun
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
@@ -174,7 +181,8 @@ memberi label jujur di halamannya.
   per kebutuhan dengan kolom alokasi, Terpakai merah minus, dan
   tombol Rincian yang sama seperti Bendahara, dan daftar
   pengajuan RAB Lihat/Cetak),
-  Notifikasi, Laporan. Menyetujui
+  Notifikasi, Monitoring RAB semua bidang (Cetak per RAB, Cetak
+  Semua RAB dan Export Excel mengikuti filter). Menyetujui
   atau meminta revisi pagu dan tambahan pagu semua bidang, melihat
   semua anggaran, serta mencetak dan mengekspor laporan.
 

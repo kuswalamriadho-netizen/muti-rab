@@ -4,7 +4,7 @@
 // bidang beserta rincian nama kebutuhan dan jumlah anggaran per
 // kegiatan (tanpa volume), menyetujui pagu, atau meminta revisi
 // dengan catatan. Kepala Sekolah juga melihat semua anggaran dan
-// mencetak laporan (menu Rincian Anggaran dan Laporan).
+// mencetak laporan (menu Rincian Anggaran dan Monitoring RAB).
 
 import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";

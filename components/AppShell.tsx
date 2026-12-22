@@ -38,7 +38,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
     { label: "Rincian Anggaran", href: "/bendahara/pagu", ikon: "wallet" },
     { label: "Notifikasi", href: "/bendahara/notifikasi", ikon: "bell" },
     { label: "Pengguna", href: "/bendahara/pengguna", ikon: "users" },
-    { label: "Laporan", href: "/bendahara/laporan", ikon: "file" },
+    { label: "Monitoring RAB", href: "/bendahara/laporan", ikon: "file" },
   ],
   Waka: [
     { label: "Dashboard", href: "/waka", ikon: "dashboard" },
@@ -46,7 +46,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
     { label: "Verifikasi RAB", href: "/waka/anggaran", ikon: "folder" },
     { label: "Rincian Anggaran", href: "/waka/rincian-anggaran", ikon: "chart" },
     { label: "Notifikasi", href: "/waka/notifikasi", ikon: "bell" },
-    { label: "Laporan", href: "/waka/laporan", ikon: "file" },
+    { label: "Monitoring RAB", href: "/waka/laporan", ikon: "file" },
   ],
   "Staf/Guru": [
     { label: "Dashboard", href: "/staf", ikon: "dashboard" },
@@ -59,7 +59,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
     { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "wallet" },
     { label: "Rincian Anggaran", href: "/kepala-sekolah/anggaran", ikon: "folder" },
     { label: "Notifikasi", href: "/kepala-sekolah/notifikasi", ikon: "bell" },
-    { label: "Laporan", href: "/kepala-sekolah/laporan", ikon: "file" },
+    { label: "Monitoring RAB", href: "/kepala-sekolah/laporan", ikon: "file" },
   ],
 };
 
