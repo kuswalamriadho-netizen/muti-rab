@@ -553,8 +553,10 @@ export function BarisNotifikasi({
 }
 
 /**
- * Kartu Notifikasi Terbaru dashboard: maksimal 3 notifikasi
- * belum dibaca, sisanya di halaman Notifikasi role ini.
+ * Kartu Notifikasi Terbaru dashboard: hanya muncul bila ada
+ * notifikasi belum dibaca, maksimal 3, sisanya di halaman
+ * Notifikasi role ini. Semua sudah dibaca: kartu hilang bersih
+ * dari dashboard, arsip tetap di halaman Notifikasi.
  */
 export function KartuNotifikasiTerbaru({
   peran, keterangan,
@@ -565,6 +567,12 @@ export function KartuNotifikasiTerbaru({
   const { notifikasi, tandaiDibaca, totalBelumDibaca, error } = useNotifikasi(peran);
   const [detail, setDetail] = useState<NotifikasiUmum | null>(null);
   const belumDibaca = notifikasi.filter((n) => !n.dibacaPada);
+  if (belumDibaca.length === 0 && !error) {
+    return detail ? (
+      <PanelDetailNotifikasi notifikasi={detail} peran={peran}
+        onTutup={() => setDetail(null)} />
+    ) : null;
+  }
   return (
     <Kartu>
       <JudulKartu judul="Notifikasi Terbaru"
@@ -575,20 +583,13 @@ export function KartuNotifikasiTerbaru({
           </span>
         ) : undefined} />
       {error ? <PesanError pesan={error} /> : null}
-      {belumDibaca.length === 0 ? (
-        <p className="text-sm text-[#5F7166]">
-          Tidak ada notifikasi baru. Notifikasi yang sudah dibaca masuk
-          arsip di halaman Notifikasi.
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {belumDibaca.slice(0, 3).map((n) => (
-            <BarisNotifikasi key={`${n.sumber}-${n.idNotifikasi}`}
-              notifikasi={n} onLihatRincian={setDetail}
-              onTandaiDibaca={(x) => void tandaiDibaca(x)} />
-          ))}
-        </div>
-      )}
+      <div className="space-y-3">
+        {belumDibaca.slice(0, 3).map((n) => (
+          <BarisNotifikasi key={`${n.sumber}-${n.idNotifikasi}`}
+            notifikasi={n} onLihatRincian={setDetail}
+            onTandaiDibaca={(x) => void tandaiDibaca(x)} />
+        ))}
+      </div>
       <Link href={HREF_NOTIFIKASI[peran]}
         className={`${kelasTombolUtama} mt-4 w-full justify-center`}>
         Lihat Semua Notifikasi

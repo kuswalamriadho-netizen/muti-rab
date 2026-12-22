@@ -128,6 +128,11 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
+- Kartu Notifikasi Terbaru di dashboard empat role hanya muncul
+  bila ada notifikasi belum dibaca (maksimal 3, tombol Lihat Semua
+  Notifikasi menuju halaman Notifikasi); bila semua sudah dibaca
+  kartu hilang bersih dari dashboard dan arsipnya tetap di halaman
+  Notifikasi.
 - Bendahara: Dashboard (panel tiga kartu Anggaran Masuk/Sudah
   Terpakai/Sisa Anggaran satu tombol Lihat Rincian Anggaran menuju
   halaman Rincian Anggaran, kartu Pengajuan Terverifikasi diklik
