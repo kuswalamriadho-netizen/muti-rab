@@ -24,7 +24,12 @@ import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/types";
 
-export interface MenuItem { label: string; href: string; ikon: NamaIkon }
+export interface MenuItem {
+  label: string;
+  href: string;
+  ikon: NamaIkon;
+  aktifUntuk?: string[];
+}
 
 type StatusAkses =
   | { status: "memeriksa" }
@@ -50,7 +55,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
   "Staf/Guru": [
     { label: "Dashboard", href: "/staf", ikon: "dashboard" },
-    { label: "Pengajuan RAB", href: "/staf/anggaran", ikon: "folder" },
+    { label: "Pengajuan RAB", href: "/staf/anggaran", ikon: "folder", aktifUntuk: ["/staf/buat"] },
     { label: "Notifikasi", href: "/staf/notifikasi", ikon: "bell" },
     { label: "Laporan", href: "/staf/laporan", ikon: "file" },
   ],
@@ -140,8 +145,11 @@ export default function AppShell({
     router.push("/");
   };
 
-  const menuAktif = (href: string) =>
-    href === menu[0].href ? pathname === href : pathname.startsWith(href);
+  const menuAktif = (item: MenuItem) =>
+    item.href === menu[0].href
+      ? pathname === item.href
+      : pathname.startsWith(item.href) ||
+        (item.aktifUntuk?.some((href) => pathname.startsWith(href)) ?? false);
 
   if (akses.status === "memeriksa") {
     return (
@@ -212,7 +220,7 @@ export default function AppShell({
           {menu.map((m) => (
             <Link key={m.href} href={m.href}
               className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                menuAktif(m.href)
+                menuAktif(m)
                   ? "bg-white font-bold text-[#06392B]"
                   : "text-white/85 hover:bg-white/10 hover:text-white"
               }`}>
@@ -264,7 +272,7 @@ export default function AppShell({
               {menu.map((m) => (
                 <Link key={m.href} href={m.href} onClick={() => setMenuTerbuka(false)}
                   className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                    menuAktif(m.href)
+                    menuAktif(m)
                       ? "bg-white font-bold text-[#06392B]"
                       : "text-white/85 hover:bg-white/10 hover:text-white"
                   }`}>

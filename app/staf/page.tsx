@@ -33,7 +33,7 @@ export default function DashboardStaf() {
       </div>
 
       <Link href="/staf/buat"
-        className={`${kelasTombolUtama} w-full px-6 py-4 text-base ring-2 ring-[#F59E0B] ring-offset-2 sm:w-auto sm:min-w-[420px]`}>
+        className={`${kelasTombolUtama} w-full px-6 py-4 text-base sm:w-auto sm:min-w-[420px]`}>
         <Ikon nama="plus" className="h-5 w-5" /> Tambah RAB Baru
       </Link>
 

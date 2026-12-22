@@ -181,8 +181,9 @@ memberi label jujur di halamannya.
   kegiatan dan rincian, mengajukan pagu dan tambahan pagu, memilih
   kegiatan sumber saat menyetujui RAB guru, dan mengalihkan anggaran
   antar kegiatan bidangnya.
-- Staf/Guru: Dashboard (tombol besar Tambah RAB Baru langsung membuka
-  form Buat Pengajuan RAB; maksimal 3 notifikasi terbaru belum dibaca:
+- Staf/Guru: Dashboard (tombol besar Tambah RAB Baru hijau polos
+  langsung membuka form Buat Pengajuan RAB, dengan menu Pengajuan RAB
+  berpenanda putih aktif di sidebar; maksimal 3 notifikasi terbaru belum dibaca:
   status RAB terverifikasi/revisi/ditolak beserta catatan Waka dan
   kegiatan sumber; halaman Notifikasi terfilter status), Pengajuan
   RAB (RAB saya), Buat Pengajuan RAB, Laporan (kartu Jumlah
