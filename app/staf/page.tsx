@@ -18,14 +18,9 @@ export default function DashboardStaf() {
   const hitung = (status: string) => daftarSaya.filter((r) => r.status === status).length;
   return (
     <AppShell peran="Staf/Guru" judul="Dashboard Staf/Guru" breadcrumb="Beranda / Dashboard">
-      <div className="-mt-2 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[#5F7166]">
-          Tahun Anggaran {TAHUN_ANGGARAN} — Pantau status pengajuan RAB Anda.
-        </p>
-        <Link href="/staf/buat" className={kelasTombolUtama}>
-          <Ikon nama="plus" className="h-[18px] w-[18px]" /> Buat RAB Baru
-        </Link>
-      </div>
+      <p className="-mt-2 text-sm text-[#5F7166]">
+        Tahun Anggaran {TAHUN_ANGGARAN} — Pantau status pengajuan RAB Anda.
+      </p>
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KartuRingkasan label="Total Pengajuan Saya" nilai={String(daftarSaya.length)} ikon="file" indeksWarna={1} />
@@ -36,6 +31,11 @@ export default function DashboardStaf() {
         <KartuRingkasan label="Ditolak" nilai={String(hitung("Ditolak"))} ikon="x" indeksWarna={4} />
         <KartuRingkasan label="Ditarik Pengaju" nilai={String(hitung("Ditarik Pengaju"))} ikon="back" indeksWarna={3} />
       </div>
+
+      <Link href="/staf/buat"
+        className={`${kelasTombolUtama} w-full px-6 py-4 text-base ring-2 ring-[#F59E0B] ring-offset-2 sm:w-auto sm:min-w-[420px]`}>
+        <Ikon nama="plus" className="h-5 w-5" /> Tambah RAB Baru
+      </Link>
 
       <KartuNotifikasiTerbaru peran="Staf/Guru"
         keterangan="Status pengajuan RAB Anda beserta catatan Waka. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
