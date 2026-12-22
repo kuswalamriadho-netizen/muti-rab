@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
 
+const hostSupabase = (() => {
+  try { return new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").host; }
+  catch { return "*.supabase.co"; }
+})();
 const nextConfig: NextConfig = {
   async headers() {
     return [{
@@ -11,11 +15,13 @@ const nextConfig: NextConfig = {
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         { key: "Content-Security-Policy", value: [
           "default-src 'self'",
-          "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+          process.env.NODE_ENV === "development"
+            ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
+            : "script-src 'self' 'unsafe-inline'",
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
           "img-src 'self' data: blob:",
           "font-src 'self' data: https://fonts.gstatic.com",
-          "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+          `connect-src 'self' https://${hostSupabase} wss://${hostSupabase}`,
           "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'",
         ].join("; ") },
       ],

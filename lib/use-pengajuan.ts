@@ -19,8 +19,16 @@ export function usePengajuan(_dummy?: PengajuanRAB[], tahunAnggaran?: string): H
     });
   }, [tahunAnggaran]);
   useEffect(() => {
+    const refNomor = nomorPermintaan;
     muatUlang();
-    return () => { nomorPermintaan.current++; };
+    const fokus = () => { if (document.visibilityState === "visible") muatUlang(); };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    return () => {
+      refNomor.current++;
+      window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
+    };
   }, [muatUlang]);
   const setDaftar = useCallback((daftar: PengajuanRAB[]) => {
     setHasil((h) => ({ ...h, daftar }));

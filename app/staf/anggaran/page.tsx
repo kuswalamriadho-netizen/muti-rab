@@ -19,12 +19,15 @@ import { ambilProfilLogin } from "@/lib/auth";
 import type { PengajuanRAB } from "@/lib/types";
 
 export default function AnggaranStaf() {
-  const { daftar, sumber, setDaftar } = usePengajuan();
+  const { daftar, sumber, setDaftar, peringatan, muatUlang } = usePengajuan();
   const [namaSaya, setNamaSaya] = useState("Anda");
   useEffect(() => {
     const profil = ambilProfilLogin();
     if (profil) setNamaSaya(profil.nama);
-    const tersimpan = new URLSearchParams(window.location.search).get("tersimpan");
+    const param = new URLSearchParams(window.location.search);
+    const statusParam = param.get("status");
+    if (statusParam && (DAFTAR_STATUS as string[]).includes(statusParam)) setStatus(statusParam);
+    const tersimpan = param.get("tersimpan");
     if (tersimpan) {
       setPesan("Pengajuan berhasil disimpan ke database.");
       window.history.replaceState(null, "", window.location.pathname);
@@ -46,11 +49,32 @@ export default function AnggaranStaf() {
         (r) =>
           (bidang === "Semua Bidang Tujuan" || r.bidang === bidang) &&
           (status === "Semua Status" || r.status === status) &&
-          r.judulKegiatan.toLowerCase().includes(cari.toLowerCase()),
+          [r.judulKegiatan, r.kodeRAB, r.pengaju, r.kegiatanSumber ?? ""]
+            .join(" ").toLowerCase().includes(cari.toLowerCase()),
       ),
     [daftar, cari, bidang, status],
   );
 
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get("id"));
+    if (id && !detail) {
+      const cocok = daftar.find((r) => r.idRAB === id);
+      if (cocok) setDetail(cocok);
+    }
+  }, [daftar, detail]);
+  useEffect(() => {
+    if (!detail && !tarik) return;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const tombol = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setDetail(null); setTarik(null); }
+    };
+    window.addEventListener("keydown", tombol);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", tombol);
+    };
+  }, [detail, tarik]);
   const [sibukId, setSibukId] = useState(0);
   const hapus = async (r: PengajuanRAB) => {
     if (sumber !== "supabase" || sibukId) return;
@@ -89,6 +113,8 @@ export default function AnggaranStaf() {
     <AppShell peran="Staf/Guru" judul="Pengajuan RAB" breadcrumb="Beranda / Pengajuan RAB">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
+      {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
+      {sumber === "dummy" ? <button type="button" onClick={muatUlang} className="mb-4 rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button> : null}
       <Kartu>
         <JudulKartu judul="Pengajuan RAB Saya"
           keterangan={`Menampilkan seluruh pengajuan milik ${namaSaya} pada Tahun Anggaran ${TAHUN_ANGGARAN} — ${labelSumberPengajuan(sumber)}`}
@@ -98,14 +124,14 @@ export default function AnggaranStaf() {
             </Link>
           } />
         <div className="mb-5 flex flex-wrap items-end gap-4">
-          <CariFilter label="Cari Judul Kegiatan" nilai={cari} onChange={setCari} placeholder="Cari judul kegiatan" />
+          <CariFilter label="Cari Pengajuan" nilai={cari} onChange={setCari} placeholder="Cari judul, kode RAB, atau kegiatan sumber" />
           <PilihFilter label="Bidang Tujuan" nilai={bidang} onChange={setBidang}
             opsi={["Semua Bidang Tujuan", ...DAFTAR_BIDANG]} />
           <PilihFilter label="Status" nilai={status} onChange={setStatus}
             opsi={["Semua Status", ...DAFTAR_STATUS]} />
         </div>
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang Tujuan", "Tanggal", "Total Biaya", "Status", "Catatan Waka", "Aksi"]}>
-          {hasil.length === 0 ? <BarisKosong kolom={8} /> : null}
+          {hasil.length === 0 ? <BarisKosong kolom={8} pesan={sumber === "memuat" ? "Memuat pengajuan…" : "Tidak ada pengajuan yang cocok dengan filter."} /> : null}
           {hasil.map((r) => (
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
@@ -122,7 +148,7 @@ export default function AnggaranStaf() {
               <td>
                 <span className="flex flex-wrap gap-1.5">
                   <button type="button" onClick={() => setDetail(r)}
-                    className="rounded-lg bg-[#E6F4EC] px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">Lihat</button>
+                    className="min-h-10 rounded-lg bg-[#E6F4EC] px-2.5 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]" aria-label={`Lihat rincian ${r.kodeRAB}`}>Lihat</button>
                   {r.status === "Draft" || r.status === "Revisi" ? (
                     <Link href={`/staf/buat?id=${r.idRAB}`}
                       className="rounded-lg bg-[#DBEAFE] px-2.5 py-1.5 text-xs font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">

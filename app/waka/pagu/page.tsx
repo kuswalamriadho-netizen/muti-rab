@@ -43,18 +43,117 @@ const kegiatanKosong = (urutan: number): KegiatanAlokasiPagu => ({
   rincian: [rincianKosong()],
 });
 
+// Kunci idempotensi stabil per maksud form/aksi: retry sesudah
+// respons hilang memakai kunci sama; perubahan material atau
+// keberhasilan mengganti kuncinya.
+function kunciBaru(): string {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+}
+type KunciAksi = { sidik: string; kunci: string } | null;
+type Percobaan = { sidik: string; tidakPasti: boolean } | null;
+const responsTidakPasti = (pesan: string) =>
+  /terputus|koneksi|fetch|network/i.test(pesan);
+// Bentuk material saja (tanpa angka turunan server) untuk snapshot
+// awal, deteksi kotor, dan sidik idempotensi.
+const normalisasiKegiatan = (daftar: KegiatanAlokasiPagu[]) =>
+  JSON.stringify(daftar.map((k) => [
+    k.idKegiatan ?? null, k.namaKegiatan.trim(), k.semester,
+    k.rincian.map((r) => [
+      r.idDetailAlokasi ?? null, r.kebutuhan.trim(), r.jumlahAnggaran,
+    ]),
+  ]));
+const normalisasiTambahan = (f: IsianTambahanPagu) => JSON.stringify([
+  f.idTambahan ?? null, f.bidang, f.jenis, f.idKegiatan ?? null,
+  f.namaKegiatan.trim(), f.semester, f.alasan.trim(),
+  f.rincian.map((r) => [r.kebutuhan.trim(), r.jumlahAnggaran]),
+]);
+// Baris kosong/tidak lengkap tidak dibuang diam-diam: laporkan
+// posisinya supaya Waka melengkapi atau menghapusnya sendiri.
+function masalahAlokasi(daftar: KegiatanAlokasiPagu[]): string | null {
+  if (daftar.length === 0) return "Tambahkan minimal satu kegiatan terlebih dahulu.";
+  const kunciKegiatan = new Set<string>();
+  for (let i = 0; i < daftar.length; i++) {
+    const k = daftar[i];
+    if (!k.namaKegiatan.trim() || k.namaKegiatan.trim().length > 160)
+      return `Nama kegiatan ${i + 1} wajib diisi (maksimal 160 karakter).`;
+    const kk = `${k.semester}|${k.namaKegiatan.trim().toLowerCase()}`;
+    if (kunciKegiatan.has(kk))
+      return `Kegiatan "${k.namaKegiatan.trim()}" semester ${k.semester} dobel. Gabungkan rinciannya menjadi satu kegiatan.`;
+    kunciKegiatan.add(kk);
+    if (k.rincian.length === 0)
+      return `Kegiatan "${k.namaKegiatan.trim()}" belum punya rincian. Tambahkan rincian kebutuhan atau hapus kegiatannya.`;
+    const kunciRincian = new Set<string>();
+    for (let j = 0; j < k.rincian.length; j++) {
+      const r = k.rincian[j];
+      if (!r.kebutuhan.trim() || r.kebutuhan.trim().length > 160
+          || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
+        return `Rincian ${j + 1} pada kegiatan "${k.namaKegiatan.trim()}" belum lengkap: nama kebutuhan dan jumlah anggaran rupiah bulat positif wajib diisi. Lengkapi baris itu atau hapus dengan tombol Hapus.`;
+      const kr = r.kebutuhan.trim().toLowerCase();
+      if (kunciRincian.has(kr))
+        return `Rincian "${r.kebutuhan.trim()}" pada kegiatan "${k.namaKegiatan.trim()}" dobel. Gabungkan jumlahnya menjadi satu baris.`;
+      kunciRincian.add(kr);
+    }
+  }
+  return null;
+}
+function masalahTambahan(f: IsianTambahanPagu): string | null {
+  if (!f.namaKegiatan.trim() || f.namaKegiatan.trim().length > 160)
+    return "Nama kegiatan wajib diisi (maksimal 160 karakter).";
+  if (!f.alasan.trim() || f.alasan.trim().length > 1000)
+    return "Alasan tambahan pagu wajib diisi (maksimal 1000 karakter).";
+  if (f.rincian.length === 0)
+    return "Tambahkan minimal satu rincian kebutuhan terlebih dahulu.";
+  const kunci = new Set<string>();
+  for (let j = 0; j < f.rincian.length; j++) {
+    const r = f.rincian[j];
+    if (!r.kebutuhan.trim() || r.kebutuhan.trim().length > 160
+        || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
+      return `Rincian tambahan ${j + 1} belum lengkap: nama kebutuhan dan jumlah anggaran rupiah bulat positif wajib diisi. Lengkapi baris itu atau hapus dengan tombol Hapus.`;
+    const k = r.kebutuhan.trim().toLowerCase();
+    if (kunci.has(k))
+      return `Rincian "${r.kebutuhan.trim()}" dobel. Gabungkan jumlahnya menjadi satu baris.`;
+    kunci.add(k);
+  }
+  return null;
+}
+
 export default function AlokasiWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
   const { daftar, sumber, segarkan } = usePaguAnggaran();
-  const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
+  const pagu = paguBidangAtauKosong(daftar, bidang, sumber) ?? {
+    idPagu: 0, tahunAnggaran: TAHUN_ANGGARAN, bidang: bidang ?? "Humas",
+    jumlahPagu: 0, totalTerpakai: 0, sisaPagu: 0, statusPagu: "Draft" as const,
+    catatanVerifikasiPagu: null, alasanPenarikanPagu: null };
   const [errorKegiatan, setErrorKegiatan] = useState<string | null>(null);
   const [errorTambahan, setErrorTambahan] = useState<string | null>(null);
-  const bisaEdit = sumber === "supabase" && Boolean(bidang)
-    && !errorKegiatan
-    && (pagu.statusPagu === "Draft" || pagu.statusPagu === "Revisi");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
-  const [sudahDimuat, setSudahDimuat] = useState(0);
+  // "sukses" hanya sesudah bacaan database berhasil; kegagalan tidak
+  // menandai form termuat dan menyediakan Coba Lagi.
+  const [statusMuatKegiatan, setStatusMuatKegiatan] =
+    useState<"belum" | "memuat" | "sukses" | "gagal">("belum");
+  const [memuatTambahan, setMemuatTambahan] = useState(false);
+  const [menungguPaguBaru, setMenungguPaguBaru] = useState(false);
+  const [tampilValidasiAlokasi, setTampilValidasiAlokasi] = useState(false);
+  const [tampilValidasiTambahan, setTampilValidasiTambahan] = useState(false);
+  const [tampilValidasiAlih, setTampilValidasiAlih] = useState(false);
+  const snapshotAwalRef = useRef<string | null>(null);
+  const idTermuatRef = useRef(0);
+  const nomorMuatKegiatanRef = useRef(0);
+  const nomorMuatTambahanRef = useRef(0);
+  const kunciAlokasiRef = useRef<KunciAksi>(null);
+  const kunciAlihRef = useRef<KunciAksi>(null);
+  const kunciTambahanRef = useRef<KunciAksi>(null);
+  const percobaanAlokasiRef = useRef<Percobaan>(null);
+  const percobaanAlihRef = useRef<Percobaan>(null);
+  const percobaanTambahanRef = useRef<Percobaan>(null);
+  const snapshotFormTambahanRef = useRef<string | null>(null);
+  const snapshotAwalTambahanRef = useRef<string | null>(null);
+  const snapshotTargetTambahanRef = useRef<string | null>(null);
+  const bisaEdit = sumber === "supabase" && Boolean(bidang)
+    && !errorKegiatan && statusMuatKegiatan === "sukses" && !menungguPaguBaru
+    && (pagu.statusPagu === "Draft" || pagu.statusPagu === "Revisi");
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [menyimpan, setMenyimpan] = useState(false);
@@ -79,6 +178,68 @@ export default function AlokasiWaka() {
   const [alasanTarikTambahan, setAlasanTarikTambahan] = useState("");
   const formTambahanRef = useRef<HTMLElement | null>(null);
 
+  const muatKegiatan = async (idPagu: number) => {
+    const nomor = ++nomorMuatKegiatanRef.current;
+    if (!idPagu) {
+      snapshotAwalRef.current = "[]";
+      setStatusMuatKegiatan("sukses");
+      return { kegiatan: [] as KegiatanAlokasiPagu[], error: null };
+    }
+    setStatusMuatKegiatan("memuat");
+    const hasil = await ambilKegiatanAlokasiHasil(idPagu);
+    if (nomorMuatKegiatanRef.current !== nomor) return hasil;
+    if (hasil.error) {
+      // Jangan tandai termuat dan jangan timpa isian lokal.
+      setErrorKegiatan(hasil.error);
+      setStatusMuatKegiatan("gagal");
+      return hasil;
+    }
+    setKegiatan(hasil.kegiatan);
+    setErrorKegiatan(null);
+    snapshotAwalRef.current = normalisasiKegiatan(hasil.kegiatan);
+    idTermuatRef.current = idPagu;
+    setStatusMuatKegiatan("sukses");
+    return hasil;
+  };
+  const muatTambahan = async () => {
+    if (!bidang) return null;
+    const nomor = ++nomorMuatTambahanRef.current;
+    setMemuatTambahan(true);
+    const hasil = await ambilTambahanPaguHasil(bidang);
+    if (nomorMuatTambahanRef.current !== nomor) return hasil;
+    setTambahan(hasil.daftar);
+    setErrorTambahan(hasil.error);
+    setMemuatTambahan(false);
+    return hasil;
+  };
+  const kotorTambahan = () => Boolean(formTambahan)
+    && snapshotFormTambahanRef.current !== null
+    && normalisasiTambahan(formTambahan!) !== snapshotFormTambahanRef.current;
+  const bukaFormTambahan = (form: IsianTambahanPagu, dariServer = false) => {
+    if (formTambahan && kotorTambahan() && !window.confirm(
+      "Form tambahan yang sedang diisi belum tersimpan. Buang isian itu dan buka form lain?"))
+      return;
+    const target = form.idKegiatan
+      ? kegiatan.find((k) => k.idKegiatan === form.idKegiatan) : undefined;
+    snapshotFormTambahanRef.current = normalisasiTambahan(form);
+    snapshotAwalTambahanRef.current = dariServer
+      ? normalisasiTambahan(form) : null;
+    snapshotTargetTambahanRef.current = target ? JSON.stringify([
+      target.idKegiatan, target.namaKegiatan, target.semester,
+      target.anggaranKegiatan, target.sisaAnggaranKegiatan,
+    ]) : null;
+    setTampilValidasiTambahan(false);
+    setFormTambahan(form);
+  };
+  const tutupFormTambahan = () => {
+    if (kotorTambahan() && !window.confirm(
+      "Form tambahan belum tersimpan. Buang isian ini?")) return;
+    snapshotFormTambahanRef.current = null;
+    snapshotAwalTambahanRef.current = null;
+    snapshotTargetTambahanRef.current = null;
+    setFormTambahan(null);
+  };
+
   // Form tambahan dirender di kartu Tambahan Pagu, jauh di bawah
   // daftar kegiatan. Tanpa digulir, klik Ajukan Tambahan Anggaran
   // pada kegiatan di atas kelihatan tidak merespons karena formnya
@@ -100,19 +261,21 @@ export default function AlokasiWaka() {
   }, [kunciFormTambahan]);
 
   useEffect(() => {
-    if (!pagu.idPagu || sudahDimuat === pagu.idPagu) return;
-    setSudahDimuat(pagu.idPagu);
-    ambilKegiatanAlokasiHasil(pagu.idPagu).then((hasil) => {
-      setKegiatan(hasil.kegiatan); setErrorKegiatan(hasil.error);
-    });
-  }, [pagu.idPagu, sudahDimuat]);
+    if (sumber !== "supabase" || !bidang) return;
+    if (!pagu.idPagu) {
+      if (snapshotAwalRef.current === null) {
+        snapshotAwalRef.current = "[]";
+        setStatusMuatKegiatan("sukses");
+      }
+      return;
+    }
+    if (idTermuatRef.current === pagu.idPagu) return;
+    setMenungguPaguBaru(false);
+    void muatKegiatan(pagu.idPagu);
+  }, [pagu.idPagu, bidang, sumber]);
 
-  const muatTambahan = () => {
-    if (bidang) ambilTambahanPaguHasil(bidang).then((hasil) => {
-      setTambahan(hasil.daftar); setErrorTambahan(hasil.error);
-    });
-  };
-  useEffect(muatTambahan, [bidang, pagu.statusPagu]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void muatTambahan(); }, [bidang, pagu.statusPagu]);
 
   // Tombol Ajukan Tambahan Anggaran di rekap dashboard mengarah ke
   // halaman ini dengan ?tambahan=<idKegiatan>: form tambahan
@@ -124,7 +287,7 @@ export default function AlokasiWaka() {
       .get("tambahan"));
     const k = kegiatan.find((x) => x.idKegiatan === id);
     if (k && bidang) {
-      setFormTambahan({
+      bukaFormTambahan({
         bidang, jenis: "Tambahan Kegiatan", idKegiatan: k.idKegiatan,
         namaKegiatan: k.namaKegiatan, semester: k.semester, alasan: "",
         rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
@@ -141,6 +304,21 @@ export default function AlokasiWaka() {
   // Draft, Diajukan, dan Revisi.
   const tambahanBelumDisetujui = tambahan.filter(
     (t) => t.status !== "Disetujui");
+  const kotorAlokasi = bisaEdit && snapshotAwalRef.current !== null
+    && normalisasiKegiatan(kegiatan) !== snapshotAwalRef.current;
+  const kotorAlih = Boolean(asalAlih || rincianAsalAlih || tujuanAlih
+    || rincianTujuanAlih || namaRincianBaruAlih.trim() || jumlahAlih
+    || alasanAlih.trim());
+  const adaIsianBelumTersimpan = kotorAlokasi || kotorAlih || kotorTambahan();
+  useEffect(() => {
+    if (!adaIsianBelumTersimpan) return;
+    const cegah = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", cegah);
+    return () => window.removeEventListener("beforeunload", cegah);
+  }, [adaIsianBelumTersimpan]);
 
   const ubahKegiatan = (i: number, patch: Partial<KegiatanAlokasiPagu>) =>
     setKegiatan((lama) => lama.map((k, j) => (j === i ? { ...k, ...patch } : k)));
@@ -151,35 +329,134 @@ export default function AlokasiWaka() {
 
   const simpan = async (ajukan: boolean) => {
     if (!bidang || !bisaEdit || menyimpan) return;
-    setPesan(null); setPesanError(null); setMenyimpan(true);
-    const hasil = await simpanAlokasiWaka(bidang, kegiatan, ajukan);
-    setMenyimpan(false);
-    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
-    setPesan(hasil.pesan);
-    setSudahDimuat(0);
-    segarkan();
+    setTampilValidasiAlokasi(true);
+    const masalah = masalahAlokasi(kegiatan);
+    setPesan(null); setPesanError(null);
+    if (masalah) { setPesanError(masalah); return; }
+    const sidik = JSON.stringify(
+      [bidang, ajukan, normalisasiKegiatan(kegiatan)]);
+    if (kunciAlokasiRef.current?.sidik !== sidik)
+      kunciAlokasiRef.current = { sidik, kunci: kunciBaru() };
+    setMenyimpan(true);
+    try {
+      // Peringatan konflik: data server berubah sejak form dimuat.
+      // Retry yang responsnya tidak pasti dilewatkan karena kunci
+      // idempotensi yang sama melindungi dari simpan dobel.
+      const retryTidakPasti = percobaanAlokasiRef.current?.sidik === sidik
+        && percobaanAlokasiRef.current.tidakPasti;
+      if (pagu.idPagu && snapshotAwalRef.current !== null && !retryTidakPasti) {
+        const segar = await ambilKegiatanAlokasiHasil(pagu.idPagu);
+        if (segar.error) { setPesanError(segar.error); return; }
+        if (normalisasiKegiatan(segar.kegiatan) !== snapshotAwalRef.current
+            && !window.confirm(
+              "Data kegiatan di database berubah sejak form ini dimuat (mungkin diubah dari tab/perangkat lain, atau simpan sebelumnya sebenarnya berhasil). Tetap simpan isian ini dan timpa data terbaru? Pilih Batal untuk memeriksa dulu."))
+        {
+          setPesanError("Simpan dibatalkan karena data di database berubah sejak form dimuat. Isian Anda tetap di layar; muat ulang halaman untuk melihat data terbaru sebelum memutuskan.");
+          return;
+        }
+      }
+      const hasil = await simpanAlokasiWaka(
+        bidang, kegiatan, ajukan, kunciAlokasiRef.current.kunci);
+      if (!hasil.berhasil) {
+        percobaanAlokasiRef.current = {
+          sidik, tidakPasti: responsTidakPasti(hasil.pesan) };
+        setPesanError(hasil.pesan);
+        return;
+      }
+      kunciAlokasiRef.current = null; // rotasi sesudah sukses
+      percobaanAlokasiRef.current = null;
+      setPesan(hasil.pesan);
+      snapshotAwalRef.current = normalisasiKegiatan(kegiatan);
+      segarkan();
+      if (pagu.idPagu) await muatKegiatan(pagu.idPagu);
+      else setMenungguPaguBaru(true); // kunci sampai id pagu baru terbaca
+    } finally { setMenyimpan(false); }
   };
 
   const alihkan = async () => {
-    if (mengalihkan || sumber !== "supabase") return;
-    setPesan(null); setPesanError(null); setMengalihkan(true);
-    const hasil = await alihkanAnggaranKegiatan({
+    if (mengalihkan || sumber !== "supabase"
+        || statusMuatKegiatan !== "sukses") return;
+    setTampilValidasiAlih(true);
+    setPesan(null); setPesanError(null);
+    const asal = kegiatan.find((k) => k.idKegiatan === asalAlih);
+    const tujuan = kegiatan.find((k) => k.idKegiatan === tujuanAlih);
+    const rincianAsalDipilih = asal?.rincian.find(
+      (r) => r.idDetailAlokasi === rincianAsalAlih);
+    const maks = asal && rincianAsalDipilih ? Math.max(0, Math.min(
+      rincianAsalDipilih.jumlahAnggaran, asal.sisaAnggaranKegiatan)) : 0;
+    const masalah = !asal || !tujuan
+      ? "Pilih kegiatan asal dan kegiatan tujuan terlebih dahulu."
+      : asalAlih === tujuanAlih
+        ? "Kegiatan asal dan tujuan tidak boleh sama."
+        : !rincianAsalDipilih
+          ? "Pilih rincian asal yang uangnya dialihkan terlebih dahulu."
+          : rincianTujuanAlih === 0
+            ? "Pilih rincian tujuan yang sudah ada atau buat rincian baru."
+            : rincianTujuanAlih === "baru" && !namaRincianBaruAlih.trim()
+              ? "Isi nama rincian tujuan baru terlebih dahulu."
+              : namaRincianBaruAlih.trim().length > 160
+                ? "Nama rincian tujuan baru maksimal 160 karakter."
+                : !Number.isSafeInteger(jumlahAlih) || jumlahAlih <= 0
+                  ? "Jumlah yang dialihkan harus rupiah bulat yang lebih besar dari nol."
+                  : jumlahAlih > maks
+                    ? `Jumlah melebihi maks. sisa rincian asal ${formatRupiah(maks)}.`
+                    : !alasanAlih.trim() || alasanAlih.trim().length > 1000
+                      ? "Alasan pengalihan wajib diisi (maksimal 1000 karakter)."
+                      : null;
+    if (masalah) { setPesanError(masalah); return; }
+    const isian = {
       idKegiatanAsal: asalAlih,
       idRincianAsal: rincianAsalAlih,
       idKegiatanTujuan: tujuanAlih,
       idRincianTujuan: rincianTujuanAlih === "baru"
         ? null : rincianTujuanAlih || null,
-      namaRincianTujuanBaru: namaRincianBaruAlih,
-      jumlah: jumlahAlih, alasan: alasanAlih,
-    });
-    setMengalihkan(false);
-    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
-    setPesan(hasil.pesan);
-    setJumlahAlih(0); setAlasanAlih("");
-    setRincianAsalAlih(0); setRincianTujuanAlih(0);
-    setNamaRincianBaruAlih("");
-    setSudahDimuat(0);
-    segarkan();
+      namaRincianTujuanBaru: namaRincianBaruAlih.trim(),
+      jumlah: jumlahAlih, alasan: alasanAlih.trim(),
+    };
+    const sidik = JSON.stringify(isian);
+    if (kunciAlihRef.current?.sidik !== sidik)
+      kunciAlihRef.current = { sidik, kunci: kunciBaru() };
+    setMengalihkan(true);
+    try {
+      const retryTidakPasti = percobaanAlihRef.current?.sidik === sidik
+        && percobaanAlihRef.current.tidakPasti;
+      if (pagu.idPagu && !retryTidakPasti) {
+        const segar = await ambilKegiatanAlokasiHasil(pagu.idPagu);
+        if (segar.error) { setPesanError(segar.error); return; }
+        const relevan = (daftar: KegiatanAlokasiPagu[]) =>
+          normalisasiKegiatan(daftar.filter((k) =>
+            k.idKegiatan === asalAlih || k.idKegiatan === tujuanAlih))
+          + JSON.stringify(daftar
+            .filter((k) => k.idKegiatan === asalAlih
+              || k.idKegiatan === tujuanAlih)
+            .map((k) => [k.anggaranKegiatan, k.sisaAnggaranKegiatan]));
+        if (relevan(segar.kegiatan) !== relevan(kegiatan)) {
+          setKegiatan(segar.kegiatan);
+          snapshotAwalRef.current = normalisasiKegiatan(segar.kegiatan);
+          setPesanError("Anggaran kegiatan asal/tujuan berubah sejak ditampilkan. Data terbaru sudah dimuat; periksa pilihan dan jumlahnya lagi, baru alihkan.");
+          return;
+        }
+      }
+      const hasil = await alihkanAnggaranKegiatan({
+        ...isian, kunciIdempotensi: kunciAlihRef.current.kunci,
+      });
+      if (!hasil.berhasil) {
+        percobaanAlihRef.current = {
+          sidik, tidakPasti: responsTidakPasti(hasil.pesan) };
+        setPesanError(hasil.pesan);
+        return;
+      }
+      kunciAlihRef.current = null; // rotasi sesudah sukses
+      percobaanAlihRef.current = null;
+      setPesan(hasil.pesan);
+      setJumlahAlih(0); setAlasanAlih("");
+      setAsalAlih(0); setTujuanAlih(0);
+      setRincianAsalAlih(0); setRincianTujuanAlih(0);
+      setNamaRincianBaruAlih("");
+      setTampilValidasiAlih(false);
+      segarkan();
+      if (pagu.idPagu) await muatKegiatan(pagu.idPagu);
+    } finally { setMengalihkan(false); }
   };
   const tarikPagu = async () => {
     if (!bidang) return;
@@ -193,7 +470,7 @@ export default function AlokasiWaka() {
   };
   const bukaTambahanBaru = () => {
     if (!bidang) return;
-    setFormTambahan({
+    bukaFormTambahan({
       bidang, jenis: "Kegiatan Baru", idKegiatan: null,
       namaKegiatan: "", semester: "Genap", alasan: "",
       rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
@@ -201,30 +478,98 @@ export default function AlokasiWaka() {
   };
   const bukaTambahanKegiatan = (k: KegiatanAlokasiPagu) => {
     if (!bidang) return;
-    setFormTambahan({
+    bukaFormTambahan({
       bidang, jenis: "Tambahan Kegiatan", idKegiatan: k.idKegiatan,
       namaKegiatan: k.namaKegiatan, semester: k.semester, alasan: "",
       rincian: [{ kebutuhan: "", jumlahAnggaran: 0 }],
     });
   };
   const editTambahan = (t: PengajuanTambahanPagu) => {
-    setFormTambahan({
+    bukaFormTambahan({
       idTambahan: t.idTambahan, bidang: t.bidang, jenis: t.jenis,
       idKegiatan: t.idKegiatan, namaKegiatan: t.namaKegiatan,
       semester: t.semester, alasan: t.alasan,
       rincian: t.rincian.length > 0 ? t.rincian
         : [{ kebutuhan: "", jumlahAnggaran: 0 }],
-    });
+    }, true);
   };
   const simpanTambahan = async (ajukan: boolean) => {
-    if (!formTambahan || menyimpanTambahan || sumber !== "supabase" || errorTambahan) return;
-    setPesan(null); setPesanError(null); setMenyimpanTambahan(true);
-    const hasil = await simpanTambahanPagu(formTambahan, ajukan);
-    setMenyimpanTambahan(false);
-    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
-    setPesan(hasil.pesan);
-    setFormTambahan(null);
-    muatTambahan();
+    if (!formTambahan || menyimpanTambahan || sumber !== "supabase"
+        || errorTambahan || memuatTambahan) return;
+    setTampilValidasiTambahan(true);
+    setPesan(null); setPesanError(null);
+    const masalah = masalahTambahan(formTambahan);
+    if (masalah) { setPesanError(masalah); return; }
+    const sidik = JSON.stringify(
+      [ajukan, normalisasiTambahan(formTambahan)]);
+    if (kunciTambahanRef.current?.sidik !== sidik)
+      kunciTambahanRef.current = { sidik, kunci: kunciBaru() };
+    setMenyimpanTambahan(true);
+    try {
+      const retryTidakPasti = percobaanTambahanRef.current?.sidik === sidik
+        && percobaanTambahanRef.current.tidakPasti;
+      if (!retryTidakPasti && formTambahan.idTambahan
+          && snapshotAwalTambahanRef.current !== null) {
+        const segar = await ambilTambahanPaguHasil(bidang ?? undefined);
+        if (segar.error) { setPesanError(segar.error); return; }
+        const ada = segar.daftar.find(
+          (t) => t.idTambahan === formTambahan.idTambahan);
+        if (!ada || (ada.status !== "Draft" && ada.status !== "Revisi")) {
+          setTambahan(segar.daftar);
+          setPesanError("Tambahan ini sudah berubah status atau tidak ditemukan lagi di database; simpan diblokir. Periksa daftar tambahan terbaru.");
+          return;
+        }
+        const bentukServer = normalisasiTambahan({
+          idTambahan: ada.idTambahan, bidang: ada.bidang, jenis: ada.jenis,
+          idKegiatan: ada.idKegiatan, namaKegiatan: ada.namaKegiatan,
+          semester: ada.semester, alasan: ada.alasan, rincian: ada.rincian,
+        });
+        if (bentukServer !== snapshotAwalTambahanRef.current
+            && !window.confirm(
+              "Tambahan ini berubah di database sejak form dibuka (mungkin diubah dari tab/perangkat lain). Tetap simpan isian ini dan timpa data terbaru? Pilih Batal untuk memeriksa dulu."))
+        {
+          setPesanError("Simpan tambahan dibatalkan karena data di database berubah sejak form dibuka. Isian Anda tetap di layar.");
+          return;
+        }
+      }
+      if (!retryTidakPasti && formTambahan.idKegiatan && pagu.idPagu
+          && snapshotTargetTambahanRef.current !== null) {
+        const segar = await ambilKegiatanAlokasiHasil(pagu.idPagu);
+        if (segar.error) { setPesanError(segar.error); return; }
+        const target = segar.kegiatan.find(
+          (k) => k.idKegiatan === formTambahan.idKegiatan);
+        const bentukTarget = target ? JSON.stringify([
+          target.idKegiatan, target.namaKegiatan, target.semester,
+          target.anggaranKegiatan, target.sisaAnggaranKegiatan,
+        ]) : null;
+        if (bentukTarget !== snapshotTargetTambahanRef.current
+            && !window.confirm(
+              "Anggaran kegiatan tujuan berubah sejak form tambahan dibuka, jadi angka perubahan yang ditampilkan bisa sudah lama. Tetap ajukan tambahan ini? Pilih Batal untuk memeriksa data terbaru dulu."))
+        {
+          setKegiatan(segar.kegiatan);
+          snapshotAwalRef.current = normalisasiKegiatan(segar.kegiatan);
+          setPesanError("Simpan tambahan dibatalkan karena anggaran kegiatan tujuan berubah. Data kegiatan terbaru sudah dimuat; periksa lagi sebelum mengajukan.");
+          return;
+        }
+      }
+      const hasil = await simpanTambahanPagu(
+        { ...formTambahan, kunciIdempotensi: kunciTambahanRef.current.kunci },
+        ajukan);
+      if (!hasil.berhasil) {
+        percobaanTambahanRef.current = {
+          sidik, tidakPasti: responsTidakPasti(hasil.pesan) };
+        setPesanError(hasil.pesan);
+        return;
+      }
+      kunciTambahanRef.current = null; // rotasi sesudah sukses
+      percobaanTambahanRef.current = null;
+      setPesan(hasil.pesan);
+      snapshotFormTambahanRef.current = null;
+      snapshotAwalTambahanRef.current = null;
+      snapshotTargetTambahanRef.current = null;
+      setFormTambahan(null);
+      await muatTambahan();
+    } finally { setMenyimpanTambahan(false); }
   };
   const hapusDraftTambahan = async (t: PengajuanTambahanPagu) => {
     if (!window.confirm(`Hapus draft tambahan ${t.namaKegiatan}?`)) return;
@@ -232,8 +577,13 @@ export default function AlokasiWaka() {
     const hasil = await hapusTambahanPagu(t.idTambahan);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setPesan(hasil.pesan);
-    if (formTambahan?.idTambahan === t.idTambahan) setFormTambahan(null);
-    muatTambahan();
+    if (formTambahan?.idTambahan === t.idTambahan) {
+      snapshotFormTambahanRef.current = null;
+      snapshotAwalTambahanRef.current = null;
+      snapshotTargetTambahanRef.current = null;
+      setFormTambahan(null);
+    }
+    void muatTambahan();
   };
   const tarikTambahan = async () => {
     if (!modalTarikTambahan) return;
@@ -244,7 +594,7 @@ export default function AlokasiWaka() {
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     setModalTarikTambahan(null); setAlasanTarikTambahan("");
     setPesan(hasil.pesan);
-    muatTambahan();
+    void muatTambahan();
   };
   const totalFormTambahan = formTambahan
     ? formTambahan.rincian.reduce(
@@ -285,8 +635,33 @@ export default function AlokasiWaka() {
 
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
-      {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
-      {errorTambahan ? <PesanError pesan={errorTambahan} /> : null}
+      {errorKegiatan ? (
+        <div className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-sm font-semibold text-[#991B1B]" role="alert">
+          <p>{errorKegiatan}</p>
+          <button type="button" disabled={statusMuatKegiatan === "memuat"}
+            onClick={() => void muatKegiatan(pagu.idPagu)}
+            className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-[13px] font-bold text-[#991B1B] ring-1 ring-[#FCA5A5] hover:bg-[#FEF2F2] disabled:opacity-60">
+            <Ikon nama="refresh" className="h-4 w-4" />
+            {statusMuatKegiatan === "memuat" ? "Memuat…" : "Coba Lagi Muat Kegiatan"}
+          </button>
+        </div>
+      ) : null}
+      {errorTambahan ? (
+        <div className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-sm font-semibold text-[#991B1B]" role="alert">
+          <p>{errorTambahan}</p>
+          <button type="button" disabled={memuatTambahan}
+            onClick={() => void muatTambahan()}
+            className="mt-2 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-[13px] font-bold text-[#991B1B] ring-1 ring-[#FCA5A5] hover:bg-[#FEF2F2] disabled:opacity-60">
+            <Ikon nama="refresh" className="h-4 w-4" />
+            {memuatTambahan ? "Memuat…" : "Coba Lagi Muat Tambahan"}
+          </button>
+        </div>
+      ) : null}
+      {statusMuatKegiatan === "memuat" ? (
+        <p className="rounded-xl bg-[#F2F8F4] px-4 py-3 text-center text-sm text-[#5F7166]">
+          Memuat kegiatan dari database… form terkunci sampai selesai.
+        </p>
+      ) : null}
 
       <Kartu>
         <JudulKartu judul={`Kegiatan Alokasi Pagu Bidang ${namaBidang} (${kegiatan.length} kegiatan)`}
@@ -305,7 +680,9 @@ export default function AlokasiWaka() {
         ) : null}
         {!bisaEdit ? (
           <p className="mb-4 rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">
-            {pagu.statusPagu === "Disetujui"
+            {statusMuatKegiatan === "gagal"
+              ? "Kegiatan belum terbaca dari database, form dikunci. Klik Coba Lagi Muat Kegiatan di atas."
+              : pagu.statusPagu === "Disetujui"
               ? "Pagu bidang ini sudah disetujui Kepala Sekolah dan terkunci. Kegiatan baru atau tambahan anggaran kegiatan diajukan sebagai tambahan pagu ke Kepala Sekolah di bawah; perubahan alokasi awal baru bisa disusun setelah Kepala Sekolah meminta revisi."
               : "Pagu bidang ini sedang menunggu persetujuan Kepala Sekolah, kegiatan dan rincian belum bisa diubah."}
           </p>
@@ -340,7 +717,8 @@ export default function AlokasiWaka() {
                     Kegiatan {i + 1}
                   </span>
                   <input className={`${kelasInput} mt-1 text-base font-bold`}
-                    value={k.namaKegiatan} disabled={!bisaEdit}
+                    value={k.namaKegiatan} disabled={!bisaEdit} maxLength={160}
+                    aria-invalid={tampilValidasiAlokasi && !k.namaKegiatan.trim()}
                     placeholder="Nama kegiatan, contoh: Kegiatan Magang"
                     onChange={(e) => ubahKegiatan(i, { namaKegiatan: e.target.value })} />
                 </label>
@@ -385,12 +763,16 @@ export default function AlokasiWaka() {
                   <tr key={r.idDetailAlokasi ?? `baru-${j}`}>
                     <td>
                       <input className={kelasInput} value={r.kebutuhan} disabled={!bisaEdit}
+                        maxLength={160}
+                        aria-invalid={tampilValidasiAlokasi && !r.kebutuhan.trim()}
                         placeholder="Contoh: Uang Transportasi"
                         onChange={(e) => ubahRincian(i, j, { kebutuhan: e.target.value })} />
                     </td>
                     <td className="w-56">
                       <input className={`${kelasInput} text-right tabular-nums`}
                         type="number" min="1" step="1" disabled={!bisaEdit}
+                        aria-invalid={tampilValidasiAlokasi
+                          && (!Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)}
                         value={r.jumlahAnggaran || ""} placeholder="0"
                         onChange={(e) => ubahRincian(i, j, {
                           jumlahAnggaran: Number(e.target.value),
@@ -591,6 +973,8 @@ export default function AlokasiWaka() {
                 <label className="block">
                   <span className={kelasLabel}>Nama Kegiatan</span>
                   <input className={kelasInput} value={formTambahan.namaKegiatan}
+                    maxLength={160}
+                    aria-invalid={tampilValidasiTambahan && !formTambahan.namaKegiatan.trim()}
                     disabled={formTambahan.jenis === "Tambahan Kegiatan"}
                     placeholder="Contoh: Publikasi PPDB"
                     onChange={(e) => setFormTambahan({
@@ -616,6 +1000,8 @@ export default function AlokasiWaka() {
                     <label className="min-w-[240px] flex-1">
                       <span className={kelasLabel}>Nama Kebutuhan</span>
                       <input className={kelasInput} value={r.kebutuhan}
+                        maxLength={160}
+                        aria-invalid={tampilValidasiTambahan && !r.kebutuhan.trim()}
                         placeholder="Contoh: Cetak Spanduk"
                         onChange={(e) => setFormTambahan({
                           ...formTambahan,
@@ -627,6 +1013,8 @@ export default function AlokasiWaka() {
                       <span className={kelasLabel}>Jumlah Anggaran</span>
                       <input className={`${kelasInput} text-right tabular-nums`}
                         type="number" min="1" step="1" value={r.jumlahAnggaran || ""}
+                        aria-invalid={tampilValidasiTambahan
+                          && (!Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)}
                         placeholder="0"
                         onChange={(e) => setFormTambahan({
                           ...formTambahan,
@@ -657,10 +1045,11 @@ export default function AlokasiWaka() {
               </button>
               <label className="mt-4 block">
                 <span className={kelasLabel}>
-                  Alasan {formTambahan.jenis === "Tambahan Kegiatan"
-                    ? <span className="text-[#B91C1C]">*</span> : "(bila ada)"}
+                  Alasan <span className="text-[#B91C1C]">*</span> (wajib diisi)
                 </span>
                 <input className={kelasInput} value={formTambahan.alasan}
+                  maxLength={1000}
+                  aria-invalid={tampilValidasiTambahan && !formTambahan.alasan.trim()}
                   placeholder="Contoh: Kebutuhan peserta bertambah"
                   onChange={(e) => setFormTambahan({
                     ...formTambahan, alasan: e.target.value,
@@ -684,16 +1073,16 @@ export default function AlokasiWaka() {
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button type="button" className={kelasTombolKedua}
                   disabled={menyimpanTambahan}
-                  onClick={() => setFormTambahan(null)}>
+                  onClick={tutupFormTambahan}>
                   Batal
                 </button>
                 <button type="button" className={kelasTombolKedua}
-                  disabled={menyimpanTambahan}
+                  disabled={menyimpanTambahan || memuatTambahan || Boolean(errorTambahan)}
                   onClick={() => void simpanTambahan(false)}>
                   {menyimpanTambahan ? "Menyimpan…" : "Simpan Draft Tambahan"}
                 </button>
                 <button type="button" className={kelasTombolUtama}
-                  disabled={menyimpanTambahan}
+                  disabled={menyimpanTambahan || memuatTambahan || Boolean(errorTambahan)}
                   onClick={() => void simpanTambahan(true)}>
                   <Ikon nama="check" className="h-[18px] w-[18px]" />
                   {menyimpanTambahan ? "Mengajukan…"
@@ -713,6 +1102,7 @@ export default function AlokasiWaka() {
             <label className="block">
               <span className={kelasLabel}>Kegiatan Asal (berlebih)</span>
               <select className={kelasInput} value={asalAlih}
+                aria-invalid={tampilValidasiAlih && !asalAlih}
                 onChange={(e) => {
                   setAsalAlih(Number(e.target.value));
                   setRincianAsalAlih(0);
@@ -730,6 +1120,7 @@ export default function AlokasiWaka() {
                 Rincian Asal (uang diambil dari kebutuhan ini)
               </span>
               <select className={kelasInput} value={rincianAsalAlih}
+                aria-invalid={tampilValidasiAlih && !rincianAsalAlih}
                 disabled={!kegiatanAsal}
                 onChange={(e) => setRincianAsalAlih(Number(e.target.value))}>
                 <option value={0}>Pilih rincian asal</option>
@@ -743,6 +1134,8 @@ export default function AlokasiWaka() {
             <label className="block">
               <span className={kelasLabel}>Jumlah Dialihkan</span>
               <input className={kelasInput} type="number" min="1" step="1"
+                aria-invalid={tampilValidasiAlih
+                  && (!Number.isSafeInteger(jumlahAlih) || jumlahAlih <= 0 || jumlahAlih > maksAlih)}
                 max={maksAlih || undefined}
                 value={jumlahAlih || ""} placeholder="Contoh: 500000"
                 onChange={(e) => setJumlahAlih(Number(e.target.value))} />
@@ -755,6 +1148,7 @@ export default function AlokasiWaka() {
             <label className="block">
               <span className={kelasLabel}>Kegiatan Tujuan (kekurangan)</span>
               <select className={kelasInput} value={tujuanAlih}
+                aria-invalid={tampilValidasiAlih && (!tujuanAlih || tujuanAlih === asalAlih)}
                 onChange={(e) => {
                   setTujuanAlih(Number(e.target.value));
                   setRincianTujuanAlih(0);
@@ -816,7 +1210,8 @@ export default function AlokasiWaka() {
                     </span>
                     {rincianTujuanAlih === "baru" ? (
                       <input className={`${kelasInput} mt-2`}
-                        value={namaRincianBaruAlih}
+                        value={namaRincianBaruAlih} maxLength={160}
+                        aria-invalid={tampilValidasiAlih && !namaRincianBaruAlih.trim()}
                         placeholder="Contoh: ATK"
                         onChange={(e) =>
                           setNamaRincianBaruAlih(e.target.value)} />
@@ -828,7 +1223,8 @@ export default function AlokasiWaka() {
           ) : null}
           <label className="mt-4 block">
             <span className={kelasLabel}>Alasan Pengalihan (wajib)</span>
-            <input className={kelasInput} value={alasanAlih}
+            <input className={kelasInput} value={alasanAlih} maxLength={1000}
+              aria-invalid={tampilValidasiAlih && !alasanAlih.trim()}
               placeholder="Contoh: Konsumsi peserta bertambah, anggaran transportasi berlebih"
               onChange={(e) => setAlasanAlih(e.target.value)} />
           </label>
@@ -878,7 +1274,8 @@ export default function AlokasiWaka() {
             </div>
           ) : null}
           <button type="button" className={`${kelasTombolUtama} mt-4`}
-            disabled={mengalihkan || jumlahAlih > maksAlih}
+            disabled={mengalihkan || statusMuatKegiatan === "memuat"
+              || (jumlahAlih > 0 && jumlahAlih > maksAlih)}
             onClick={() => void alihkan()}>
             <Ikon nama="refresh" className="h-[18px] w-[18px]" />
             {mengalihkan ? "Mengalihkan…" : "Alihkan Anggaran"}
@@ -928,7 +1325,7 @@ export default function AlokasiWaka() {
               htmlFor="alasan-penarikan-pagu">
               Alasan Penarikan <span className="text-[#B91C1C]">*</span>
             </label>
-            <textarea id="alasan-penarikan-pagu" value={alasanTarik}
+            <textarea id="alasan-penarikan-pagu" value={alasanTarik} maxLength={1000}
               onChange={(e) => setAlasanTarik(e.target.value)} rows={3}
               placeholder="Contoh: Salah input jumlah anggaran ATK"
               className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />
@@ -966,7 +1363,7 @@ export default function AlokasiWaka() {
               htmlFor="alasan-penarikan-tambahan">
               Alasan Penarikan <span className="text-[#B91C1C]">*</span>
             </label>
-            <textarea id="alasan-penarikan-tambahan" value={alasanTarikTambahan}
+            <textarea id="alasan-penarikan-tambahan" value={alasanTarikTambahan} maxLength={1000}
               onChange={(e) => setAlasanTarikTambahan(e.target.value)} rows={3}
               placeholder="Contoh: Salah input jumlah anggaran tambahan"
               className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />

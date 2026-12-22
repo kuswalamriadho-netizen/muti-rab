@@ -2,7 +2,9 @@
 // (Bendahara, Waka bidangnya sendiri, Kepala Sekolah). Murni tanpa
 // akses database supaya bisa diuji otomatis.
 
-import type { Bidang, KegiatanAlokasiPagu, PengajuanRAB } from "./types";
+import type {
+  Bidang, KegiatanAlokasiPagu, PaguAnggaran, PengajuanRAB,
+} from "./types";
 
 export type JenisAnggaran =
   | "Semua Anggaran" | "Anggaran Masuk" | "Terpakai"
@@ -49,17 +51,46 @@ export interface RingkasanRincian {
   persenTerpakai: number; persenSisa: number;
 }
 
+/**
+ * Persentase terhadap dasar anggaran. Dasar negatif (mis. baris
+ * penyesuaian pengalihan lama) menghasilkan persentase negatif dan
+ * tidak ditutupi menjadi nol; dasar nol tidak punya persentase
+ * terdefinisi sehingga nol.
+ */
+export function persenDari(nilai: number, dasar: number): number {
+  return dasar !== 0 ? (nilai / dasar) * 100 : 0;
+}
+
 export function ringkasKegiatan(
   kegiatan: KegiatanAlokasiPagu[],
 ): RingkasanRincian {
   const masuk = kegiatan.reduce((s, k) => s + k.anggaranKegiatan, 0);
   const terpakai = kegiatan.reduce((s, k) => s + k.totalTerpakaiKegiatan, 0);
   const sisa = kegiatan.reduce((s, k) => s + k.sisaAnggaranKegiatan, 0);
-  const persenTerpakai = masuk > 0 ? (terpakai / masuk) * 100 : 0;
   return {
-    masuk, terpakai, sisa, persenTerpakai,
-    persenSisa: masuk > 0 ? (sisa / masuk) * 100 : 0,
+    masuk, terpakai, sisa,
+    persenTerpakai: persenDari(terpakai, masuk),
+    persenSisa: persenDari(sisa, masuk),
   };
+}
+
+/**
+ * Opsi dropdown Kegiatan mengikuti bidang, semester, dan tahun
+ * anggaran yang sedang dipilih (bukan hanya bidang), supaya
+ * kegiatan semester/tahun lain tidak bisa terpilih lalu hilang
+ * dari hasil filter.
+ */
+export function opsiKegiatanRincian(
+  kegiatan: KegiatanAlokasiPagu[],
+  filter: { bidang: string; semester: string; tahun: string },
+  bidangTerkunci?: Bidang | null,
+): KegiatanAlokasiPagu[] {
+  return kegiatan.filter((k) =>
+    k.statusPagu === "Disetujui"
+    && (!bidangTerkunci || k.bidang === bidangTerkunci)
+    && (filter.bidang === "Semua Bidang" || k.bidang === filter.bidang)
+    && (filter.semester === "Semua Semester" || k.semester === filter.semester)
+    && (!k.tahunAnggaran || k.tahunAnggaran === filter.tahun));
 }
 
 /**
@@ -145,8 +176,7 @@ export function totalRincianKebutuhan(
     pengalihanKeluar: jumlah((r) => r.pengalihanKeluar),
     anggaranSekarang, terpakai,
     sisa: jumlah((r) => r.sisa),
-    persenTerpakai: anggaranSekarang > 0
-      ? (terpakai / anggaranSekarang) * 100 : 0,
+    persenTerpakai: persenDari(terpakai, anggaranSekarang),
   };
 }
 
@@ -425,8 +455,221 @@ export function rincianKebutuhanKegiatan(
     anggaranSekarang: baris.sekarang,
     terpakai: terpakai[i],
     sisa: baris.sekarang - terpakai[i],
-    persenTerpakai: baris.sekarang > 0
-      ? (terpakai[i] / baris.sekarang) * 100 : 0,
+    persenTerpakai: persenDari(terpakai[i], baris.sekarang),
     pembukuan: baris.pembukuan,
   }));
+}
+
+// ------------------------------------------------------------------
+// Filter Jenis Anggaran benar-benar menyaring baris kebutuhan,
+// kegiatan, kartu ringkasan, cetak, dan Excel (audit 22 Desember
+// 2026). Semantiknya per baris kebutuhan hasil filter
+// bidang/semester/kegiatan/tahun:
+//   Semua Anggaran      : semua baris.
+//   Anggaran Masuk      : baris yang pernah/sedang membawa uang
+//                         (anggaran awal, tambahan masuk, pengalihan
+//                         keluar, atau anggaran sekarang bukan nol),
+//                         termasuk baris penyesuaian negatif supaya
+//                         total masuk tetap sama dengan pagu.
+//   Terpakai            : baris terpakai bukan nol (negatif ikut).
+//   Sisa/Tidak Terpakai : baris sisa bukan nol (sisa negatif ikut
+//                         tampil, tidak ditutupi).
+//   Pengajuan           : kegiatan yang punya pengajuan non-Draft
+//                         hasil filter yang terikat ke kegiatan itu
+//                         sebagai sumber anggaran; semua baris
+//                         kebutuhan kegiatan itu tampil. Pengajuan
+//                         tanpa kegiatan sumber tidak menempel ke
+//                         kegiatan mana pun.
+// Kegiatan hanya tampil bila punya baris yang lolos (Pengajuan:
+// bila kegiatannya lolos), dan kartu ringkasan dihitung dari baris
+// yang tampil, bukan dari seluruh kegiatan.
+// ------------------------------------------------------------------
+
+export function barisSesuaiJenisAnggaran(
+  baris: RincianKebutuhanAnggaran, jenis: JenisAnggaran,
+): boolean {
+  switch (jenis) {
+    case "Anggaran Masuk":
+      return baris.anggaranAwal !== 0 || baris.tambahanMasuk !== 0
+        || baris.pengalihanKeluar !== 0 || baris.anggaranSekarang !== 0;
+    case "Terpakai": return baris.terpakai !== 0;
+    case "Sisa / Tidak Terpakai": return baris.sisa !== 0;
+    default: return true; // Semua Anggaran dan Pengajuan (per kegiatan)
+  }
+}
+
+export interface HasilSaringJenis {
+  kegiatan: KegiatanAlokasiPagu[];
+  rincianPerKegiatan: Map<number, RincianKebutuhanAnggaran[]>;
+}
+
+export function saringJenisAnggaran(
+  kegiatan: KegiatanAlokasiPagu[],
+  rincianPerKegiatan: Map<number, RincianKebutuhanAnggaran[]>,
+  pengajuanHasilFilter: PengajuanRAB[],
+  jenis: JenisAnggaran,
+): HasilSaringJenis {
+  const idKegiatanPengajuan = jenis === "Pengajuan"
+    ? new Set(pengajuanHasilFilter
+      .filter((r) => r.status !== "Draft" && r.idKegiatanSumber)
+      .map((r) => r.idKegiatanSumber as number))
+    : null;
+  const kegiatanTampil: KegiatanAlokasiPagu[] = [];
+  const rincianTampil = new Map<number, RincianKebutuhanAnggaran[]>();
+  for (const k of kegiatan) {
+    if (k.idKegiatan == null) continue;
+    if (idKegiatanPengajuan && !idKegiatanPengajuan.has(k.idKegiatan))
+      continue;
+    const daftar = (rincianPerKegiatan.get(k.idKegiatan) ?? [])
+      .filter((r) => barisSesuaiJenisAnggaran(r, jenis));
+    if (jenis !== "Pengajuan" && daftar.length === 0) continue;
+    kegiatanTampil.push(k);
+    rincianTampil.set(k.idKegiatan, daftar);
+  }
+  return { kegiatan: kegiatanTampil, rincianPerKegiatan: rincianTampil };
+}
+
+/** Kartu ringkasan dari baris kebutuhan yang tampil hasil filter. */
+export function ringkasRincianKebutuhan(
+  daftar: RincianKebutuhanAnggaran[],
+): RingkasanRincian {
+  const total = totalRincianKebutuhan(daftar);
+  return {
+    masuk: total.anggaranSekarang, terpakai: total.terpakai,
+    sisa: total.sisa, persenTerpakai: total.persenTerpakai,
+    persenSisa: persenDari(total.sisa, total.anggaranSekarang),
+  };
+}
+
+// ------------------------------------------------------------------
+// Rekonsiliasi pagu <-> kegiatan <-> rincian kebutuhan. Selisih
+// apa pun dikembalikan sebagai pesan error; halaman menampilkan
+// pesan itu dan mengunci cetak/export sampai data konsisten,
+// bukan mencetak angka yang tidak klop. Pemanggil membatasi
+// cakupan ke bidang hasil filter (semester/kegiatan/jenis tidak
+// mempersempit rekonsiliasi karena pagu adalah total satu bidang
+// satu tahun anggaran) dan hanya memanggil sesudah data terbaca.
+// ------------------------------------------------------------------
+
+const formatSelisih = (nilai: number) =>
+  `Rp ${Math.round(nilai).toLocaleString("id-ID")}`;
+const selisihNyata = (a: number, b: number) =>
+  !Number.isFinite(a) || !Number.isFinite(b) || Math.abs(a - b) > 0.5;
+
+export function rekonsiliasiRincianAnggaran(
+  daftarPagu: PaguAnggaran[],
+  kegiatan: KegiatanAlokasiPagu[],
+  rincianPerKegiatan: Map<number, RincianKebutuhanAnggaran[]>,
+): string[] {
+  const pesan: string[] = [];
+  const paguDisetujui = daftarPagu.filter(
+    (p) => p.statusPagu === "Disetujui");
+  const kegiatanDisetujui = kegiatan.filter(
+    (k) => k.statusPagu === "Disetujui");
+  const bidangPagu = new Set(paguDisetujui.map((p) => p.bidang));
+
+  for (const pagu of paguDisetujui) {
+    const milikBidang = kegiatanDisetujui.filter(
+      (k) => k.bidang === pagu.bidang);
+    const jumlahKegiatan = milikBidang.reduce(
+      (s, k) => s + k.anggaranKegiatan, 0);
+    const terpakaiKegiatan = milikBidang.reduce(
+      (s, k) => s + k.totalTerpakaiKegiatan, 0);
+    const sisaKegiatan = milikBidang.reduce(
+      (s, k) => s + k.sisaAnggaranKegiatan, 0);
+    if (selisihNyata(pagu.jumlahPagu, jumlahKegiatan))
+      pesan.push(
+        `Selisih pagu bidang ${pagu.bidang}: pagu disetujui ` +
+        `${formatSelisih(pagu.jumlahPagu)} tidak sama dengan total ` +
+        `kegiatan ${formatSelisih(jumlahKegiatan)} ` +
+        `(selisih ${formatSelisih(pagu.jumlahPagu - jumlahKegiatan)}).`);
+    if (selisihNyata(pagu.totalTerpakai, terpakaiKegiatan))
+      pesan.push(
+        `Selisih terpakai bidang ${pagu.bidang}: terpakai pagu ` +
+        `${formatSelisih(pagu.totalTerpakai)} tidak sama dengan total ` +
+        `terpakai kegiatan ${formatSelisih(terpakaiKegiatan)} ` +
+        `(selisih ${formatSelisih(pagu.totalTerpakai - terpakaiKegiatan)}).`);
+    if (selisihNyata(pagu.sisaPagu, sisaKegiatan)
+      || selisihNyata(pagu.sisaPagu, pagu.jumlahPagu - pagu.totalTerpakai))
+      pesan.push(
+        `Selisih sisa bidang ${pagu.bidang}: sisa pagu ` +
+        `${formatSelisih(pagu.sisaPagu)} tidak sama dengan sisa ` +
+        `kegiatan ${formatSelisih(sisaKegiatan)} / pagu dikurangi ` +
+        `terpakai ${formatSelisih(pagu.jumlahPagu - pagu.totalTerpakai)}.`);
+  }
+  for (const k of kegiatanDisetujui) {
+    if (!k.bidang || !bidangPagu.has(k.bidang))
+      pesan.push(
+        `Kegiatan ${k.namaKegiatan} berstatus pagu Disetujui tetapi ` +
+        `bidangnya (${k.bidang ?? "tidak terbaca"}) tidak punya pagu ` +
+        `disetujui pada tahun anggaran ini.`);
+    if (selisihNyata(k.sisaAnggaranKegiatan,
+      k.anggaranKegiatan - k.totalTerpakaiKegiatan))
+      pesan.push(
+        `Selisih sisa kegiatan ${k.namaKegiatan}: sisa tercatat ` +
+        `${formatSelisih(k.sisaAnggaranKegiatan)} tidak sama dengan ` +
+        `anggaran dikurangi terpakai ` +
+        `${formatSelisih(k.anggaranKegiatan - k.totalTerpakaiKegiatan)}.`);
+    if (k.idKegiatan == null) {
+      pesan.push(
+        `Kegiatan ${k.namaKegiatan} tidak punya id kegiatan sehingga ` +
+        `rincian kebutuhannya tidak bisa direkonsiliasi.`);
+      continue;
+    }
+    const daftar = rincianPerKegiatan.get(k.idKegiatan);
+    if (!daftar) {
+      pesan.push(
+        `Rincian kebutuhan kegiatan ${k.namaKegiatan} belum terbaca ` +
+        `sehingga belum bisa direkonsiliasi.`);
+      continue;
+    }
+    const total = totalRincianKebutuhan(daftar);
+    if (selisihNyata(total.anggaranSekarang, k.anggaranKegiatan))
+      pesan.push(
+        `Selisih rincian kegiatan ${k.namaKegiatan}: total anggaran ` +
+        `sekarang kebutuhan ${formatSelisih(total.anggaranSekarang)} ` +
+        `tidak sama dengan anggaran kegiatan ` +
+        `${formatSelisih(k.anggaranKegiatan)}.`);
+    if (selisihNyata(total.terpakai, k.totalTerpakaiKegiatan))
+      pesan.push(
+        `Selisih terpakai rincian kegiatan ${k.namaKegiatan}: total ` +
+        `terpakai kebutuhan ${formatSelisih(total.terpakai)} tidak ` +
+        `sama dengan terpakai kegiatan ` +
+        `${formatSelisih(k.totalTerpakaiKegiatan)}.`);
+    if (selisihNyata(total.sisa, k.sisaAnggaranKegiatan))
+      pesan.push(
+        `Selisih sisa rincian kegiatan ${k.namaKegiatan}: total sisa ` +
+        `kebutuhan ${formatSelisih(total.sisa)} tidak sama dengan ` +
+        `sisa kegiatan ${formatSelisih(k.sisaAnggaranKegiatan)}.`);
+    for (const r of daftar) {
+      if (selisihNyata(r.anggaranAwal + r.tambahanMasuk
+        - r.pengalihanKeluar, r.anggaranSekarang)
+        || selisihNyata(r.anggaranSekarang - r.terpakai, r.sisa))
+        pesan.push(
+          `Rumus rincian ${r.kebutuhan} pada kegiatan ` +
+          `${k.namaKegiatan} tidak klop (awal + masuk - keluar ` +
+          `harus sama dengan sekarang, sekarang - terpakai sama ` +
+          `dengan sisa).`);
+      // Baris penyesuaian pengalihan lama yang sah beranggaran
+      // awal nol: seluruhnya dijelaskan pembukuan tanpa rincian.
+      // Anggaran awal bukan nol berarti ada selisih rincian yang
+      // tidak dijelaskan pembukuan mana pun.
+      if (r.kebutuhan.startsWith("Penyesuaian pengalihan lama")
+        && selisihNyata(r.anggaranAwal, 0))
+        pesan.push(
+          `Selisih rincian kegiatan ${k.namaKegiatan} sebesar ` +
+          `${formatSelisih(r.anggaranAwal)} tidak dijelaskan ` +
+          `pembukuan tambahan/pengalihan mana pun.`);
+    }
+  }
+  const idTerlihat = new Set<number>();
+  for (const k of kegiatanDisetujui) {
+    if (k.idKegiatan == null) continue;
+    if (idTerlihat.has(k.idKegiatan))
+      pesan.push(
+        `Kegiatan ${k.namaKegiatan} terbaca dobel (id kegiatan ` +
+        `${k.idKegiatan}) sehingga totalnya berisiko ganda.`);
+    idTerlihat.add(k.idKegiatan);
+  }
+  return pesan;
 }

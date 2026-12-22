@@ -3,7 +3,7 @@
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { Ikon, WARNA_IKON } from "@/components/icons";
-import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel, kelasTombolUtama } from "@/components/ui";
+import { BadgeStatus, BarisKosong, JudulKartu, Kartu, KartuRingkasan, PesanError, Tabel, kelasTombolUtama } from "@/components/ui";
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "@/lib/data";
 import { labelSumberPagu } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
@@ -14,8 +14,9 @@ import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 
 export default function DashboardStaf() {
   const { daftar: paguAnggaran, sumber } = usePaguAnggaran();
-  const { daftar: daftarSaya, sumber: sumberPengajuan } = usePengajuan();
+  const { daftar: daftarSaya, sumber: sumberPengajuan, peringatan, muatUlang } = usePengajuan();
   const hitung = (status: string) => daftarSaya.filter((r) => r.status === status).length;
+  const nilaiHitung = (n: number) => sumberPengajuan === "supabase" ? String(n) : "—";
   return (
     <AppShell peran="Staf/Guru" judul="Dashboard Staf/Guru" breadcrumb="Beranda / Dashboard">
       <p className="-mt-2 text-sm text-[#5F7166]">
@@ -23,15 +24,23 @@ export default function DashboardStaf() {
       </p>
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pengajuan Saya" nilai={String(daftarSaya.length)} ikon="file" indeksWarna={1} />
-        <KartuRingkasan label="Draft" nilai={String(hitung("Draft"))} ikon="note" indeksWarna={3} />
-        <KartuRingkasan label="Diajukan" nilai={String(hitung("Diajukan"))} ikon="clock" indeksWarna={2} />
-        <KartuRingkasan label="Terverifikasi" nilai={String(hitung("Terverifikasi"))} ikon="check" indeksWarna={0} />
-        <KartuRingkasan label="Revisi" nilai={String(hitung("Revisi"))} ikon="refresh" indeksWarna={5} />
-        <KartuRingkasan label="Ditolak" nilai={String(hitung("Ditolak"))} ikon="x" indeksWarna={4} />
-        <KartuRingkasan label="Ditarik Pengaju" nilai={String(hitung("Ditarik Pengaju"))} ikon="back" indeksWarna={3} />
+        <KartuRingkasan label="Total Pengajuan Saya" nilai={nilaiHitung(daftarSaya.length)} href="/staf/anggaran" ikon="file" indeksWarna={1} />
+        <KartuRingkasan label="Draft" nilai={nilaiHitung(hitung("Draft"))} href="/staf/anggaran?status=Draft" ikon="note" indeksWarna={3} />
+        <KartuRingkasan label="Diajukan" nilai={nilaiHitung(hitung("Diajukan"))} href="/staf/anggaran?status=Diajukan" ikon="clock" indeksWarna={2} />
+        <KartuRingkasan label="Terverifikasi" nilai={nilaiHitung(hitung("Terverifikasi"))} href="/staf/anggaran?status=Terverifikasi" ikon="check" indeksWarna={0} />
+        <KartuRingkasan label="Revisi" nilai={nilaiHitung(hitung("Revisi"))} href="/staf/anggaran?status=Revisi" ikon="refresh" indeksWarna={5} />
+        <KartuRingkasan label="Ditolak" nilai={nilaiHitung(hitung("Ditolak"))} href="/staf/anggaran?status=Ditolak" ikon="x" indeksWarna={4} />
+        <KartuRingkasan label="Ditarik Pengaju" nilai={nilaiHitung(hitung("Ditarik Pengaju"))} href="/staf/anggaran?status=Ditarik%20Pengaju" ikon="back" indeksWarna={3} />
       </div>
 
+      {sumberPengajuan === "memuat" || sumber === "memuat" ? (
+        <p role="status" className="rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">Memuat data dashboard…</p>
+      ) : null}
+      {sumberPengajuan === "dummy" || sumber === "dummy" ? (
+        <div><PesanError pesan="Sebagian data dashboard belum terbaca. Angka ditampilkan sebagai — agar tidak disalahartikan sebagai nol." />
+        <button type="button" onClick={muatUlang} className="rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button></div>
+      ) : null}
+      {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
       <Link href="/staf/buat"
         className={`${kelasTombolUtama} w-full px-6 py-4 text-base sm:w-auto sm:min-w-[420px]`}>
         <Ikon nama="plus" className="h-5 w-5" /> Tambah RAB Baru
@@ -48,7 +57,9 @@ export default function DashboardStaf() {
           {DAFTAR_BIDANG.map((bidang, i) => {
             const bisa = paguAnggaran.find((p) => p.bidang === bidang)?.statusPagu === "Disetujui";
             return (
-              <div key={bidang} className={`rounded-2xl border p-4 ${bisa ? "border-2 border-[#0B6B4F] bg-[#E6F4EC]" : "border-[#DCE8DF] bg-[#F2F8F4]"}`}>
+              <Link key={bidang} href={`/staf/buat?bidang=${encodeURIComponent(bidang)}`}
+                aria-label={`Buat pengajuan ke bidang ${bidang}`}
+                className={`block rounded-2xl border p-4 ${bisa ? "border-2 border-[#0B6B4F] bg-[#E6F4EC]" : "border-[#DCE8DF] bg-[#F2F8F4]"}`}>
                 <span className="flex h-11 w-11 items-center justify-center rounded-full text-white"
                   style={{ backgroundColor: bisa ? "#16A34A" : WARNA_IKON[(i + 1) % WARNA_IKON.length] }}>
                   <Ikon nama={bisa ? "check" : "clock"} className="h-5 w-5" />
@@ -57,7 +68,7 @@ export default function DashboardStaf() {
                 <p className={`mt-2 inline-block rounded-lg px-2.5 py-1.5 text-xs font-bold ${bisa ? "bg-[#16A34A] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
                   {bisa ? "Bisa Diajukan" : "Belum Disetujui Kepala Sekolah"}
                 </p>
-              </div>
+              </Link>
             );
           })}
         </div>
@@ -69,7 +80,10 @@ export default function DashboardStaf() {
       <Kartu>
         <JudulKartu judul="Pengajuan Saya"
           keterangan={`Daftar rancangan anggaran biaya yang Anda susun beserta status verifikasinya — ${labelSumberPengajuan(sumberPengajuan)}`} />
-        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang Tujuan", "Tanggal", "Total Biaya", "Status"]}>
+        <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang Tujuan", "Tanggal", "Total Biaya", "Status", "Aksi"]}>
+          {daftarSaya.length === 0 ? (
+            <BarisKosong kolom={7} pesan={sumberPengajuan === "memuat" ? "Memuat pengajuan…" : "Belum ada pengajuan. Klik Tambah RAB Baru untuk membuat pengajuan pertama."} />
+          ) : null}
           {daftarSaya.slice(0, 5).map((r) => (
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
@@ -78,6 +92,10 @@ export default function DashboardStaf() {
               <td className="whitespace-nowrap">{formatTanggalSingkat(r.tanggalPengajuan)}</td>
               <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(r.totalBiaya)}</td>
               <td><BadgeStatus status={r.status} /></td>
+              <td><Link href={r.status === "Draft" || r.status === "Revisi" ? `/staf/buat?id=${r.idRAB}` : `/staf/anggaran?id=${r.idRAB}`}
+                aria-label={`${r.status === "Draft" || r.status === "Revisi" ? "Edit" : "Lihat"} ${r.kodeRAB}`}
+                className="inline-flex min-h-10 items-center rounded-lg bg-[#E6F4EC] px-3 py-2 text-xs font-bold text-[#0B6B4F]">
+                {r.status === "Draft" || r.status === "Revisi" ? "Edit" : "Lihat"}</Link></td>
             </tr>
           ))}
         </Tabel>

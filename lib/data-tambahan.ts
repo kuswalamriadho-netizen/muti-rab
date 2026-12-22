@@ -38,7 +38,9 @@ const PILIH_TAMBAHAN =
   "alasan_penarikan, tgl_pengajuan";
 
 function jenisDariDb(nilai: string): JenisTambahanPagu {
-  return nilai === "tambahan_kegiatan" ? "Tambahan Kegiatan" : "Kegiatan Baru";
+  if (nilai === "tambahan_kegiatan") return "Tambahan Kegiatan";
+  if (nilai === "kegiatan_baru") return "Kegiatan Baru";
+  throw new Error(`Jenis tambahan pagu tidak dikenal: ${nilai}`);
 }
 function jenisKeDb(nilai: JenisTambahanPagu): string {
   return nilai === "Tambahan Kegiatan" ? "tambahan_kegiatan" : "kegiatan_baru";
@@ -54,8 +56,16 @@ export async function ambilTambahanPaguHasil(
 ): Promise<HasilTambahanPagu> {
   if (!supabase) return { daftar: [], error: PESAN_SQL20 };
   try {
+    const { data: paguTahun, error: errorPagu } = await supabase.rpc(
+      "ambil_pagu_saya", { p_tahun_anggaran: TAHUN_ANGGARAN });
+    if (errorPagu || !paguTahun) return { daftar: [], error: PESAN_SQL20 };
+    const idPaguTahun = (paguTahun as { id_pagu: number; bidang: string }[])
+      .filter((p) => !bidang || p.bidang === bidang)
+      .map((p) => p.id_pagu);
+    if (idPaguTahun.length === 0) return { daftar: [], error: null };
     const hasil = await ambilSemuaBaris((dari, sampai) => {
-      let q = supabase!.from("pengajuan_tambahan_pagu").select(PILIH_TAMBAHAN);
+      let q = supabase!.from("pengajuan_tambahan_pagu").select(PILIH_TAMBAHAN)
+        .in("id_pagu", idPaguTahun);
       if (bidang) q = q.eq("bidang", bidang);
       return q.order("id_tambahan", { ascending: true }).range(dari, sampai);
     });
@@ -82,9 +92,9 @@ export async function ambilTambahanPaguHasil(
       });
       rincianPerTambahan.set(r.id_tambahan, daftar);
     }
-    return { error: null, daftar: baris
-      .filter((b) => (DAFTAR_BIDANG as string[]).includes(b.bidang))
-      .map((b) => ({
+    if (baris.some((b) => !(DAFTAR_BIDANG as string[]).includes(b.bidang)))
+      throw new Error("Bidang tambahan pagu tidak dikenal.");
+    return { error: null, daftar: baris.map((b) => ({
         idTambahan: b.id_tambahan,
         idPagu: b.id_pagu,
         bidang: b.bidang as Bidang,
@@ -121,7 +131,7 @@ export interface IsianTambahanPagu {
 
 function pesanRpc(error: { message?: string } | null): string {
   const asli = error?.message?.trim();
-  if (!asli || /schema cache|function .* does not exist|could not find the function/i.test(asli)) return PESAN_SQL20;
+  if (!asli || /schema cache|function .* does not exist|could not find the function|SQL|Data API|schema|relation|column/i.test(asli)) return PESAN_SQL20;
   return asli;
 }
 function kunciBaru(): string {

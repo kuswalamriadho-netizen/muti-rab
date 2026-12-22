@@ -19,6 +19,60 @@
 
 body { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-content-bg); }
 ::selection { background: #bfe6d2; }
+
+/* Cincin fokus yang sama di semua peran dan tetap terlihat di atas
+   sidebar hijau tua maupun kartu putih: garis hijau dengan pemisah
+   putih di dalamnya. Hanya untuk navigasi keyboard (:focus-visible),
+   bukan klik mouse biasa. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #0b6b4f;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 5px #0b6b4f;
+}
+
+/* Dialog konfirmasi bersama (components/ui.tsx). */
+dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
+
+/* Target sentuh tombol/tautan aksi di baris tabel minimal 40px,
+   tanpa mengubah warna dan bentuk tombol yang sudah disetujui. */
+@media screen {
+  .tabel-data td button,
+  .tabel-data td a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+  }
+}
+
+/* Layar sempit (termasuk 320px): label/filter tidak boleh memaksa
+   halaman melebar hanya karena min-width tetap di halaman lain;
+   isian mengikuti lebar wadahnya dan filter membungkus ke bawah. */
+@media (max-width: 480px) {
+  main label { min-width: 0 !important; max-width: 100%; }
+  main input,
+  main select,
+  main textarea { max-width: 100%; }
+}
+
+/* Hormati pengaturan kurangi gerakan: tanpa animasi/transisi dan
+   tanpa geser halus bagi pengguna yang memintanya. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  html { scroll-behavior: auto !important; }
+}
+
 /* Cetak laporan: A4 bersih, tanpa sidebar/header/filter/tombol.
    Margin halaman 0 supaya Chrome tidak mencetak header/footer bawaannya
    (tanggal, judul, URL, nomor halaman); jarak kertas dari padding lembar.

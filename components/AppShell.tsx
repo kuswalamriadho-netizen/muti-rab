@@ -9,7 +9,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ikon, type NamaIkon } from "./icons";
 import HalamanStatus from "./HalamanStatus";
 import {
@@ -82,6 +82,12 @@ export default function AppShell({
 
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
   const [menuTerbuka, setMenuTerbuka] = useState(false);
+  const refTombolMenu = useRef<HTMLButtonElement>(null);
+  const refTutupMenu = useRef<HTMLButtonElement>(null);
+  const tutupMenuMobile = (kembalikanFokus = false) => {
+    setMenuTerbuka(false);
+    if (kembalikanFokus) refTombolMenu.current?.focus();
+  };
   const [kataCari, setKataCari] = useState("");
   const [belumDibaca, setBelumDibaca] = useState(0);
   useEffect(() => {
@@ -134,8 +140,12 @@ export default function AppShell({
 
     const overflowSebelumnya = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    refTutupMenu.current?.focus();
     const tutupDenganEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenuTerbuka(false);
+      if (event.key === "Escape") {
+        setMenuTerbuka(false);
+        refTombolMenu.current?.focus();
+      }
     };
     window.addEventListener("keydown", tutupDenganEscape);
     return () => {
@@ -162,7 +172,8 @@ export default function AppShell({
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
               width={52} height={52} className="h-full w-full object-contain" loading="eager" />
           </span>
-          <p className="mt-4 text-sm font-semibold text-[#5F7166]">
+          <p role="status" aria-live="polite"
+            className="mt-4 text-sm font-semibold text-[#5F7166]">
             Memeriksa sesi login…
           </p>
         </div>
@@ -204,10 +215,15 @@ export default function AppShell({
 
   return (
     <div className="min-h-screen bg-[#F2F8F4]">
-      {/* Sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-[268px] flex-col bg-[#06392B] text-white md:flex">
-        <div className="flex items-center gap-3 px-5 pb-5 pt-6">
-          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5">
+      <a href="#konten-utama"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-white focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#0B6B4F] focus:shadow-lg">
+        Lewati ke konten utama
+      </a>
+      {/* Sidebar: lebih ramping di md agar konten tidak terlalu sempit,
+          lebar penuh mulai lg. */}
+      <aside className="no-print fixed inset-y-0 left-0 z-20 hidden w-[232px] flex-col bg-[#06392B] text-white md:flex lg:w-[268px]">
+        <div className="flex items-center gap-3 px-4 pb-5 pt-6 lg:px-5">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white p-1.5 lg:h-14 lg:w-14">
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
               width={48} height={48} className="h-full w-full object-contain" loading="eager" />
           </span>
@@ -218,11 +234,12 @@ export default function AppShell({
             </span>
           </span>
         </div>
-        <div className="mx-5 border-t border-white/20" />
-        <nav className="flex-1 space-y-1.5 px-4 py-5">
+        <div className="mx-4 border-t border-white/20 lg:mx-5" />
+        <nav aria-label="Navigasi utama" className="flex-1 space-y-1.5 overflow-y-auto px-3 py-5 lg:px-4">
           {menu.map((m) => (
             <Link key={m.href} href={m.href}
-              className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+              aria-current={menuAktif(m) ? "page" : undefined}
+              className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-semibold transition lg:px-4 lg:text-sm ${
                 menuAktif(m)
                   ? "bg-white font-bold text-[#06392B]"
                   : "text-white/85 hover:bg-white/10 hover:text-white"
@@ -231,13 +248,17 @@ export default function AppShell({
             </Link>
           ))}
         </nav>
-        <div className="px-4 pb-6">
+        <div className="px-3 pb-6 lg:px-4">
           <Link href="/ganti-kata-sandi"
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+            aria-current={pathname === "/ganti-kata-sandi" ? "page" : undefined}
+            className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-semibold transition lg:px-4 lg:text-sm ${
+              pathname === "/ganti-kata-sandi"
+                ? "bg-white font-bold text-[#06392B]"
+                : "text-white/85 hover:bg-white/10 hover:text-white"}`}>
             <Ikon nama="lock" /> Ganti Kata Sandi
           </Link>
           <button type="button" suppressHydrationWarning onClick={() => void keluar()}
-            className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+            className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-3 text-[13px] font-semibold text-white/85 transition hover:bg-white/10 hover:text-white lg:px-4 lg:text-sm">
             <Ikon nama="logout" /> Keluar
           </button>
           <p className="mt-4 px-4 text-[11px] leading-4 text-white/55">
@@ -249,9 +270,9 @@ export default function AppShell({
       {menuTerbuka && (
         <div className="no-print fixed inset-0 z-40 md:hidden">
           <button type="button" suppressHydrationWarning aria-label="Tutup menu navigasi"
-            onClick={() => setMenuTerbuka(false)}
+            onClick={() => tutupMenuMobile(true)}
             className="absolute inset-0 bg-black/45" />
-          <aside id="menu-mobile" aria-label="Navigasi utama"
+          <aside id="menu-mobile" role="dialog" aria-modal="true" aria-label="Navigasi utama"
             className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#06392B] text-white shadow-2xl">
             <div className="flex items-center justify-between gap-3 px-5 pb-5 pt-6">
               <div className="flex items-center gap-3">
@@ -264,9 +285,9 @@ export default function AppShell({
                   <span className="block text-[10px] leading-4 text-white/75">Menu {peran}</span>
                 </span>
               </div>
-              <button type="button" suppressHydrationWarning aria-label="Tutup menu"
-                onClick={() => setMenuTerbuka(false)}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white">
+              <button type="button" ref={refTutupMenu} suppressHydrationWarning aria-label="Tutup menu"
+                onClick={() => tutupMenuMobile(true)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white">
                 <Ikon nama="x" />
               </button>
             </div>
@@ -274,7 +295,8 @@ export default function AppShell({
             <nav aria-label="Navigasi utama" className="flex-1 space-y-1.5 overflow-y-auto px-4 py-5">
               {menu.map((m) => (
                 <Link key={m.href} href={m.href} onClick={() => setMenuTerbuka(false)}
-                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                  aria-current={menuAktif(m) ? "page" : undefined}
+                  className={`flex min-h-[44px] items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
                     menuAktif(m)
                       ? "bg-white font-bold text-[#06392B]"
                       : "text-white/85 hover:bg-white/10 hover:text-white"
@@ -284,8 +306,16 @@ export default function AppShell({
               ))}
             </nav>
             <div className="px-4 pb-6">
+              <Link href="/ganti-kata-sandi" onClick={() => setMenuTerbuka(false)}
+                aria-current={pathname === "/ganti-kata-sandi" ? "page" : undefined}
+                className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
+                  pathname === "/ganti-kata-sandi"
+                    ? "bg-white font-bold text-[#06392B]"
+                    : "text-white/85 hover:bg-white/10 hover:text-white"}`}>
+                <Ikon nama="lock" /> Ganti Kata Sandi
+              </Link>
               <button type="button" suppressHydrationWarning onClick={() => void keluar()}
-                className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
                 <Ikon nama="logout" /> Keluar
               </button>
               <p className="mt-4 px-4 text-[11px] leading-4 text-white/55">
@@ -297,13 +327,13 @@ export default function AppShell({
       )}
 
       {/* Konten */}
-      <div className="md:pl-[268px] print:pl-0">
+      <div className="md:pl-[232px] lg:pl-[268px] print:pl-0">
         <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" suppressHydrationWarning aria-label="Buka menu navigasi"
+            <button type="button" ref={refTombolMenu} suppressHydrationWarning aria-label="Buka menu navigasi"
               aria-expanded={menuTerbuka} aria-controls="menu-mobile"
               onClick={() => setMenuTerbuka(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#DCE8DF] text-[#0B6B4F] hover:bg-[#EEF5F0] md:hidden">
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE8DF] text-[#0B6B4F] hover:bg-[#EEF5F0] md:hidden">
               <Ikon nama="menu" />
             </button>
             <div className="min-w-0">
@@ -316,9 +346,10 @@ export default function AppShell({
               <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                 <Ikon nama="search" className="h-[18px] w-[18px]" />
               </span>
-              <input placeholder="Cari menu..." aria-label="Cari menu"
+              <input type="search" placeholder="Cari menu..." aria-label="Cari menu"
                 value={kataCari} onChange={(e) => setKataCari(e.target.value)}
-                className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F]" />
+                onKeyDown={(e) => { if (e.key === "Escape") setKataCari(""); }}
+                className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
               {kataCari.trim() ? (
                 <span className="absolute right-0 top-[48px] z-30 block w-56 rounded-xl border border-[#DCE8DF] bg-white p-2 shadow-lg">
                   {menuHasilCari.length === 0 ? (
@@ -326,7 +357,8 @@ export default function AppShell({
                   ) : menuHasilCari.map((m) => (
                     <Link key={m.href} href={m.href}
                       onClick={() => setKataCari("")}
-                      className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[#EEF5F0]">
+                      aria-current={menuAktif(m) ? "page" : undefined}
+                      className="flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[#EEF5F0]">
                       <Ikon nama={m.ikon} /> {m.label}
                     </Link>
                   ))}
@@ -335,12 +367,13 @@ export default function AppShell({
             </span>
             {hrefNotifikasi ? (
             <span className="relative">
-              <button type="button" suppressHydrationWarning aria-label="Notifikasi"
+              <button type="button" suppressHydrationWarning
+                aria-label={belumDibaca > 0 ? `Notifikasi, ${belumDibaca} belum dibaca` : "Notifikasi"}
                 onClick={bukaNotifikasi}
                 className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
                 <Ikon nama="bell" />
                 {belumDibaca > 0 ? (
-                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">
+                  <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">
                     {belumDibaca}
                   </span>
                 ) : null}
@@ -358,7 +391,8 @@ export default function AppShell({
             </span>
           </div>
         </header>
-        <main className="mx-auto max-w-[1240px] space-y-6 p-5 sm:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
+        <main id="konten-utama" tabIndex={-1}
+          className="mx-auto max-w-[1240px] space-y-6 p-4 outline-none sm:p-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
       </div>
     </div>
   );

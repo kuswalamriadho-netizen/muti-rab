@@ -6,7 +6,9 @@ import {
   emailDariUsername, iatDariToken, peranDariRoleDb, roleDbDariPeran,
   roleDbValid, sesiPerluDisegarkan, tujuanDariRoleDb,
 } from "@/lib/auth-logika";
-import { tanggalExcel, teksExcelAman } from "@/lib/export-excel";
+import {
+  namaFileExcelRincianAnggaran, tanggalExcel, teksExcelAman,
+} from "@/lib/export-excel";
 import { dedupeNotifikasi } from "@/lib/data-notifikasi";
 import type { NotifikasiUmum } from "@/lib/types";
 
@@ -155,8 +157,12 @@ describe("filter Rincian Anggaran", () => {
 });
 
 import {
-  rincianKebutuhanKegiatan, totalRincianKebutuhan,
+  opsiKegiatanRincian, rekonsiliasiRincianAnggaran,
+  rincianKebutuhanKegiatan, ringkasRincianKebutuhan,
+  saringJenisAnggaran, totalRincianKebutuhan,
+  type RincianKebutuhanAnggaran,
 } from "@/lib/rincian-anggaran";
+import type { PaguAnggaran } from "@/lib/types";
 import type { PembukuanKegiatan } from "@/lib/types";
 
 describe("rincian anggaran per kebutuhan", () => {
@@ -295,5 +301,200 @@ describe("rincian anggaran per kebutuhan", () => {
     expect(spanduk.pengalihanKeluar).toBe(1000000);
     expect(spanduk.anggaranSekarang).toBe(0);
     expect(totalRincianKebutuhan(hasil).anggaranSekarang).toBe(3000000);
+  });
+});
+
+describe("filter jenis anggaran menyaring baris dan kegiatan", () => {
+  const buatKegiatan = (
+    idKegiatan: number, namaKegiatan: string,
+    semester: "Ganjil" | "Genap", anggaranKegiatan: number,
+    totalTerpakaiKegiatan: number,
+    bidang: KegiatanAlokasiPagu["bidang"] = "Humas",
+  ): KegiatanAlokasiPagu => ({
+    idKegiatan, bidang, statusPagu: "Disetujui", namaKegiatan,
+    semester, urutan: idKegiatan, tahunAnggaran: "2026/2027",
+    anggaranKegiatan, totalTerpakaiKegiatan,
+    sisaAnggaranKegiatan: anggaranKegiatan - totalTerpakaiKegiatan,
+    rincian: [],
+  });
+  const baris = (
+    kebutuhan: string, anggaranAwal: number, tambahanMasuk: number,
+    pengalihanKeluar: number, anggaranSekarang: number,
+    terpakai: number,
+  ): RincianKebutuhanAnggaran => ({
+    kebutuhan, anggaranAwal, tambahanMasuk, pengalihanKeluar,
+    anggaranSekarang, terpakai, sisa: anggaranSekarang - terpakai,
+    persenTerpakai: anggaranSekarang !== 0
+      ? (terpakai / anggaranSekarang) * 100 : 0,
+    pembukuan: [],
+  });
+  const magang = buatKegiatan(1, "Kegiatan Magang", "Ganjil", 11000000, 550000);
+  const ppdb = buatKegiatan(2, "Publikasi PPDB", "Genap", 3000000, 0);
+  const kosong = buatKegiatan(4, "Kegiatan Kosong", "Ganjil", 0, 0);
+  const buka = buatKegiatan(5, "Buka Bersama", "Ganjil", 2000000, 2200000);
+  const semuaKegiatan = [magang, ppdb, kosong, buka];
+  const rincian = new Map<number, RincianKebutuhanAnggaran[]>([
+    [1, [
+      baris("Transportasi", 1000000, 500000, 500000, 1000000, 300000),
+      baris("Konsumsi", 1000000, 0, 0, 1000000, 250000),
+      baris("ATK", 10000000, 0, 0, 10000000, 0),
+      baris("Penyesuaian pengalihan lama tanpa rincian",
+        0, 0, 1000000, -1000000, 0),
+      baris("Belum dirincikan", 0, 0, 0, 0, 0),
+    ]],
+    [2, [
+      baris("Iklan Media Sosial", 3000000, 0, 0, 3000000, 0),
+      baris("Cetak Spanduk", 1000000, 0, 1000000, 0, 0),
+    ]],
+    [4, [baris("Belum dirincikan", 0, 0, 0, 0, 0)]],
+    [5, [
+      baris("Pemateri", 1000000, 0, 0, 1000000, 1200000),
+      baris("Konsumsi", 1000000, 0, 0, 1000000, 1000000),
+    ]],
+  ]);
+  const namaBaris = (hasil: ReturnType<typeof saringJenisAnggaran>,
+    id: number) => (hasil.rincianPerKegiatan.get(id) ?? [])
+    .map((r) => r.kebutuhan);
+  const pengajuan = (
+    idRAB: number, status: PengajuanRAB["status"],
+    idKegiatanSumber: number | null,
+  ): PengajuanRAB => ({
+    idRAB, kodeRAB: `RAB-${idRAB}`, judulKegiatan: "Tes",
+    unitJurusan: "-", kategori: "-", tahunAnggaran: "2026/2027",
+    bidang: "Humas", pengaju: "Guru", tanggalPengajuan: "2026-12-21",
+    status, totalBiaya: 100000, catatanWaka: "", idKegiatanSumber,
+    detail: [],
+  });
+
+  it("Semua Anggaran tidak menyaring apa pun", () => {
+    const hasil = saringJenisAnggaran(
+      semuaKegiatan, rincian, [], "Semua Anggaran");
+    expect(hasil.kegiatan.map((k) => k.idKegiatan)).toEqual([1, 2, 4, 5]);
+    expect(namaBaris(hasil, 1)).toHaveLength(5);
+  });
+
+  it("Anggaran Masuk membuang baris nol tetapi menjaga penyesuaian negatif", () => {
+    const hasil = saringJenisAnggaran(
+      semuaKegiatan, rincian, [], "Anggaran Masuk");
+    // Kegiatan serba nol hilang; baris habis dialihkan (awal dan
+    // keluar bukan nol) dan penyesuaian negatif tetap tampil
+    // supaya total masuk sama dengan pagu.
+    expect(hasil.kegiatan.map((k) => k.idKegiatan)).toEqual([1, 2, 5]);
+    expect(namaBaris(hasil, 1)).toEqual([
+      "Transportasi", "Konsumsi", "ATK",
+      "Penyesuaian pengalihan lama tanpa rincian",
+    ]);
+    expect(namaBaris(hasil, 2))
+      .toEqual(["Iklan Media Sosial", "Cetak Spanduk"]);
+    const kartu = ringkasRincianKebutuhan(
+      hasil.kegiatan.flatMap(
+        (k) => hasil.rincianPerKegiatan.get(k.idKegiatan!) ?? []));
+    expect(kartu.masuk).toBe(16000000);
+  });
+
+  it("Terpakai hanya baris dan kegiatan yang terpakai bukan nol", () => {
+    const hasil = saringJenisAnggaran(
+      semuaKegiatan, rincian, [], "Terpakai");
+    expect(hasil.kegiatan.map((k) => k.idKegiatan)).toEqual([1, 5]);
+    expect(namaBaris(hasil, 1)).toEqual(["Transportasi", "Konsumsi"]);
+    const kartu = ringkasRincianKebutuhan(
+      hasil.rincianPerKegiatan.get(1) ?? []);
+    expect(kartu).toMatchObject({
+      masuk: 2000000, terpakai: 550000, sisa: 1450000,
+    });
+  });
+
+  it("Sisa hanya baris sisa bukan nol, sisa negatif tidak ditutupi", () => {
+    const hasil = saringJenisAnggaran(
+      semuaKegiatan, rincian, [], "Sisa / Tidak Terpakai");
+    expect(hasil.kegiatan.map((k) => k.idKegiatan)).toEqual([1, 2, 5]);
+    expect(namaBaris(hasil, 2)).toEqual(["Iklan Media Sosial"]);
+    // Pemateri sisa -Rp200.000 tampil; Konsumsi sisa nol hilang.
+    expect(namaBaris(hasil, 5)).toEqual(["Pemateri"]);
+    const kartu = ringkasRincianKebutuhan(
+      hasil.rincianPerKegiatan.get(5) ?? []);
+    expect(kartu.sisa).toBe(-200000);
+    expect(kartu.persenTerpakai).toBe(120);
+    expect(kartu.persenSisa).toBe(-20);
+  });
+
+  it("Pengajuan hanya kegiatan ber pengajuan non-Draft hasil filter", () => {
+    const hasil = saringJenisAnggaran(semuaKegiatan, rincian, [
+      pengajuan(1, "Draft", 1), // Draft saja: Magang tidak lolos
+      pengajuan(2, "Diajukan", 2),
+      pengajuan(3, "Terverifikasi", 5),
+      pengajuan(4, "Diajukan", null), // tanpa sumber: tidak menempel
+      pengajuan(5, "Ditolak", 4), // non-Draft tetap dihitung
+    ], "Pengajuan");
+    expect(hasil.kegiatan.map((k) => k.idKegiatan)).toEqual([2, 4, 5]);
+    // Semua baris kebutuhan kegiatan yang lolos tampil.
+    expect(namaBaris(hasil, 2))
+      .toEqual(["Iklan Media Sosial", "Cetak Spanduk"]);
+    const revisi = saringJenisAnggaran(semuaKegiatan, rincian,
+      [pengajuan(6, "Revisi", 1), pengajuan(7, "Ditarik Pengaju", 2)],
+      "Pengajuan");
+    expect(revisi.kegiatan.map((k) => k.idKegiatan)).toEqual([1, 2]);
+  });
+
+  it("opsi kegiatan mengikuti bidang, semester, dan tahun", () => {
+    const kurikulum = buatKegiatan(
+      3, "Pelatihan", "Ganjil", 5000000, 0, "Kurikulum");
+    const daftar = [...semuaKegiatan, kurikulum];
+    expect(opsiKegiatanRincian(daftar,
+      { bidang: "Humas", semester: "Genap", tahun: "2026/2027" })
+      .map((k) => k.idKegiatan)).toEqual([2]);
+    expect(opsiKegiatanRincian(daftar,
+      { bidang: "Semua Bidang", semester: "Semua Semester", tahun: "2025/2026" }))
+      .toEqual([]);
+    expect(opsiKegiatanRincian(daftar,
+      { bidang: "Semua Bidang", semester: "Semua Semester", tahun: "2026/2027" },
+      "Kurikulum").map((k) => k.idKegiatan)).toEqual([3]);
+  });
+
+  it("persen negatif tidak ditutupi menjadi nol", () => {
+    const ringkas = ringkasKegiatan([
+      buatKegiatan(9, "Minus", "Ganjil", 1000000, 1200000)]);
+    expect(ringkas.persenTerpakai).toBe(120);
+    expect(ringkas.persenSisa).toBe(-20);
+    const total = totalRincianKebutuhan([
+      baris("Penyesuaian pengalihan lama tanpa rincian",
+        0, 0, 1000000, -1000000, 500000)]);
+    expect(total.persenTerpakai).toBe(-50);
+  });
+
+  it("rekonsiliasi klop kosong, selisih pagu/rincian jadi error", () => {
+    const pagu: PaguAnggaran[] = [{
+      idPagu: 1, tahunAnggaran: "2026/2027", bidang: "Humas",
+      jumlahPagu: 14000000, totalTerpakai: 550000,
+      sisaPagu: 13450000, statusPagu: "Disetujui",
+    }];
+    const kegiatan = [magang, ppdb];
+    expect(rekonsiliasiRincianAnggaran(pagu, kegiatan, rincian))
+      .toEqual([]);
+    const paguSelisih = [{ ...pagu[0], jumlahPagu: 15000000,
+      sisaPagu: 14450000 }];
+    expect(rekonsiliasiRincianAnggaran(paguSelisih, kegiatan, rincian)
+      .join(" ")).toContain("Selisih pagu bidang Humas");
+    const rincianSelisih = new Map(rincian);
+    rincianSelisih.set(1, (rincian.get(1) ?? []).map((r) =>
+      r.kebutuhan === "ATK"
+        ? baris("ATK", 9000000, 0, 0, 9000000, 0) : r));
+    expect(rekonsiliasiRincianAnggaran(pagu, kegiatan, rincianSelisih)
+      .join(" ")).toContain("Selisih rincian kegiatan Kegiatan Magang");
+    const penyesuaianAneh = new Map(rincian);
+    penyesuaianAneh.set(1, (rincian.get(1) ?? []).map((r) =>
+      r.kebutuhan.startsWith("Penyesuaian")
+        ? baris(r.kebutuhan, -500000, 0, 500000, -1000000, 0) : r));
+    expect(rekonsiliasiRincianAnggaran(pagu, kegiatan, penyesuaianAneh)
+      .join(" ")).toContain("tidak dijelaskan pembukuan");
+  });
+
+  it("nama file Excel memuat semester, jenis, dan kegiatan", () => {
+    expect(namaFileExcelRincianAnggaran({
+      bidang: "Sarana Prasarana", semester: "Semua Semester",
+      jenis: "Sisa / Tidak Terpakai", kegiatan: "Kegiatan Magang",
+      tahun: "2026/2027",
+    })).toBe("Rincian_Anggaran_Sarana_Prasarana_Semua_Semester_" +
+      "Sisa_Tidak_Terpakai_Kegiatan_Magang_2026_2027.xlsx");
   });
 });

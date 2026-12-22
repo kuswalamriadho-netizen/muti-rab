@@ -13,14 +13,17 @@ export function usePaguAnggaran(): HasilPagu & { segarkan: () => void } {
   }, []);
   useEffect(() => {
     const nomor = ++nomorPermintaan.current;
+    const refNomor = nomorPermintaan;
     ambilPaguAnggaran().then((h) => {
       if (nomorPermintaan.current === nomor) setHasil(h);
     });
-    const fokus = () => segarkan();
+    const fokus = () => { if (document.visibilityState === "visible") segarkan(); };
     window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
     return () => {
-      nomorPermintaan.current++;
+      refNomor.current++;
       window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
     };
   }, [segarkan]);
   return { ...hasil, segarkan };

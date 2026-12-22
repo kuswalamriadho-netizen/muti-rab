@@ -51,7 +51,9 @@ const PETA_STATUS: Record<string, StatusPagu> = {
 };
 
 export function statusPaguDariDb(nilai: string | null | undefined): StatusPagu {
-  return PETA_STATUS[(nilai ?? "").toLowerCase()] ?? "Draft";
+  const status = PETA_STATUS[(nilai ?? "").toLowerCase()];
+  if (!status) throw new Error(`Status pagu tidak dikenal: ${nilai ?? "-"}`);
+  return status;
 }
 
 /** Jumlah pagu yang sudah disetujui Kepala Sekolah (0 bila belum). */
@@ -61,6 +63,7 @@ export function paguDisetujui(p: PaguAnggaran): number {
 
 let janjiPagu: Promise<HasilPagu> | null = null;
 let janjiPaguPada = 0;
+let pemilikCachePagu: string | null = null;
 const TTL_CACHE_PAGU_MS = 15_000;
 
 export function ambilPaguAnggaranTahun(
@@ -79,15 +82,20 @@ export function ambilPaguAnggaranTahun(
       try {
         const { data: sesi } = await supabase.auth.getSession();
         if (!sesi.session) return CADANGAN;
-        const { data, error } = await ambilSemuaBaris<BarisPagu>((dari, sampai) =>
-          supabase!.from("pagu_anggaran")
-            .select("id_pagu, tahun_anggaran, bidang, jumlah_pagu, total_terpakai, sisa_pagu, status_pagu, catatan_verifikasi_pagu, alasan_penarikan_pagu")
-            .eq("tahun_anggaran", tahunAnggaran)
-            .order("id_pagu", { ascending: true }).range(dari, sampai));
+        if (pemilikCachePagu !== sesi.session.user.id) {
+          pemilikCachePagu = sesi.session.user.id;
+          janjiPagu = null;
+        }
+        // RPC SQL 26: guru hanya menerima bidang+status, nominal
+        // pagu tidak pernah dikirim ke browser guru.
+        const { data, error } = await supabase.rpc("ambil_pagu_saya", {
+          p_tahun_anggaran: tahunAnggaran,
+        });
         if (error || !data) return CADANGAN;
-        const daftar = data
-          .filter((b) => (DAFTAR_BIDANG as string[]).includes(b.bidang))
-          .map((b) => ({
+        if ((data as BarisPagu[]).some(
+          (b) => !(DAFTAR_BIDANG as string[]).includes(b.bidang)))
+          return CADANGAN;
+        const daftar = (data as BarisPagu[]).map((b) => ({
             idPagu: b.id_pagu, tahunAnggaran: b.tahun_anggaran,
             bidang: b.bidang as Bidang, jumlahPagu: Number(b.jumlah_pagu),
             totalTerpakai: Number(b.total_terpakai),
@@ -141,11 +149,11 @@ export function paguBidangDari(daftar: PaguAnggaran[], bidang: Bidang,
   return paguKosong(bidang);
 }
 
-export function bersihCachePagu(): void { janjiPagu = null; }
+export function bersihCachePagu(): void { janjiPagu = null; pemilikCachePagu = null; }
 
 export function paguBidangAtauKosong(daftar: PaguAnggaran[], bidang: Bidang | null,
-  sumber: SumberDataPagu = "dummy"): PaguAnggaran {
-  if (!bidang) return paguKosong("Humas");
+  sumber: SumberDataPagu = "dummy"): PaguAnggaran | null {
+  if (!bidang) return null;
   return paguBidangDari(daftar, bidang, sumber);
 }
 
@@ -157,30 +165,15 @@ export function labelSumberPagu(sumber: SumberDataPagu): string {
 }
 
 export const PESAN_SQL11 =
-  "Fitur logika anggaran kegiatan belum bisa disimpan ke database. " +
-  "Pastikan skrip Logika_Anggaran_Kegiatan_MUTI-RAB.sql (SQL 11) sudah " +
-  "dijalankan di SQL Editor Supabase dan tabel pengalihan_anggaran serta " +
-  "notifikasi_bendahara sudah diekspos di Data API (10 of 10), lalu coba lagi.";
+  "Perbaikan database belum terpasang. Hubungi Admin untuk menjalankan SQL terbaru, lalu coba lagi.";
 export const PESAN_SQL12 =
-  "Skrip Rincian_Alokasi_Langsung_Jumlah_MUTI-RAB.sql (SQL 12) belum " +
-  "dijalankan di SQL Editor Supabase, jadi jumlah anggaran rincian " +
-  "sementara disimpan memakai kolom lama. Jalankan SQL 12 sekali " +
-  "supaya rincian alokasi tersimpan langsung sebagai jumlah anggaran.";
+  "Perbaikan database belum terpasang. Hubungi Admin untuk menjalankan SQL terbaru, lalu coba lagi.";
 export const PESAN_SQL13 =
-  "Fitur Tarik Pengajuan Pagu belum bisa disimpan ke database. " +
-  "Pastikan skrip Tarik_Pengajuan_Pagu_MUTI-RAB.sql (SQL 13) sudah " +
-  "dijalankan di SQL Editor Supabase, lalu coba lagi.";
+  "Perbaikan database belum terpasang. Hubungi Admin untuk menjalankan SQL terbaru, lalu coba lagi.";
 export const PESAN_SQL14 =
-  "Fitur tambahan pagu belum bisa disimpan ke database. " +
-  "Pastikan skrip Tambahan_Pagu_Kegiatan_MUTI-RAB.sql (SQL 14) sudah " +
-  "dijalankan di SQL Editor Supabase dan tabel pengajuan_tambahan_pagu " +
-  "serta rincian_tambahan_pagu sudah diekspos di Data API (12 of 12), " +
-  "lalu coba lagi.";
+  "Perbaikan database belum terpasang. Hubungi Admin untuk menjalankan SQL terbaru, lalu coba lagi.";
 export const PESAN_SQL20 =
-  "Perbaikan keamanan database belum terpasang. Jalankan skrip " +
-  "Perbaikan_Audit_Keamanan_MUTI-RAB.sql (SQL 20), lalu " +
-  "Perbaikan_Baca_Pengajuan_MUTI-RAB.sql (SQL 21) di SQL Editor Supabase, " +
-  "ekspos fungsi barunya di Data API, lalu coba lagi.";
+  "Perbaikan database belum terpasang. Hubungi Admin untuk menjalankan SQL terbaru, lalu coba lagi.";
 const PESAN_PUTUS =
   "Sambungan ke database terputus. Periksa koneksi internet, lalu coba lagi.";
 
@@ -224,7 +217,10 @@ export async function ambilDetailAlokasi(idPagu: number): Promise<DetailAlokasiP
  * sebagai satu kegiatan supaya tidak hilang dari tampilan.
  */
 export function semesterDariDb(nilai: string | null | undefined): SemesterKegiatan {
-  return (nilai ?? "ganjil").toLowerCase() === "genap" ? "Genap" : "Ganjil";
+  const semester = (nilai ?? "").toLowerCase();
+  if (semester === "genap") return "Genap";
+  if (semester === "ganjil") return "Ganjil";
+  throw new Error(`Semester tidak dikenal: ${nilai ?? "-"}`);
 }
 export function semesterKeDb(nilai: SemesterKegiatan): string {
   return nilai.toLowerCase();
@@ -336,15 +332,16 @@ export async function ambilKegiatanSumberBidang(
       "Database Supabase belum terhubung, kegiatan sumber anggaran " +
       "belum bisa dimuat. Periksa sambungan lalu muat ulang." };
   try {
-    const hasil = await supabase.from("pagu_anggaran")
-      .select("id_pagu, jumlah_pagu, status_pagu")
-      .eq("tahun_anggaran", TAHUN_ANGGARAN).eq("bidang", bidang)
-      .maybeSingle();
+    const hasilRpc = await supabase.rpc("ambil_pagu_saya", {
+      p_tahun_anggaran: TAHUN_ANGGARAN });
+    const hasil = { error: hasilRpc.error,
+      data: (hasilRpc.data as { id_pagu: number; jumlah_pagu: number;
+        status_pagu: string; bidang: string }[] | null)
+        ?.find((p) => p.bidang === bidang) ?? null };
     if (hasil.error)
       return { kegiatan: [], pesan:
         `Pagu bidang ${bidang} belum terbaca dari database. ` +
-        "Pastikan tabel pagu_anggaran dan kegiatan_alokasi_pagu sudah " +
-        "diekspos di Data API (10 of 10), lalu muat ulang." };
+        "Muat ulang halaman atau hubungi Admin." };
     if (!hasil.data)
       return { kegiatan: [], pesan:
         `Pagu bidang ${bidang} tahun anggaran ${TAHUN_ANGGARAN} belum ` +
@@ -364,9 +361,8 @@ export async function ambilKegiatanSumberBidang(
       return { kegiatan: [], pesan:
         `Pagu bidang ${bidang} sudah disetujui sebesar ` +
         `${formatRupiah(Number(hasil.data.jumlah_pagu))}, tetapi kegiatan ` +
-        "alokasinya belum terbaca dari database. Pastikan SQL 11 sudah " +
-        "dijalankan dan tabel kegiatan_alokasi_pagu diekspos di Data API " +
-        "(10 of 10), lalu klik Muat Ulang Kegiatan." };
+        "alokasinya belum terbaca dari database. " +
+        "Klik Muat Ulang Kegiatan atau hubungi Admin." };
     return { kegiatan, pesan: null };
   } catch {
     return { kegiatan: [], pesan: PESAN_PUTUS };
@@ -410,7 +406,7 @@ function kunciIdempotensiBaru(): string {
 function pesanRpc(error: { message?: string } | null, cadangan = PESAN_SQL20): string {
   const asli = error?.message?.trim();
   if (!asli) return cadangan;
-  if (/schema cache|function .* does not exist|could not find the function/i.test(asli)) return PESAN_SQL20;
+  if (/schema cache|function .* does not exist|could not find the function|SQL|Data API|schema|relation|column/i.test(asli)) return PESAN_SQL20;
   return asli;
 }
 
@@ -440,7 +436,7 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     return { berhasil: false, pesan: "Setiap kegiatan wajib diberi nama kegiatan (maksimal 160 karakter)." };
   const kunciKegiatan = new Set<string>();
   for (const k of kegiatan) {
-    const kunci = `${k.semester}|${k.namaKegiatan.toLowerCase()}`;
+    const kunci = `${k.semester}|${k.namaKegiatan.toLowerCase().replace(/\s+/g, " ")}`;
     if (kunciKegiatan.has(kunci))
       return { berhasil: false, pesan: `Kegiatan "${k.namaKegiatan}" semester ${k.semester} dobel. Gabungkan rinciannya menjadi satu kegiatan.` };
     kunciKegiatan.add(kunci);
@@ -449,7 +445,7 @@ export async function simpanAlokasiWaka(bidang: Bidang,
       if (!r.kebutuhan || r.kebutuhan.length > 160
           || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
         return { berhasil: false, pesan: "Setiap rincian wajib berisi nama kebutuhan dan jumlah anggaran rupiah bulat yang lebih besar dari nol." };
-      const kr = r.kebutuhan.toLowerCase();
+      const kr = r.kebutuhan.toLowerCase().replace(/\s+/g, " ");
       if (kunciRincian.has(kr))
         return { berhasil: false, pesan: `Rincian "${r.kebutuhan}" pada kegiatan "${k.namaKegiatan}" dobel. Gabungkan jumlahnya menjadi satu baris.` };
       kunciRincian.add(kr);
@@ -603,7 +599,7 @@ export async function ambilPembukuanKegiatan(
   const namaKegiatan = new Map(
     kegiatan.filter((k) => k.idKegiatan)
       .map((k) => [k.idKegiatan as number, k.namaKegiatan]));
-  const kunciNama = (nama: string) => nama.trim().toLowerCase();
+  const kunciNama = (nama: string) => nama.trim().toLowerCase().replace(/\s+/g, " ");
   const kunciRincian = (idKegiatan: number, kebutuhan: string) =>
     `${idKegiatan}|${kunciNama(kebutuhan)}`;
 
@@ -648,7 +644,9 @@ export async function ambilPembukuanKegiatan(
       .order("created_at", { ascending: true })
       .order("id_pengalihan", { ascending: true }).range(dari, sampai));
     if (hasilBaru.error || !hasilBaru.data) throw new Error(PESAN_SQL20);
-    pengalihan = hasilBaru.data as typeof pengalihan;
+    pengalihan = (hasilBaru.data as typeof pengalihan).filter((p) =>
+      namaKegiatan.has(p.id_kegiatan_asal)
+      || namaKegiatan.has(p.id_kegiatan_tujuan));
     for (const p of pengalihan) {
       const jumlah = Number(p.jumlah);
       const namaAsal = namaKegiatan.get(p.id_kegiatan_asal) ?? "kegiatan lain";
@@ -691,7 +689,7 @@ export async function ambilPembukuanKegiatan(
       total_tambahan: number | string; alasan: string | null;
       tgl_persetujuan: string | null; created_at: string;
     }[];
-    const daftarTambahan = (tambahan ?? []).filter((t) => t.id_kegiatan);
+    const daftarTambahan = (tambahan ?? []).filter((t) => t.id_kegiatan && namaKegiatan.has(t.id_kegiatan));
     const rincianPerTambahan = new Map<number, { kebutuhan: string; jumlah: number }[]>();
     if (daftarTambahan.length > 0) {
       const hasilRincian = await ambilSemuaBaris((dari, sampai) => supabase!

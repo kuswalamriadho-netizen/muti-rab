@@ -6,9 +6,9 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { BadgeStatus, JudulKartu, Kartu, PanelDashboardAnggaran, ProgressPagu, Tabel } from "@/components/ui";
+import { BadgeStatus, BarisKosong, JudulKartu, Kartu, PanelDashboardAnggaran, PesanError, ProgressPagu, Tabel } from "@/components/ui";
 import { TAHUN_ANGGARAN } from "@/lib/data";
-import { ambilKegiatanAlokasi, ambilPembukuanKegiatan, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
+import { ambilKegiatanAlokasiHasil, ambilPembukuanKegiatan, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
 import type { KegiatanAlokasiPagu, PembukuanKegiatan } from "@/lib/types";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
@@ -20,9 +20,12 @@ import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
 export default function DashboardWaka() {
   const bidang = useBidangWaka();
   const namaBidang = bidang ?? "Bidang Anda";
-  const { daftar, sumber } = usePaguAnggaran();
-  const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
-  const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan();
+  const { daftar, sumber, segarkan } = usePaguAnggaran();
+  const pagu = paguBidangAtauKosong(daftar, bidang, sumber) ?? {
+    idPagu: 0, tahunAnggaran: TAHUN_ANGGARAN, bidang: bidang ?? "Humas",
+    jumlahPagu: 0, totalTerpakai: 0, sisaPagu: 0, statusPagu: "Draft" as const,
+    catatanVerifikasiPagu: null, alasanPenarikanPagu: null };
+  const { daftar: daftarBidang, sumber: sumberPengajuan, peringatan, muatUlang } = usePengajuan();
   const pengajuanTerverifikasi = daftarBidang.filter((r) => r.status === "Terverifikasi");
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
@@ -37,12 +40,32 @@ export default function DashboardWaka() {
       return berikutnya;
     });
   const [pembukuan, setPembukuan] = useState<Map<number, PembukuanKegiatan[]>>(new Map());
+  const [memuatKegiatan, setMemuatKegiatan] = useState(false);
+  const [errorKegiatan, setErrorKegiatan] = useState<string | null>(null);
+  const [errorPembukuan, setErrorPembukuan] = useState<string | null>(null);
+  const [muatUlangKegiatan, setMuatUlangKegiatan] = useState(0);
   useEffect(() => {
-    if (pagu.idPagu) ambilKegiatanAlokasi(pagu.idPagu).then(setKegiatan);
-  }, [pagu.idPagu]);
+    if (!bidang || !pagu.idPagu) { setKegiatan([]); return; }
+    let aktif = true; setMemuatKegiatan(true);
+    ambilKegiatanAlokasiHasil(pagu.idPagu).then((hasil) => {
+      if (!aktif) return;
+      setKegiatan(hasil.kegiatan); setErrorKegiatan(hasil.error);
+      setMemuatKegiatan(false);
+    });
+    const fokus = () => { if (document.visibilityState === "visible") setMuatUlangKegiatan((n) => n + 1); };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    return () => { aktif = false; window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus); };
+  }, [bidang, pagu.idPagu, muatUlangKegiatan]);
   useEffect(() => {
     if (bidang && kegiatan.length > 0)
-      ambilPembukuanKegiatan(bidang, kegiatan).then(setPembukuan).catch(() => setPembukuan(new Map()));
+      ambilPembukuanKegiatan(bidang, kegiatan).then((hasil) => {
+        setPembukuan(hasil); setErrorPembukuan(null);
+      }).catch(() => {
+        setPembukuan(new Map());
+        setErrorPembukuan("Pembukuan pengalihan/tambahan belum terbaca.");
+      });
   }, [bidang, kegiatan]);
   const totalAwal = kegiatan.reduce(
     (s, k) => s + (k.anggaranAwalKegiatan ?? k.anggaranKegiatan), 0);
@@ -55,17 +78,27 @@ export default function DashboardWaka() {
   const anggaranMasuk = pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0;
   const sudahTerpakai = pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0;
   const sisaAnggaran = pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0;
+  const dataSiap = Boolean(bidang) && sumber === "supabase" && sumberPengajuan === "supabase" && !errorKegiatan;
+  const nilai = (n: number) => dataSiap ? formatRupiah(n) : "—";
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
       <PanelDashboardAnggaran
-        anggaranMasuk={formatRupiah(anggaranMasuk)}
-        sudahTerpakai={formatRupiah(sudahTerpakai)}
-        sisaAnggaran={formatRupiah(sisaAnggaran)}
+        anggaranMasuk={nilai(anggaranMasuk)}
+        sudahTerpakai={nilai(sudahTerpakai)}
+        sisaAnggaran={nilai(sisaAnggaran)}
         persenTerpakai={anggaranMasuk > 0 ? `${(sudahTerpakai / anggaranMasuk * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
         persenSisa={anggaranMasuk > 0 ? `${(sisaAnggaran / anggaranMasuk * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
         jumlahTerverifikasi={pengajuanTerverifikasi.length}
         hrefRincianAnggaran="/waka/rincian-anggaran"
         hrefMonitoringRAB="/waka/laporan?status=Terverifikasi" />
+      {!bidang ? <PesanError pesan="Bidang Waka belum terkonfirmasi dari profil server. Data anggaran belum ditampilkan agar tidak salah bidang." /> : null}
+      {sumber === "memuat" || sumberPengajuan === "memuat" || memuatKegiatan ? (
+        <p role="status" className="rounded-xl bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]">Memuat data dashboard…</p>) : null}
+      {sumber === "dummy" || sumberPengajuan === "dummy" || errorKegiatan || errorPembukuan ? (
+        <div><PesanError pesan={errorKegiatan ?? errorPembukuan ?? "Sebagian data dashboard belum terbaca. Angka ditampilkan sebagai — agar tidak disalahartikan sebagai Rp 0."} />
+        <button type="button" onClick={() => { segarkan(); muatUlang(); setMuatUlangKegiatan((n) => n + 1); }}
+          className="rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button></div>) : null}
+      {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
 
       <KartuNotifikasiTerbaru peran="Waka"
         keterangan="RAB guru baru masuk dan keputusan Kepala Sekolah atas pagu/tambahan bidang Anda. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
@@ -101,7 +134,7 @@ export default function DashboardWaka() {
         <Tabel kolom={["Kegiatan", "Semester", "Anggaran Awal", "Anggaran Sekarang", "Terpakai", "Sisa"]}>
           {kegiatan.length === 0 ? (
             <tr><td colSpan={6} className="py-6 text-center text-sm text-[#5F7166]">
-              Belum ada kegiatan perencanaan. Susun kegiatan di menu Perencanaan Anggaran.
+              {memuatKegiatan ? "Memuat kegiatan…" : errorKegiatan ? "Kegiatan belum terbaca. Klik Coba Lagi." : "Belum ada kegiatan perencanaan. Susun kegiatan di menu Perencanaan Anggaran."}
             </td></tr>
           ) : null}
           {kegiatan.map((k, i) => {
@@ -110,14 +143,17 @@ export default function DashboardWaka() {
             const iniTerbuka = terbuka.has(kunci);
             return (
               <Fragment key={kunci}>
-                <tr onClick={() => alihkanTerbuka(kunci)}
-                  className="cursor-pointer hover:bg-[#F2F8F4]"
-                  aria-expanded={iniTerbuka}>
+                <tr className="hover:bg-[#F2F8F4]">
                   <td className="font-semibold text-[#0F2E24]">
-                    <span className="mr-2 inline-block text-[#0B6B4F]">
-                      {iniTerbuka ? "▾" : "▸"}
-                    </span>
-                    {k.namaKegiatan}
+                    <button type="button" onClick={() => alihkanTerbuka(kunci)}
+                      aria-expanded={iniTerbuka}
+                      aria-controls={`rincian-kegiatan-${kunci}`}
+                      className="flex min-h-10 items-center text-left font-semibold text-[#0F2E24]">
+                      <span aria-hidden="true" className="mr-2 inline-block text-[#0B6B4F]">
+                        {iniTerbuka ? "▾" : "▸"}
+                      </span>
+                      {k.namaKegiatan}
+                    </button>
                   </td>
                   <td className="whitespace-nowrap">{k.semester} {TAHUN_ANGGARAN}</td>
                   <td className="whitespace-nowrap text-right tabular-nums">{formatRupiah(awal)}</td>
@@ -126,7 +162,7 @@ export default function DashboardWaka() {
                   <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(k.sisaAnggaranKegiatan)}</td>
                 </tr>
                 {iniTerbuka ? (
-                  <tr>
+                  <tr id={`rincian-kegiatan-${kunci}`}>
                     <td colSpan={6} className="bg-[#F2F8F4]">
                       <div className="px-2 py-2">
                         <p className="mb-2 text-sm font-extrabold text-[#0F2E24]">
@@ -241,6 +277,9 @@ export default function DashboardWaka() {
         <JudulKartu judul="Pengajuan Menunggu Verifikasi"
           keterangan={`Daftar pengajuan RAB Bidang ${namaBidang} yang memerlukan pemeriksaan Waka ${namaBidang} — ${labelSumberPengajuan(sumberPengajuan)}`} />
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal Pengajuan", "Total Biaya", "Status", "Aksi"]}>
+          {menunggu.length === 0 ? (
+            <BarisKosong kolom={7} pesan={sumberPengajuan === "memuat" ? "Memuat pengajuan…" : "Tidak ada pengajuan yang menunggu verifikasi."} />
+          ) : null}
           {menunggu.map((r) => (
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
@@ -251,7 +290,7 @@ export default function DashboardWaka() {
               <td><BadgeStatus status={r.status} /></td>
               <td>
                 <Link href={`/waka/verifikasi?id=${r.idRAB}`}
-                  className="inline-block rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
+                  className="inline-flex min-h-10 items-center rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39]">
                   Periksa
                 </Link>
               </td>

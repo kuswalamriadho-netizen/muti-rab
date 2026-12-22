@@ -16,15 +16,41 @@ import {
 } from "@/components/ui";
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "@/lib/data";
 import {
-  ambilKegiatanAlokasiHasil, labelSumberPagu, paguBidangDari,
-  subtotalKegiatan, totalDari, verifikasiPaguKepalaSekolah,
+  ambilKegiatanAlokasiHasil, ambilPaguAnggaran, labelSumberPagu,
+  paguBidangDari, subtotalKegiatan, totalDari,
+  verifikasiPaguKepalaSekolah,
 } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { ambilTambahanPaguHasil, putuskanTambahanPagu } from "@/lib/data-tambahan";
 import { formatRupiah } from "@/lib/format";
 import type {
-  Bidang, KegiatanAlokasiPagu, PengajuanTambahanPagu,
+  Bidang, KegiatanAlokasiPagu, PaguAnggaran, PengajuanTambahanPagu,
 } from "@/lib/types";
+
+// Snapshot material yang sedang dilihat Kepala Sekolah. Keputusan
+// hanya diteruskan bila bacaan ulang persis sama; perubahan sekecil
+// apa pun memaksa pemeriksaan ulang, bukan menyetujui data lama.
+const snapshotPagu = (p: PaguAnggaran) => JSON.stringify([
+  p.idPagu, p.bidang, p.jumlahPagu, p.totalTerpakai, p.sisaPagu,
+  p.statusPagu, p.catatanVerifikasiPagu ?? null,
+  p.alasanPenarikanPagu ?? null,
+]);
+const snapshotKegiatan = (daftar: KegiatanAlokasiPagu[]) =>
+  JSON.stringify(daftar.map((k) => [
+    k.idKegiatan ?? null, k.namaKegiatan, k.semester, k.urutan,
+    k.anggaranKegiatan, k.totalTerpakaiKegiatan, k.sisaAnggaranKegiatan,
+    k.rincian.map((r) => [
+      r.idDetailAlokasi ?? null, r.kebutuhan, r.jumlahAnggaran,
+    ]),
+  ]));
+const snapshotTambahan = (t: PengajuanTambahanPagu) => JSON.stringify([
+  t.idTambahan, t.idPagu, t.bidang, t.jenis, t.idKegiatan,
+  t.namaKegiatan, t.semester, t.alasan, t.totalTambahan, t.status,
+  t.catatanVerifikasi, t.alasanPenarikan,
+  t.rincian.map((r) => [
+    r.idRincianTambahan ?? null, r.kebutuhan, r.jumlahAnggaran,
+  ]),
+]);
 
 export default function VerifikasiPaguKepalaSekolah() {
   const { daftar, sumber, segarkan } = usePaguAnggaran();
@@ -39,35 +65,137 @@ export default function VerifikasiPaguKepalaSekolah() {
   const menunggu = daftar.filter((p) => p.statusPagu === "Diajukan").length;
   const [tambahan, setTambahan] = useState<PengajuanTambahanPagu[]>([]);
   const [errorTambahan, setErrorTambahan] = useState<string | null>(null);
+  const [memuatTambahan, setMemuatTambahan] = useState(false);
   const [memuatDetail, setMemuatDetail] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const nomorDetail = useRef(0);
+  const nomorTambahan = useRef(0);
+  const snapshotDetailRef = useRef<string | null>(null);
+  const snapshotTambahanRef = useRef(new Map<number, string>());
+  const sibukRef = useRef(false);
   const [catatanTambahan, setCatatanTambahan] = useState<Record<number, string>>({});
   const [memutuskanTambahan, setMemutuskanTambahan] = useState(0);
-  const muatTambahan = () => {
-    ambilTambahanPaguHasil().then((hasil) => {
-      setTambahan(hasil.daftar); setErrorTambahan(hasil.error);
-    });
-  };
-  useEffect(muatTambahan, []);
+  const refDetail = useRef<HTMLDivElement>(null);
   const tambahanMenunggu = tambahan.filter((t) => t.status === "Diajukan");
+  const memuatUlang = memuatDetail || memuatTambahan;
+
+  const muatTambahan = async () => {
+    const nomor = ++nomorTambahan.current;
+    setMemuatTambahan(true);
+    const hasil = await ambilTambahanPaguHasil();
+    if (nomorTambahan.current !== nomor) return hasil;
+    setTambahan(hasil.daftar);
+    setErrorTambahan(hasil.error);
+    snapshotTambahanRef.current = new Map(
+      hasil.daftar.map((t) => [t.idTambahan, snapshotTambahan(t)]));
+    setMemuatTambahan(false);
+    return hasil;
+  };
+
+  const muatDetail = async (
+    idPagu: number, paguDilihat: PaguAnggaran,
+  ) => {
+    const nomor = ++nomorDetail.current;
+    if (!idPagu) {
+      setKegiatan([]); setMemuatDetail(false); setErrorDetail(null);
+      snapshotDetailRef.current = snapshotPagu(paguDilihat) + "|[]";
+      return { kegiatan: [] as KegiatanAlokasiPagu[], error: null };
+    }
+    setMemuatDetail(true); setErrorDetail(null);
+    const hasil = await ambilKegiatanAlokasiHasil(idPagu);
+    if (nomorDetail.current !== nomor) return hasil;
+    setKegiatan(hasil.kegiatan);
+    setErrorDetail(hasil.error);
+    snapshotDetailRef.current = hasil.error ? null
+      : snapshotPagu(paguDilihat) + "|" + snapshotKegiatan(hasil.kegiatan);
+    setMemuatDetail(false);
+    return hasil;
+  };
+
+  useEffect(() => { void muatTambahan(); }, []);
+
+  useEffect(() => {
+    snapshotDetailRef.current = null;
+    void muatDetail(pagu.idPagu, pagu);
+    // pagu sengaja tidak jadi dependensi: perubahan daftar ditangani
+    // refresh focus/visibility dan bacaan ulang sebelum keputusan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagu.idPagu, bidangTerpilih]);
+
+  // Kembali ke tab ini = data bisa sudah berubah oleh Waka. Muat
+  // ulang daftar pagu, detail bidang terpilih, dan tambahan; tombol
+  // keputusan terkunci selama pemuatan ulang (memuatUlang).
+  const paguRef = useRef(pagu);
+  paguRef.current = pagu;
+  useEffect(() => {
+    const segarkanSemua = async () => {
+      if (document.visibilityState !== "visible" || sibukRef.current) return;
+      const bidangDilihat = paguRef.current.bidang;
+      const hasilPagu = await ambilPaguAnggaran(true);
+      if (sibukRef.current || paguRef.current.bidang !== bidangDilihat) return;
+      segarkan();
+      const paguSegar = paguBidangDari(
+        hasilPagu.daftar, bidangDilihat, hasilPagu.sumber);
+      void muatDetail(paguSegar.idPagu, paguSegar);
+      void muatTambahan();
+    };
+    window.addEventListener("focus", segarkanSemua);
+    document.addEventListener("visibilitychange", segarkanSemua);
+    return () => {
+      window.removeEventListener("focus", segarkanSemua);
+      document.removeEventListener("visibilitychange", segarkanSemua);
+    };
+  }, [segarkan]);
+
   const putuskanTambahan = async (
     t: PengajuanTambahanPagu, keputusan: "setujui" | "revisi",
   ) => {
+    if (memuatUlang || memutuskanTambahan !== 0) return;
     if (keputusan === "revisi" && !(catatanTambahan[t.idTambahan] ?? "").trim()) {
       setPesanError("Catatan wajib diisi bila meminta revisi tambahan.");
       return;
     }
-    setPesan(null); setPesanError(null); setMemutuskanTambahan(t.idTambahan);
-    const hasil = await putuskanTambahanPagu(
-      t.idTambahan, keputusan, catatanTambahan[t.idTambahan] ?? "");
-    setMemutuskanTambahan(0);
-    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
-    setPesan(hasil.pesan);
-    muatTambahan();
-    segarkan();
+    setPesan(null); setPesanError(null);
+    setMemutuskanTambahan(t.idTambahan); sibukRef.current = true;
+    try {
+      // Baca ulang tambahan + pagu bidang dan bandingkan dengan yang
+      // ditampilkan; bila berubah, tampilkan data terbaru dan blokir.
+      const [hasilTambahan, hasilPagu] = await Promise.all([
+        ambilTambahanPaguHasil(), ambilPaguAnggaran(true),
+      ]);
+      const segar = hasilTambahan.daftar.find(
+        (x) => x.idTambahan === t.idTambahan);
+      const paguSegar = paguBidangDari(hasilPagu.daftar, t.bidang, hasilPagu.sumber);
+      const paguDilihat = paguBidangDari(daftar, t.bidang, sumber);
+      if (hasilTambahan.error || hasilPagu.sumber !== "supabase" || !segar) {
+        setTambahan(hasilTambahan.daftar);
+        setErrorTambahan(hasilTambahan.error);
+        setPesanError(hasilTambahan.error
+          ?? "Tambahan pagu tidak ditemukan lagi di database; keputusan diblokir. Periksa daftar terbaru.");
+        segarkan();
+        return;
+      }
+      if (snapshotTambahan(segar) !== snapshotTambahanRef.current.get(t.idTambahan)
+          || snapshotPagu(paguSegar) !== snapshotPagu(paguDilihat)
+          || segar.status !== "Diajukan") {
+        setTambahan(hasilTambahan.daftar);
+        setErrorTambahan(null);
+        snapshotTambahanRef.current = new Map(
+          hasilTambahan.daftar.map((x) => [x.idTambahan, snapshotTambahan(x)]));
+        setPesanError("Data tambahan pagu atau pagu bidang berubah sejak ditampilkan. Data terbaru sudah dimuat; periksa rincian dan totalnya lagi, baru putuskan.");
+        segarkan();
+        return;
+      }
+      const hasil = await putuskanTambahanPagu(
+        t.idTambahan, keputusan, catatanTambahan[t.idTambahan] ?? "");
+      if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+      setPesan(hasil.pesan);
+      await muatTambahan();
+      segarkan();
+    } finally {
+      setMemutuskanTambahan(0); sibukRef.current = false;
+    }
   };
-  const refDetail = useRef<HTMLDivElement>(null);
 
   // Lihat Rincian aktif di semua baris, termasuk bidang yang sedang
   // terpilih: klik membuka detail bidang itu dan menggulir ke panel
@@ -77,25 +205,19 @@ export default function VerifikasiPaguKepalaSekolah() {
     setCatatan("");
     setKegiatan([]);
     setErrorDetail(null);
+    snapshotDetailRef.current = null;
+    // Muat eksplisit: klik bidang yang sama tidak mengubah dependensi
+    // effect, jadi tanpa ini detail yang dikosongkan tidak kembali.
+    const paguBidang = paguBidangDari(daftar, b, sumber);
+    void muatDetail(paguBidang.idPagu, paguBidang);
     requestAnimationFrame(() => {
       refDetail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
-  useEffect(() => {
-    const nomor = ++nomorDetail.current;
-    if (!pagu.idPagu) { setKegiatan([]); setMemuatDetail(false); return; }
-    setMemuatDetail(true); setErrorDetail(null);
-    ambilKegiatanAlokasiHasil(pagu.idPagu).then((hasil) => {
-      if (nomorDetail.current !== nomor) return;
-      setKegiatan(hasil.kegiatan);
-      setErrorDetail(hasil.error);
-      setMemuatDetail(false);
-    });
-  }, [pagu.idPagu, bidangTerpilih]);
-
   const putuskan = async (keputusan: "setujui" | "revisi") => {
-    if (sumber !== "supabase" || memuatDetail || errorDetail) {
+    if (menyimpan || memuatUlang) return;
+    if (sumber !== "supabase" || errorDetail || !snapshotDetailRef.current) {
       setPesanError("Detail pagu belum terbaca dari database; keputusan dinonaktifkan.");
       return;
     }
@@ -104,14 +226,43 @@ export default function VerifikasiPaguKepalaSekolah() {
       return;
     }
     setPesan(null); setPesanError(null); setMenyimpan(true);
-    const hasil = await verifikasiPaguKepalaSekolah(
-      pagu.idPagu, bidangTerpilih, keputusan, catatan,
-    );
-    setMenyimpan(false);
-    if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
-    setPesan(hasil.pesan);
-    setCatatan("");
-    segarkan();
+    sibukRef.current = true;
+    try {
+      // Baca ulang pagu + rincian dan bandingkan snapshot yang
+      // diperiksa; perubahan apa pun memblokir keputusan ini.
+      const hasilPagu = await ambilPaguAnggaran(true);
+      const paguSegar = paguBidangDari(
+        hasilPagu.daftar, bidangTerpilih, hasilPagu.sumber);
+      const hasilDetail = paguSegar.idPagu
+        ? await ambilKegiatanAlokasiHasil(paguSegar.idPagu)
+        : { kegiatan: [] as KegiatanAlokasiPagu[], error: null };
+      if (hasilPagu.sumber !== "supabase" || hasilDetail.error) {
+        setErrorDetail(hasilDetail.error);
+        setPesanError(hasilDetail.error
+          ?? "Pagu belum bisa dibaca ulang dari database; keputusan diblokir.");
+        segarkan();
+        return;
+      }
+      const snapshotSegar = snapshotPagu(paguSegar) + "|"
+        + snapshotKegiatan(hasilDetail.kegiatan);
+      if (snapshotSegar !== snapshotDetailRef.current) {
+        setKegiatan(hasilDetail.kegiatan);
+        snapshotDetailRef.current = snapshotSegar;
+        setPesanError("Data pagu berubah sejak rincian ini ditampilkan. Rincian terbaru sudah dimuat; periksa lagi, baru Setujui Pagu atau Minta Revisi.");
+        segarkan();
+        return;
+      }
+      const hasil = await verifikasiPaguKepalaSekolah(
+        paguSegar.idPagu, bidangTerpilih, keputusan, catatan,
+      );
+      if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+      setPesan(hasil.pesan);
+      setCatatan("");
+      segarkan();
+      void muatDetail(paguSegar.idPagu, paguSegar);
+    } finally {
+      setMenyimpan(false); sibukRef.current = false;
+    }
   };
 
   return (
@@ -232,19 +383,20 @@ export default function VerifikasiPaguKepalaSekolah() {
         <div className="mt-5">
           <label className="block">
             <span className={kelasLabel}>Catatan Verifikasi Pagu</span>
-            <input className={kelasInput} value={catatan}
+            <input className={kelasInput} value={catatan} maxLength={1000}
+              aria-invalid={Boolean(pesanError && !catatan.trim())}
               placeholder="Wajib diisi bila meminta revisi, contoh: Kurangi jumlah anggaran cetak spanduk"
               onChange={(e) => setCatatan(e.target.value)} />
           </label>
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" className={kelasTombolUtama}
-              disabled={menyimpan || sumber !== "supabase" || memuatDetail || Boolean(errorDetail) || pagu.statusPagu !== "Diajukan"}
+              disabled={menyimpan || sumber !== "supabase" || memuatUlang || Boolean(errorDetail) || pagu.statusPagu !== "Diajukan"}
               onClick={() => putuskan("setujui")}>
               <Ikon nama="check" className="h-[18px] w-[18px]" />
-              {menyimpan ? "Menyimpan…" : "Setujui Pagu"}
+              {menyimpan ? "Memeriksa & Menyimpan…" : memuatUlang ? "Memuat Ulang…" : "Setujui Pagu"}
             </button>
             <button type="button" className={kelasTombolKedua}
-              disabled={menyimpan || sumber !== "supabase" || memuatDetail || Boolean(errorDetail) || (pagu.statusPagu !== "Diajukan" && pagu.statusPagu !== "Disetujui")}
+              disabled={menyimpan || sumber !== "supabase" || memuatUlang || Boolean(errorDetail) || (pagu.statusPagu !== "Diajukan" && pagu.statusPagu !== "Disetujui")}
               onClick={() => putuskan("revisi")}>
               Minta Revisi
             </button>
@@ -262,6 +414,11 @@ export default function VerifikasiPaguKepalaSekolah() {
         <JudulKartu judul="Verifikasi Tambahan Pagu"
           keterangan="Tambahan pagu sesudah pagu awal disetujui: kegiatan baru atau tambahan anggaran kegiatan yang sudah ada. Periksa detail tambahannya saja terlebih dahulu, baru Setujui Tambahan atau Minta Revisi. Kegiatan lama tidak berubah dan tidak perlu disetujui ulang." />
         {errorTambahan ? <PesanError pesan={errorTambahan} /> : null}
+        {memuatTambahan ? (
+          <p className="mb-4 rounded-xl bg-[#F2F8F4] px-4 py-3 text-center text-sm text-[#5F7166]">
+            Memuat ulang tambahan pagu… tombol keputusan terkunci.
+          </p>
+        ) : null}
         {tambahanMenunggu.length === 0 ? (
           <p className="rounded-xl bg-[#F2F8F4] px-4 py-6 text-center text-sm text-[#5F7166]">
             Belum ada pengajuan tambahan pagu dari Waka.
@@ -324,7 +481,8 @@ export default function VerifikasiPaguKepalaSekolah() {
                   <div className="mt-4">
                     <label className="block">
                       <span className={kelasLabel}>Catatan Verifikasi Tambahan</span>
-                      <input className={kelasInput}
+                      <input className={kelasInput} maxLength={1000}
+                        aria-invalid={Boolean(pesanError && !(catatanTambahan[t.idTambahan] ?? "").trim())}
                         value={catatanTambahan[t.idTambahan] ?? ""}
                         placeholder="Wajib diisi bila meminta revisi tambahan"
                         onChange={(e) => setCatatanTambahan({
@@ -333,14 +491,14 @@ export default function VerifikasiPaguKepalaSekolah() {
                     </label>
                     <div className="mt-4 flex flex-wrap gap-3">
                       <button type="button" className={kelasTombolUtama}
-                        disabled={memutuskanTambahan !== 0 || sumber !== "supabase"}
+                        disabled={memutuskanTambahan !== 0 || memuatUlang || Boolean(errorTambahan) || sumber !== "supabase"}
                         onClick={() => void putuskanTambahan(t, "setujui")}>
                         <Ikon nama="check" className="h-[18px] w-[18px]" />
                         {memutuskanTambahan === t.idTambahan
-                          ? "Menyimpan…" : "Setujui Tambahan"}
+                          ? "Memeriksa & Menyimpan…" : memuatUlang ? "Memuat Ulang…" : "Setujui Tambahan"}
                       </button>
                       <button type="button" className={kelasTombolKedua}
-                        disabled={memutuskanTambahan !== 0 || sumber !== "supabase"}
+                        disabled={memutuskanTambahan !== 0 || memuatUlang || Boolean(errorTambahan) || sumber !== "supabase"}
                         onClick={() => void putuskanTambahan(t, "revisi")}>
                         Minta Revisi
                       </button>

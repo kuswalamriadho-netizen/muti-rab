@@ -1,29 +1,69 @@
 "use client";
 
-// Halaman Monitoring RAB Bendahara/Waka/Kepala Sekolah (menu
+// Halaman Monitoring RAB Admin/Bendahara/Waka/Kepala Sekolah (menu
 // Laporan diganti nama 22 Desember 2026) dan Laporan Staf/Guru.
-// Cakupan data: Waka bidangnya sendiri (terkunci), Bendahara dan
-// Kepala Sekolah semua bidang, Staf/Guru miliknya. Cetak per RAB
-// di tiap baris, Cetak Semua RAB dan Export Excel mengikuti filter.
+// Cakupan data: Waka bidangnya sendiri (terkunci), Admin/Bendahara/
+// Kepala Sekolah semua bidang, Staf/Guru hanya pengajuannya sendiri
+// (dijaga RLS database) dan tanpa nominal pagu. Monitoring RAB
+// peran non-Staf tidak menampilkan Draft. Cetak per RAB di tiap
+// baris, Cetak Semua RAB dan Export Excel mengikuti filter.
+//
+// Cetak/export terkunci selama pengajuan/pejabat dimuat. Peringatan
+// parsial dari lib data ditampilkan; cetak terkunci bila nama
+// pengaju, pejabat penanda tangan, atau kegiatan sumber RAB
+// Terverifikasi belum lengkap. Total uang yang ditampilkan hanya
+// total status Terverifikasi dan diberi label jelas. Riwayat
+// laporan dicatat sesudah export berhasil / sesudah afterprint,
+// dengan kunci idempotensi stabil per percobaan dan label periode
+// ringkas maksimal 60 karakter.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppShell from "./AppShell";
 import KopSekolah from "./KopSekolah";
-import { LinkCetakPengajuan } from "./CetakPengajuan";
+import {
+  LinkCetakPengajuan, buatKunciIdempotensi, ringkasPeriodeLaporan,
+} from "./CetakPengajuan";
 import { Ikon } from "./icons";
 import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, KartuRingkasan,
-  PilihFilter, Tabel, kelasTombolKedua, kelasTombolUtama,
+  PesanError, PesanSukses, PilihFilter, Tabel, kelasTombolKedua,
+  kelasTombolUtama,
 } from "./ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN } from "@/lib/data";
 import { formatRupiah, formatTanggal, kunciBulanWib } from "@/lib/format";
-import { usePaguAnggaran } from "@/lib/use-pagu";
-import { PesanError } from "./ui";
+import { ambilPaguAnggaranTahun, type HasilPagu } from "@/lib/data-pagu";
 import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/data-pengajuan";
 import { catatCetakLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
 import type { Bidang, PengajuanRAB, Role } from "@/lib/types";
+
+/** Nama/NBM lengkap hanya bila terisi sungguhan, bukan "-". */
+function terisi(nilai: string | null | undefined): boolean {
+  const bersih = nilai?.trim();
+  return Boolean(bersih && bersih !== "-");
+}
+
+function pejabatLengkap(
+  pejabat: DaftarPejabat | null,
+  kebutuhan: { kepalaSekolah?: boolean; bendahara?: boolean; wakaBidang?: Bidang },
+): string[] {
+  const masalah: string[] = [];
+  if (kebutuhan.kepalaSekolah
+    && (!terisi(pejabat?.kepalaSekolah?.nama) || !terisi(pejabat?.kepalaSekolah?.nbm)))
+    masalah.push("nama/NBM Kepala Sekolah belum lengkap");
+  if (kebutuhan.bendahara
+    && (!terisi(pejabat?.bendahara?.nama) || !terisi(pejabat?.bendahara?.nbm)))
+    masalah.push("nama/NBM Bendahara belum lengkap");
+  if (kebutuhan.wakaBidang) {
+    const waka = pejabat?.wakaBidang[kebutuhan.wakaBidang];
+    if (!terisi(waka?.nama) || !terisi(waka?.nbm))
+      masalah.push(`nama/NBM Waka ${kebutuhan.wakaBidang} belum lengkap`);
+  }
+  return masalah;
+}
+
+type StatusPejabat = "memuat" | "siap" | "gagal";
 
 export default function LaporanPage({
   peran, judul, breadcrumb, keterangan, tampilkanBidang = true,
@@ -38,116 +78,461 @@ export default function LaporanPage({
   const [bidang, setBidang] = useState("Semua Bidang");
   const [status, setStatus] = useState("Semua Status");
   const [cari, setCari] = useState("");
-  // Monitoring RAB untuk Bendahara/Waka/Kepala Sekolah; menu guru
-  // tetap Laporan dengan tampilan lama.
+  // Monitoring RAB untuk Admin/Bendahara/Waka/Kepala Sekolah; menu
+  // guru tetap Laporan pengajuannya sendiri.
   const monitoring = peran !== "Staf/Guru";
   const [tanggalCetak, setTanggalCetak] = useState("");
   // Data pengajuan asli dari database (RLS membatasi cakupannya per
-  // peran); prop data hanya cadangan contoh bila database belum terbaca.
-  const { daftar: dataDb, sumber: sumberPengajuan } =
-    usePengajuan([], tahunAnggaran);
-  const { daftar: daftarPagu, sumber: sumberPagu } = usePaguAnggaran();
+  // peran). Tahun terpilih diteruskan ke lib; hasil tetap disaring
+  // ulang di sini mengikuti semua filter yang tampil.
+  const {
+    daftar: dataDb, sumber: sumberPengajuan,
+    peringatan: peringatanPengajuan = [],
+  } = usePengajuan([], tahunAnggaran);
+  // usePengajuan mempertahankan data lama selama muat ulang (ganti
+  // tahun/fokus); penanda ini mengunci aksi sampai data baru tiba.
+  const [memuatUlangPengajuan, setMemuatUlangPengajuan] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const [pesanError, setPesanError] = useState<string | null>(null);
+  const [pesanSukses, setPesanSukses] = useState<string | null>(null);
   const [namaSaya, setNamaSaya] = useState("-");
   const [nbmSaya, setNbmSaya] = useState("-");
+  const [profilSiap, setProfilSiap] = useState(false);
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
+  const [statusPejabat, setStatusPejabat] = useState<StatusPejabat>("memuat");
   const [bidangProfil, setBidangProfil] = useState<string | undefined>(undefined);
   const [detail, setDetail] = useState<PengajuanRAB | null>(null);
-  useEffect(() => {
-    setTanggalCetak(formatTanggal(new Date().toISOString()));
-    ambilPejabat().then(setPejabat);
-    // Kartu Pengajuan Terverifikasi di Rincian Anggaran membuka
-    // halaman ini dengan ?status=Terverifikasi.
-    const statusParam = new URLSearchParams(window.location.search).get("status");
-    if (statusParam && DAFTAR_STATUS.includes(statusParam as typeof DAFTAR_STATUS[number]))
-      setStatus(statusParam);
-    const profil = ambilProfilLogin();
-    if (profil?.bidang) setBidangProfil(profil.bidang);
-    if (profil) { setNamaSaya(profil.nama); setNbmSaya(profil.nbm ?? "-"); }
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const pemicuDetailRef = useRef<HTMLButtonElement | null>(null);
+  const kunciTertundaRef = useRef<{ sidik: string; kunci: string } | null>(null);
+  const nomorPejabatRef = useRef(0);
+
+  const muatPejabat = useCallback(() => {
+    const nomor = ++nomorPejabatRef.current;
+    setStatusPejabat("memuat");
+    ambilPejabat().then((p) => {
+      if (nomorPejabatRef.current !== nomor) return;
+      setPejabat(p);
+      setStatusPejabat(p ? "siap" : "gagal");
+    }).catch(() => {
+      if (nomorPejabatRef.current !== nomor) return;
+      setPejabat(null);
+      setStatusPejabat("gagal");
+    });
   }, []);
 
-  // Pilihan tahun anggaran dan periode diturunkan dari data nyata,
-  // bukan daftar terkunci, supaya filter tidak menyesatkan.
+  useEffect(() => {
+    setTanggalCetak(formatTanggal(new Date().toISOString()));
+    // Kartu Pengajuan Terverifikasi di Rincian Anggaran membuka
+    // halaman ini dengan ?status=Terverifikasi. Draft tidak pernah
+    // menjadi filter Monitoring RAB peran non-Staf.
+    const statusParam = new URLSearchParams(window.location.search).get("status");
+    if (statusParam && DAFTAR_STATUS.includes(statusParam as typeof DAFTAR_STATUS[number])
+      && !(monitoring && statusParam === "Draft"))
+      setStatus(statusParam);
+    const profil = ambilProfilLogin();
+    if (profil?.bidang && (DAFTAR_BIDANG as string[]).includes(profil.bidang))
+      setBidangProfil(profil.bidang);
+    if (profil) { setNamaSaya(profil.nama); setNbmSaya(profil.nbm ?? "-"); }
+    setProfilSiap(true);
+    muatPejabat();
+    const fokus = () => {
+      if (document.visibilityState !== "visible") return;
+      setMemuatUlangPengajuan(true);
+      muatPejabat();
+    };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    const refNomorPejabat = nomorPejabatRef;
+    return () => {
+      refNomorPejabat.current++;
+      window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
+    };
+  }, [monitoring, muatPejabat]);
+
+  // Data pengajuan baru tiba (referensi daftar berubah) sesudah
+  // ganti tahun/fokus: kunci muat ulang dibuka.
+  useEffect(() => {
+    if (sumberPengajuan !== "memuat") setMemuatUlangPengajuan(false);
+  }, [dataDb, sumberPengajuan, peringatanPengajuan]);
+
+  useEffect(() => {
+    if (monitoring && status === "Draft") setStatus("Semua Status");
+  }, [monitoring, status]);
+
+  // Dasar tampilan: Monitoring RAB non-Staf mengecualikan Draft
+  // dari daftar, pilihan tahun/periode, total, cetak, dan export.
+  const dataDasar = useMemo(
+    () => (monitoring ? dataDb.filter((r) => r.status !== "Draft") : dataDb),
+    [dataDb, monitoring],
+  );
+
+  // Pilihan tahun anggaran dan periode diturunkan dari data nyata
+  // yang boleh tampil, bukan daftar terkunci, supaya filter tidak
+  // menyesatkan. Periode mengikuti tahun terpilih.
   const daftarTahun = useMemo(
-    () => [...new Set([...DAFTAR_TAHUN_ANGGARAN,
-      ...dataDb.map((r) => r.tahunAnggaran).filter(Boolean)])].sort().reverse(),
-    [dataDb],
+    () => [...new Set([...DAFTAR_TAHUN_ANGGARAN, tahunAnggaran,
+      ...dataDasar.map((r) => r.tahunAnggaran).filter(Boolean)])]
+      .filter((t) => t !== "Semua Tahun Anggaran").sort().reverse(),
+    [dataDasar, tahunAnggaran],
   );
   const daftarPeriode = useMemo(() => {
-    const bulan = [...new Set(dataDb.map((r) => kunciBulanWib(r.tanggalPengajuan)).filter((b) => /^\d{4}-\d{2}$/.test(b)))].sort().reverse();
+    const bulan = [...new Set(dataDasar
+      .filter((r) => tahunAnggaran === "Semua Tahun Anggaran"
+        || r.tahunAnggaran === tahunAnggaran)
+      .map((r) => kunciBulanWib(r.tanggalPengajuan))
+      .filter((b) => /^\d{4}-\d{2}$/.test(b)))].sort().reverse();
     return bulan.map((b) => ({
       nilai: b,
       label: new Date(`${b}-01T00:00:00`).toLocaleDateString("id-ID", { month: "long", year: "numeric" }),
+      labelSingkat: new Date(`${b}-01T00:00:00`).toLocaleDateString("id-ID", { month: "short", year: "numeric" }),
     }));
-  }, [dataDb]);
+  }, [dataDasar, tahunAnggaran]);
 
-  const hasil = useMemo(
-    () =>
-      dataDb.filter(
-        (r) =>
-          // Waka terkunci bidangnya sendiri walau filter bidang
-          // tidak ditampilkan sebagai pilihan bebas.
-          (peran !== "Waka" || !bidangProfil || r.bidang === bidangProfil) &&
-          r.judulKegiatan.toLowerCase().includes(cari.trim().toLowerCase()) &&
-          (bidang === "Semua Bidang" || r.bidang === bidang) &&
-          (status === "Semua Status" || r.status === status) &&
-          (tahunAnggaran === "Semua Tahun Anggaran" || r.tahunAnggaran === tahunAnggaran) &&
-          (periode === "Semua Periode" || kunciBulanWib(r.tanggalPengajuan) === periode),
-      ),
-    [dataDb, bidang, status, periode, tahunAnggaran, cari, peran, bidangProfil],
-  );
+  useEffect(() => {
+    if (periode !== "Semua Periode" && sumberPengajuan === "supabase"
+      && !memuatUlangPengajuan
+      && !daftarPeriode.some((p) => p.nilai === periode)) {
+      setPeriode("Semua Periode");
+    }
+  }, [periode, daftarPeriode, sumberPengajuan, memuatUlangPengajuan]);
+
+  // Sisa pagu mengikuti tahun terpilih (atau semua tahun pada
+  // filter), bukan tahun berjalan. Guru tidak membaca nominal pagu
+  // sama sekali di halaman ini.
+  const kunciTahunPagu = peran === "Staf/Guru"
+    ? "staf-guru"
+    : tahunAnggaran === "Semua Tahun Anggaran"
+      ? `semua:${daftarTahun.join(",")}`
+      : tahunAnggaran;
+  const [hasilPagu, setHasilPagu] = useState<HasilPagu & { kunci: string }>(
+    { daftar: [], sumber: "memuat", kunci: "" });
+  const nomorPaguRef = useRef(0);
+  useEffect(() => {
+    if (peran === "Staf/Guru") {
+      setHasilPagu({ daftar: [], sumber: "supabase", kunci: kunciTahunPagu });
+      return;
+    }
+    const tahunDimuat = tahunAnggaran === "Semua Tahun Anggaran"
+      ? daftarTahun : [tahunAnggaran];
+    const muatPagu = () => {
+      const nomor = ++nomorPaguRef.current;
+      setHasilPagu((h) => ({ ...h, sumber: "memuat" }));
+      Promise.all(tahunDimuat.map((t) => ambilPaguAnggaranTahun(t)))
+        .then((semua) => {
+          if (nomorPaguRef.current !== nomor) return;
+          const unik = new Map<string, HasilPagu["daftar"][number]>();
+          for (const h of semua) {
+            for (const p of h.daftar) {
+              unik.set(`${p.idPagu}|${p.tahunAnggaran}|${p.bidang}`, p);
+            }
+          }
+          setHasilPagu({
+            daftar: [...unik.values()],
+            sumber: semua.every((h) => h.sumber === "supabase")
+              ? "supabase" : "dummy",
+            kunci: kunciTahunPagu,
+          });
+        })
+        .catch(() => {
+          if (nomorPaguRef.current !== nomor) return;
+          setHasilPagu({ daftar: [], sumber: "dummy", kunci: kunciTahunPagu });
+        });
+    };
+    muatPagu();
+    const fokus = () => {
+      if (document.visibilityState === "visible") muatPagu();
+    };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    const refNomorPagu = nomorPaguRef;
+    return () => {
+      refNomorPagu.current++;
+      window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
+    };
+    // daftarTahun diringkas ke kunciTahunPagu agar effect tidak
+    // berputar setiap referensi array berubah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [peran, tahunAnggaran, kunciTahunPagu]);
+  const daftarPagu = hasilPagu.daftar;
+  const sumberPagu = hasilPagu.sumber;
+  const paguSesuaiTahun = hasilPagu.kunci === kunciTahunPagu;
+
+  const hasil = useMemo(() => {
+    const kataCari = cari.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return dataDasar.filter((r) => {
+      // Waka terkunci bidangnya sendiri walau filter bidang tidak
+      // ditampilkan sebagai pilihan bebas.
+      if (peran === "Waka" && bidangProfil && r.bidang !== bidangProfil)
+        return false;
+      if (bidang !== "Semua Bidang" && r.bidang !== bidang) return false;
+      if (status !== "Semua Status" && r.status !== status) return false;
+      if (tahunAnggaran !== "Semua Tahun Anggaran"
+        && r.tahunAnggaran !== tahunAnggaran) return false;
+      if (periode !== "Semua Periode"
+        && kunciBulanWib(r.tanggalPengajuan) !== periode) return false;
+      if (kataCari.length > 0) {
+        // Pencarian mencakup kode, judul, pengaju, dan kegiatan
+        // sumber anggaran (beserta semesternya).
+        const teks = [
+          r.kodeRAB, r.judulKegiatan, r.pengaju, r.bidang,
+          r.kegiatanSumber ?? "", r.semesterKegiatanSumber ?? "",
+        ].join(" ").toLowerCase();
+        if (!kataCari.every((kata) => teks.includes(kata))) return false;
+      }
+      return true;
+    });
+  }, [dataDasar, bidang, status, periode, tahunAnggaran, cari, peran, bidangProfil]);
+
   const labelPeriode = periode === "Semua Periode"
     ? periode
     : daftarPeriode.find((p) => p.nilai === periode)?.label ?? periode;
-  const tahunTampil = tahunAnggaran;
+  const labelPeriodeSingkat = periode === "Semua Periode"
+    ? "Semua Periode"
+    : daftarPeriode.find((p) => p.nilai === periode)?.labelSingkat ?? periode;
+  const labelTahun = tahunAnggaran === "Semua Tahun Anggaran"
+    ? "Semua Tahun Anggaran" : `Tahun Anggaran ${tahunAnggaran}`;
 
+  // Total uang hanya dari status Terverifikasi hasil filter.
   const totalTerverifikasi = hasil
     .filter((r) => r.status === "Terverifikasi")
     .reduce((s, r) => s + r.totalBiaya, 0);
+  const jumlahTerverifikasi = hasil
+    .filter((r) => r.status === "Terverifikasi").length;
 
-  const siapAksi = sumberPengajuan === "supabase" && sumberPagu === "supabase" && !sibuk;
-  const catatDulu = async (jenis: string) => {
-    if (!siapAksi) {
-      setPesanError("Data database belum terbaca; cetak/export dinonaktifkan.");
-      return false;
+  const bidangUnikHasil = [...new Set(hasil.map((r) => r.bidang))];
+  const bidangCetak: Bidang | undefined =
+    bidang !== "Semua Bidang" ? bidang as Bidang
+    : peran === "Waka"
+      ? (bidangProfil as Bidang | undefined)
+        ?? (bidangUnikHasil.length === 1 ? bidangUnikHasil[0] : undefined)
+      : undefined;
+  const cakupan =
+    peran === "Staf/Guru" ? "Pengajuan Saya"
+    : bidangCetak ? `Bidang ${bidangCetak}`
+    : peran === "Waka" ? "Bidang Anda"
+    : "Semua Bidang";
+
+  const sisaPagu = daftarPagu
+    .filter((p) => p.statusPagu === "Disetujui"
+      && (tahunAnggaran === "Semua Tahun Anggaran"
+        || p.tahunAnggaran === tahunAnggaran)
+      && (!bidangCetak || p.bidang === bidangCetak))
+    .reduce((total, p) => total + p.sisaPagu, 0);
+
+  // --- Kelengkapan wajib dan kunci aksi ---------------------------
+  const memuatPengajuan = sumberPengajuan === "memuat" || memuatUlangPengajuan;
+  const masalahData: string[] = [];
+  if (memuatPengajuan) masalahData.push("data pengajuan masih dimuat");
+  else if (sumberPengajuan !== "supabase")
+    masalahData.push("data pengajuan belum bisa dibaca dari database");
+  if (statusPejabat === "memuat") masalahData.push("data pejabat masih dimuat");
+  if (!profilSiap) masalahData.push("profil login masih dimuat");
+
+  const masalahBaris: string[] = [];
+  if (hasil.some((r) => !terisi(r.pengaju)))
+    masalahBaris.push("nama pengaju pada hasil filter belum lengkap");
+  if (hasil.some((r) => r.status === "Terverifikasi"
+    && (!terisi(r.kegiatanSumber) || !r.semesterKegiatanSumber)))
+    masalahBaris.push("kegiatan sumber anggaran RAB Terverifikasi pada hasil filter belum lengkap");
+
+  const masalahPejabatCetak: string[] = [];
+  if (statusPejabat === "gagal") {
+    masalahPejabatCetak.push("nama/NBM pejabat penanda tangan belum terbaca");
+  } else if (statusPejabat === "siap") {
+    if (peran === "Waka") {
+      if (!bidangCetak) masalahPejabatCetak.push("bidang Waka belum terbaca");
+      else masalahPejabatCetak.push(...pejabatLengkap(pejabat,
+        { bendahara: true, wakaBidang: bidangCetak }));
+    } else if (peran === "Staf/Guru") {
+      masalahPejabatCetak.push(...pejabatLengkap(pejabat, { bendahara: true }));
+      if (profilSiap && (!terisi(namaSaya) || !terisi(nbmSaya)))
+        masalahPejabatCetak.push("nama/NBM pengaju (profil Anda) belum lengkap");
+    } else {
+      masalahPejabatCetak.push(...pejabatLengkap(pejabat,
+        { kepalaSekolah: true, bendahara: true }));
     }
-    setSibuk(true); setPesanError(null);
-    const tercatat = await catatCetakLaporan({
-      idRAB: null, jenisLaporan: jenis,
-      periode: `${labelPeriode} — ${cakupan} — Tahun Anggaran ${tahunTampil} — Status ${status}${cari.trim() ? ` — Cari ${cari.trim()}` : ""}`,
-    });
-    if (!tercatat) {
-      setSibuk(false);
-      setPesanError("Riwayat laporan gagal dicatat, aksi dibatalkan. Periksa SQL 20 lalu coba lagi.");
-      return false;
-    }
-    return true;
+  }
+
+  const masalahPaguCetak: string[] = [];
+  if (peran !== "Staf/Guru") {
+    if (sumberPagu === "memuat" || !paguSesuaiTahun)
+      masalahPaguCetak.push(`sisa pagu ${labelTahun} masih dimuat`);
+    else if (sumberPagu !== "supabase")
+      masalahPaguCetak.push(`sisa pagu ${labelTahun} belum bisa dibaca dari database`);
+  }
+
+  const masalahExport = [
+    ...masalahData, ...masalahBaris,
+    ...(peran === "Waka" && profilSiap && !bidangCetak
+      ? ["bidang Waka belum terbaca"] : []),
+  ];
+  const masalahCetak = [
+    ...masalahData, ...masalahBaris,
+    ...masalahPejabatCetak, ...masalahPaguCetak,
+  ];
+  const dataSiapCetak = masalahCetak.length === 0;
+  const siapCetak = dataSiapCetak && !sibuk;
+  const siapExport = masalahExport.length === 0 && !sibuk;
+  const alasanCetak = masalahCetak.length > 0
+    ? `Cetak terkunci: ${masalahCetak.join("; ")}.`
+    : sibuk ? "Aksi laporan sedang berjalan." : undefined;
+  const alasanExport = masalahExport.length > 0
+    ? `Export terkunci: ${masalahExport.join("; ")}.`
+    : sibuk ? "Aksi laporan sedang berjalan." : undefined;
+
+  // Alasan kunci cetak per baris (dokumen satu pengajuan): pejabat
+  // yang wajib lengkap adalah Kepala Sekolah, Waka bidang tujuan
+  // baris itu, Bendahara, dan pengajunya sendiri.
+  const alasanCetakBaris = (r: PengajuanRAB): string | undefined => {
+    const masalah: string[] = [];
+    if (memuatPengajuan) masalah.push("data pengajuan masih dimuat");
+    else if (sumberPengajuan !== "supabase")
+      masalah.push("data pengajuan belum bisa dibaca dari database");
+    if (statusPejabat === "memuat") masalah.push("data pejabat masih dimuat");
+    else if (statusPejabat === "gagal")
+      masalah.push("nama/NBM pejabat belum terbaca");
+    else masalah.push(...pejabatLengkap(pejabat,
+      { kepalaSekolah: true, bendahara: true, wakaBidang: r.bidang }));
+    if (!terisi(r.pengaju) || !terisi(r.nbmPengaju))
+      masalah.push("nama/NBM pengaju belum lengkap");
+    if (r.status === "Terverifikasi"
+      && (!terisi(r.kegiatanSumber) || !r.semesterKegiatanSumber))
+      masalah.push("kegiatan sumber anggaran belum lengkap");
+    return masalah.length > 0 ? `Cetak terkunci: ${masalah.join("; ")}.` : undefined;
   };
+
+  // --- Riwayat sesudah aksi berhasil ------------------------------
+  const konteksAksi = (jenisLaporan: string) => {
+    const sidik = [
+      jenisLaporan, peran, cakupan, tahunAnggaran, periode, status,
+      bidang, cari.trim().toLowerCase(),
+      hasil.map((r) => `${r.idRAB}:${r.status}:${r.totalBiaya}`).join(","),
+      totalTerverifikasi,
+      peran === "Staf/Guru" ? "tanpa-pagu" : sisaPagu,
+      pejabat?.kepalaSekolah?.nama ?? "-",
+      pejabat?.bendahara?.nama ?? "-",
+      bidangCetak ? pejabat?.wakaBidang[bidangCetak]?.nama ?? "-" : "-",
+    ].join("|");
+    const labelRingkas = [
+      tahunAnggaran === "Semua Tahun Anggaran" ? "Semua TA" : tahunAnggaran,
+      peran === "Staf/Guru" ? "Saya" : bidangCetak ?? "Semua Bidang",
+      status === "Semua Status" ? "Semua Status" : status,
+      labelPeriodeSingkat,
+      `${hasil.length} RAB`,
+    ].join("|");
+    return {
+      jenisLaporan,
+      sidik,
+      periode: ringkasPeriodeLaporan(labelRingkas, sidik),
+    };
+  };
+  const kunciUntuk = (sidik: string): string => {
+    if (kunciTertundaRef.current?.sidik !== sidik) {
+      kunciTertundaRef.current = { sidik, kunci: buatKunciIdempotensi() };
+    }
+    return kunciTertundaRef.current.kunci;
+  };
+  const catatSesudah = async (
+    konteks: ReturnType<typeof konteksAksi>, kunci: string, aksi: string,
+  ) => {
+    const tercatat = await catatCetakLaporan({
+      idRAB: null,
+      jenisLaporan: konteks.jenisLaporan,
+      periode: konteks.periode,
+      kunciIdempotensi: kunci,
+    });
+    if (tercatat) {
+      if (kunciTertundaRef.current?.kunci === kunci)
+        kunciTertundaRef.current = null;
+      setPesanSukses(`${aksi} selesai dan riwayat laporan tercatat.`);
+    } else {
+      // Kunci dipertahankan agar percobaan berikutnya memakai kunci
+      // yang sama dan riwayat tidak dobel.
+      setPesanError(
+        `${aksi} sudah selesai, tetapi riwayat laporan gagal dicatat. ` +
+        "Coba lagi; pencatatan memakai kunci idempotensi yang sama.");
+    }
+  };
+
   const exportExcel = async () => {
-    if (!(await catatDulu(monitoring ? "Export Excel Monitoring RAB" : "Export Excel Rekapitulasi Pengajuan RAB"))) return;
+    if (!siapExport) {
+      setPesanSukses(null);
+      setPesanError(alasanExport ?? "Export terkunci.");
+      return;
+    }
+    const konteks = konteksAksi(monitoring
+      ? "Export Excel Monitoring RAB"
+      : "Export Excel Rekapitulasi Pengajuan RAB");
+    const kunci = kunciUntuk(konteks.sidik);
+    setSibuk(true); setPesanError(null); setPesanSukses(null);
     try {
       const { unduhExcelLaporan } = await import("@/lib/export-excel");
-      const bidangEfektif = bidangCetak;
       const cakupanFile =
-        peran === "Waka" ? `Waka_${(bidangEfektif ?? "Bidang").replaceAll(" ", "_")}`
+        peran === "Waka" ? `Waka_${(bidangCetak ?? "Bidang").replaceAll(" ", "_")}`
         : peran === "Staf/Guru" ? "Staf_Guru"
-        : bidangEfektif ? `Bidang_${bidangEfektif.replaceAll(" ", "_")}`
+        : bidangCetak ? `Bidang_${bidangCetak.replaceAll(" ", "_")}`
         : "Semua_Bidang";
       const akhiranStatus = status === "Semua Status" ? "" : `_${status.replaceAll(" ", "_")}`;
+      const akhiranTahun = tahunAnggaran === "Semua Tahun Anggaran"
+        ? "Semua_Tahun" : tahunAnggaran.replace("/", "-");
       await unduhExcelLaporan(hasil,
-        `${monitoring ? "Monitoring_RAB" : "Laporan_RAB"}_${cakupanFile}_${tahunTampil.replace("/", "-")}${akhiranStatus}.xlsx`);
+        `${monitoring ? "Monitoring_RAB" : "Laporan_RAB"}_${cakupanFile}_${akhiranTahun}${akhiranStatus}.xlsx`);
     } catch {
-      setPesanError("Export Excel gagal dibuat.");
-    } finally { setSibuk(false); }
+      setPesanError("Export Excel gagal dibuat; riwayat tidak dicatat.");
+      setSibuk(false);
+      return;
+    }
+    // Riwayat dicatat hanya sesudah file berhasil diunduh.
+    try {
+      await catatSesudah(konteks, kunci, "Export Excel");
+    } finally {
+      setSibuk(false);
+    }
+  };
+
+  const cetakRekap = () => {
+    if (!siapCetak) {
+      setPesanSukses(null);
+      setPesanError(alasanCetak ?? "Cetak terkunci.");
+      return;
+    }
+    const konteks = konteksAksi(monitoring
+      ? "Monitoring RAB Rekapitulasi Pengajuan"
+      : "Laporan Rekapitulasi Pengajuan RAB");
+    const kunci = kunciUntuk(konteks.sidik);
+    setSibuk(true); setPesanError(null); setPesanSukses(null);
+    let selesai = false;
+    const sesudahCetak = () => {
+      if (selesai) return;
+      selesai = true;
+      window.removeEventListener("afterprint", sesudahCetak);
+      // Riwayat dicatat sesudah dialog cetak selesai (afterprint).
+      void catatSesudah(konteks, kunci, "Cetak rekap")
+        .finally(() => setSibuk(false));
+    };
+    window.addEventListener("afterprint", sesudahCetak);
+    try {
+      window.print();
+    } catch {
+      selesai = true;
+      window.removeEventListener("afterprint", sesudahCetak);
+      setSibuk(false);
+      setPesanError("Dialog cetak gagal dibuka; riwayat tidak dicatat.");
+    }
   };
 
   const dariLaporan =
-    peran === "Bendahara" ? "bendahara-laporan"
+    peran === "Admin" ? "admin-laporan"
+    : peran === "Bendahara" ? "bendahara-laporan"
     : peran === "Waka" ? "waka-laporan"
     : peran === "Staf/Guru" ? "staf-laporan"
     : "kepala-sekolah-laporan";
 
+  const opsiStatus = monitoring
+    ? DAFTAR_STATUS.filter((s) => s !== "Draft") : DAFTAR_STATUS;
   const kolom = [
     "Kode RAB", "Judul Kegiatan",
     ...(tampilkanBidang ? [kolomBidang] : []),
@@ -157,18 +542,10 @@ export default function LaporanPage({
     ...(bolehCetak ? ["Aksi"] : []),
   ];
 
-  const bidangCetak =
-    bidang !== "Semua Bidang" ? bidang : peran === "Waka" ? (bidangProfil ?? dataDb[0]?.bidang) : undefined;
-  const cakupan =
-    peran === "Staf/Guru" ? "Pengajuan Saya"
-    : bidangCetak ? `Bidang ${bidangCetak}`
-    : "Semua Bidang";
-  const totalKeseluruhan = hasil.reduce((s, r) => s + r.totalBiaya, 0);
-  const jumlahTerverifikasi = hasil.filter((r) => r.status === "Terverifikasi").length;
-    const tandaTanganCetak =
+  const tandaTanganCetak =
     peran === "Waka"
       ? [
-          { peran: "Mengetahui,", jabatan: `WAKA ${bidangCetak ?? ""}`, nama: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nama : undefined) ?? (bidangCetak ? `Waka ${bidangCetak}` : "-"), nbm: (bidangCetak ? pejabat?.wakaBidang[bidangCetak as Bidang]?.nbm : undefined) ?? "-" },
+          { peran: "Mengetahui,", jabatan: `WAKA ${bidangCetak ?? ""}`, nama: (bidangCetak ? pejabat?.wakaBidang[bidangCetak]?.nama : undefined) ?? "-", nbm: (bidangCetak ? pejabat?.wakaBidang[bidangCetak]?.nbm : undefined) ?? "-" },
           { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
         ]
       : peran === "Staf/Guru"
@@ -180,11 +557,6 @@ export default function LaporanPage({
             { peran: "Mengetahui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? "-", nbm: pejabat?.kepalaSekolah?.nbm ?? "-" },
             { peran: `Pekanbaru, ${tanggalCetak}`, jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
           ];
-  const sisaPagu = daftarPagu
-    .filter((p) => p.statusPagu === "Disetujui"
-      && (tahunAnggaran === "Semua Tahun Anggaran" || p.tahunAnggaran === tahunAnggaran)
-      && (!bidangCetak || p.bidang === bidangCetak))
-    .reduce((total, p) => total + p.sisaPagu, 0);
   const metaCetak: [string, string][] = [
     ["Periode", labelPeriode],
     ["Jumlah Pengajuan", `${hasil.length} pengajuan`],
@@ -194,15 +566,92 @@ export default function LaporanPage({
     ...(peran === "Staf/Guru" ? [] : [["Total Sisa Pagu", formatRupiah(sisaPagu)] as [string, string]]),
   ];
 
-  const cetakRekap = async () => {
-    if (!(await catatDulu(monitoring ? "Monitoring RAB Rekapitulasi Pengajuan" : "Laporan Rekapitulasi Pengajuan RAB"))) return;
-    setSibuk(false);
-    window.print();
+  // --- Modal Lihat Rincian: Escape, fokus, scroll lock ------------
+  const bukaDetail = (r: PengajuanRAB, pemicu: HTMLButtonElement) => {
+    pemicuDetailRef.current = pemicu;
+    setDetail(r);
   };
+  const tutupDetail = useCallback(() => setDetail(null), []);
+  const detailTampil = detail
+    ? dataDasar.find((r) => r.idRAB === detail.idRAB) ?? null
+    : null;
+  const detailId = detailTampil?.idRAB;
+  useEffect(() => {
+    if (!detailId) return;
+    const pemicu = pemicuDetailRef.current;
+    const overflowSemula = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const modal = modalRef.current;
+    const fokusAwal = modal?.querySelector<HTMLElement>("[data-fokus-awal]")
+      ?? modal;
+    fokusAwal?.focus();
+    const tanganiTombol = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        tutupDetail();
+        return;
+      }
+      if (e.key !== "Tab" || !modal) return;
+      const bisaFokus = [...modal.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), '
+        + 'select:not([disabled]), textarea:not([disabled]), '
+        + '[tabindex]:not([tabindex="-1"])',
+      )].filter((el) => el.offsetParent !== null);
+      if (bisaFokus.length === 0) {
+        e.preventDefault();
+        modal.focus();
+        return;
+      }
+      const pertama = bisaFokus[0];
+      const terakhir = bisaFokus[bisaFokus.length - 1];
+      if (e.shiftKey && document.activeElement === pertama) {
+        e.preventDefault();
+        terakhir.focus();
+      } else if (!e.shiftKey && document.activeElement === terakhir) {
+        e.preventDefault();
+        pertama.focus();
+      } else if (!modal.contains(document.activeElement)) {
+        e.preventDefault();
+        pertama.focus();
+      }
+    };
+    document.addEventListener("keydown", tanganiTombol);
+    return () => {
+      document.removeEventListener("keydown", tanganiTombol);
+      document.body.style.overflow = overflowSemula;
+      // Fokus kembali ke tombol Lihat Rincian yang membuka modal.
+      if (pemicu?.isConnected) pemicu.focus();
+    };
+  }, [detailId, tutupDetail]);
+
+  const gantiTahun = (tahun: string) => {
+    if (tahun === tahunAnggaran) return;
+    setMemuatUlangPengajuan(true);
+    setPeriode("Semua Periode");
+    setTahunAnggaran(tahun);
+  };
+
+  const nilaiKartu = (nilai: string) =>
+    memuatPengajuan ? "Memuat…"
+    : sumberPengajuan !== "supabase" ? "—" : nilai;
+  const pesanKosong = memuatPengajuan
+    ? "Memuat pengajuan dari database…"
+    : sumberPengajuan !== "supabase"
+      ? "Data pengajuan belum bisa dibaca dari database. Muat ulang halaman atau hubungi Admin."
+      : monitoring
+        ? "Tidak ada pengajuan non-Draft yang cocok dengan filter."
+        : "Tidak ada pengajuan Anda yang cocok dengan filter.";
+  const peringatanTampil = [...new Set([
+    ...peringatanPengajuan,
+    ...masalahCetak.map((m) => `Cetak terkunci: ${m}.`),
+    ...masalahExport
+      .filter((m) => !masalahCetak.includes(m))
+      .map((m) => `Export terkunci: ${m}.`),
+  ])];
 
   return (
     <AppShell peran={peran} judul={judul} breadcrumb={breadcrumb}>
-      {bolehCetak ? (
+      {bolehCetak && dataSiapCetak ? (
         <section className="lembar-laporan hidden bg-white text-black print:block">
           <KopSekolah />
           <div className="mt-7 text-center">
@@ -210,7 +659,7 @@ export default function LaporanPage({
               Laporan Rekapitulasi Pengajuan RAB
             </h2>
             <p className="mt-1.5 text-[13.5px] font-bold text-[#333]">
-              {cakupan} — Tahun Anggaran {tahunTampil}
+              {cakupan} — {labelTahun}
             </p>
           </div>
           <dl className="mt-6 grid grid-cols-2 gap-x-12 gap-y-2 text-[13.5px]">
@@ -249,15 +698,7 @@ export default function LaporanPage({
             <tfoot>
               <tr className="bg-white font-extrabold uppercase">
                 <td colSpan={8} className="border border-black px-2.5 py-2.5 text-right">
-                  Total Seluruh Status (bukan realisasi)
-                </td>
-                <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">
-                  {formatRupiah(totalKeseluruhan)}
-                </td>
-              </tr>
-              <tr className="bg-white font-extrabold uppercase">
-                <td colSpan={8} className="border border-black px-2.5 py-2.5 text-right">
-                  Total Biaya Terverifikasi
+                  Total Biaya Terverifikasi (hanya status Terverifikasi)
                 </td>
                 <td className="whitespace-nowrap border border-black px-2.5 py-2.5 text-right tabular-nums">
                   {formatRupiah(totalTerverifikasi)}
@@ -279,20 +720,38 @@ export default function LaporanPage({
         </section>
       ) : null}
       <div className="no-print space-y-6">
-      <p className="-mt-2 text-sm text-[#5F7166]">{keterangan} — {labelSumberPengajuan(sumberPengajuan)}</p>
+      <p className="-mt-2 text-sm text-[#5F7166]">
+        {keterangan} — {memuatPengajuan
+          ? "Memuat data pengajuan dari database…"
+          : labelSumberPengajuan(sumberPengajuan)}
+        {statusPejabat === "memuat" ? " Memuat pejabat penanda tangan…" : ""}
+      </p>
       {pesanError ? <PesanError pesan={pesanError} /> : null}
+      {pesanSukses ? <PesanSukses pesan={pesanSukses} /> : null}
+      {peringatanTampil.length > 0 ? (
+        <div role="alert" className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+          <p>Peringatan data laporan:</p>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {peringatanTampil.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        </div>
+      ) : null}
 
       {monitoring ? (
         <div className="no-print grid gap-5 sm:grid-cols-3">
-          <KartuRingkasan label="Total Pengajuan Tampil" nilai={`${hasil.length} RAB`} ikon="file" indeksWarna={3} />
-          <KartuRingkasan label="Total Nilai RAB" nilai={formatRupiah(totalKeseluruhan)} ikon="chart" indeksWarna={1} />
-          <KartuRingkasan label="Terverifikasi" nilai={`${jumlahTerverifikasi} pengajuan`} ikon="check" indeksWarna={0} />
+          <KartuRingkasan label="Total Pengajuan Tampil" nilai={nilaiKartu(`${hasil.length} RAB`)} ikon="file" indeksWarna={3}
+            keterangan="Draft tidak ditampilkan di Monitoring RAB" />
+          <KartuRingkasan label="Total Biaya Terverifikasi" nilai={nilaiKartu(formatRupiah(totalTerverifikasi))} ikon="chart" indeksWarna={1}
+            keterangan="Hanya status Terverifikasi dari hasil filter" />
+          <KartuRingkasan label="Terverifikasi" nilai={nilaiKartu(`${jumlahTerverifikasi} pengajuan`)} ikon="check" indeksWarna={0} />
         </div>
       ) : (
         <>
           <Kartu className="no-print">
-            <JudulKartu judul="Filter Laporan" keterangan="Saring laporan berdasarkan periode, tahun anggaran, bidang, dan status." />
+            <JudulKartu judul="Filter Laporan" keterangan="Saring laporan berdasarkan periode, tahun anggaran, bidang, status, dan pencarian." />
             <div className="flex flex-wrap items-end gap-4">
+              <CariFilter label="Cari Kode/Judul/Pengaju/Sumber" nilai={cari} onChange={setCari}
+                placeholder="Kode, judul, pengaju, kegiatan sumber…" />
               <label className="block">
                 <span className="mb-1.5 block text-[13px] font-semibold text-[#0F2E24]">Periode</span>
                 <select value={periode} onChange={(e) => setPeriode(e.target.value)}
@@ -301,40 +760,47 @@ export default function LaporanPage({
                   {daftarPeriode.map((p) => <option key={p.nilai} value={p.nilai}>{p.label}</option>)}
                 </select>
               </label>
-              <PilihFilter label="Tahun Anggaran" nilai={tahunAnggaran} onChange={setTahunAnggaran}
+              <PilihFilter label="Tahun Anggaran" nilai={tahunAnggaran} onChange={gantiTahun}
                 opsi={["Semua Tahun Anggaran", ...daftarTahun]} />
               {tampilkanBidang ? (
                 <PilihFilter label={kolomBidang} nilai={bidang} onChange={setBidang}
                   opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
               ) : null}
               <PilihFilter label="Status" nilai={status} onChange={setStatus}
-                opsi={["Semua Status", ...DAFTAR_STATUS]} />
+                opsi={["Semua Status", ...opsiStatus]} />
             </div>
           </Kartu>
           <div className="no-print grid gap-5 sm:grid-cols-3">
-            <KartuRingkasan label="Jumlah Pengajuan" nilai={String(hasil.length)} ikon="file" indeksWarna={1} />
-            <KartuRingkasan label="Total Biaya Terverifikasi" nilai={formatRupiah(totalTerverifikasi)} ikon="check" indeksWarna={0} />
+            <KartuRingkasan label="Jumlah Pengajuan" nilai={nilaiKartu(String(hasil.length))} ikon="file" indeksWarna={1} />
+            <KartuRingkasan label="Total Biaya Terverifikasi" nilai={nilaiKartu(formatRupiah(totalTerverifikasi))} ikon="check" indeksWarna={0}
+              keterangan="Hanya status Terverifikasi dari hasil filter" />
           </div>
         </>
       )}
 
       <Kartu className="print:border-0 print:p-0 print:shadow-none">
-        <JudulKartu judul={monitoring ? "Daftar RAB yang Sudah Diajudan" : "Daftar Laporan Pengajuan RAB"}
+        <JudulKartu judul={monitoring ? "Daftar RAB yang Sudah Diajukan" : "Daftar Laporan Pengajuan RAB"}
           keterangan={monitoring
             ? peran === "Waka"
-              ? `Waka hanya melihat RAB bidangnya sendiri (${bidangProfil ?? "bidang Anda"}). Cetak Semua RAB dan Export Excel mengikuti filter.`
-              : "Semua bidang. Cetak Semua RAB dan Export Excel mengikuti filter."
-            : `Tahun Anggaran ${tahunTampil} — SMK Muhammadiyah 3 Terpadu Pekanbaru`}
+              ? `Waka hanya melihat RAB bidangnya sendiri (${bidangProfil ?? "bidang Anda"}), tanpa Draft. Cetak Semua RAB dan Export Excel mengikuti filter.`
+              : "Semua bidang, tanpa Draft. Cetak Semua RAB dan Export Excel mengikuti filter."
+            : `${labelTahun} — SMK Muhammadiyah 3 Terpadu Pekanbaru`}
           kanan={
             bolehCetak || bolehExport ? (
               <div className="no-print flex flex-wrap gap-2">
                 {bolehCetak ? (
-                  <button type="button" onClick={() => void cetakRekap()} disabled={!siapAksi} className={kelasTombolUtama}>
+                  <button type="button" onClick={cetakRekap} disabled={!siapCetak}
+                    title={alasanCetak}
+                    aria-label={monitoring ? "Cetak semua RAB hasil filter" : "Cetak PDF rekapitulasi pengajuan RAB hasil filter"}
+                    className={kelasTombolUtama}>
                     <Ikon nama="printer" className="h-[18px] w-[18px]" /> {monitoring ? "Cetak Semua RAB" : "Cetak PDF"}
                   </button>
                 ) : null}
                 {bolehExport ? (
-                  <button type="button" onClick={() => void exportExcel()} disabled={!siapAksi} className={kelasTombolKedua}>
+                  <button type="button" onClick={() => void exportExcel()} disabled={!siapExport}
+                    title={alasanExport}
+                    aria-label="Export Excel pengajuan RAB hasil filter"
+                    className={kelasTombolKedua}>
                     <Ikon nama="download" className="h-[18px] w-[18px]" /> Export Excel
                   </button>
                 ) : null}
@@ -346,10 +812,10 @@ export default function LaporanPage({
         {monitoring ? (
           <>
             <div className="no-print mb-4 flex flex-wrap items-end gap-4">
-              <CariFilter label="Cari Judul Kegiatan" nilai={cari} onChange={setCari}
-                placeholder="Cari RAB..." />
+              <CariFilter label="Cari Kode/Judul/Pengaju/Sumber" nilai={cari} onChange={setCari}
+                placeholder="Kode, judul, pengaju, kegiatan sumber…" />
               <PilihFilter label="Status" nilai={status} onChange={setStatus}
-                opsi={["Semua Status", ...DAFTAR_STATUS]} />
+                opsi={["Semua Status", ...opsiStatus]} />
               {peran === "Waka" ? (
                 <PilihFilter label="Bidang / Waka" nilai={bidangProfil ?? "Bidang Anda"}
                   onChange={() => undefined} nonaktif
@@ -358,19 +824,29 @@ export default function LaporanPage({
                 <PilihFilter label="Bidang / Waka" nilai={bidang} onChange={setBidang}
                   opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
               )}
-              <PilihFilter label="Tahun Anggaran" nilai={tahunAnggaran} onChange={setTahunAnggaran}
+              <PilihFilter label="Tahun Anggaran" nilai={tahunAnggaran} onChange={gantiTahun}
                 opsi={["Semua Tahun Anggaran", ...daftarTahun]} />
+              <label className="block min-w-[170px] flex-1">
+                <span className="mb-1.5 block text-[13px] font-semibold text-[#14201A]">Periode</span>
+                <select value={periode} onChange={(e) => setPeriode(e.target.value)}
+                  className="h-[46px] w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25">
+                  <option value="Semua Periode">Semua Periode</option>
+                  {daftarPeriode.map((p) => <option key={p.nilai} value={p.nilai}>{p.label}</option>)}
+                </select>
+              </label>
             </div>
             <p className="no-print mb-4 rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-[13px] font-bold text-[#0B6B4F]">
-              Filter aktif: {cakupan} • {status} • {tahunTampil}
+              Filter aktif: {cakupan} • {status} • {labelTahun} • {labelPeriode}
               {cari.trim() ? ` • Cari “${cari.trim()}”` : ""} → Cetak Semua
-              mencetak {hasil.length} RAB yang tampil
+              mencetak {hasil.length} RAB yang tampil (tanpa Draft)
             </p>
           </>
         ) : null}
         <Tabel kolom={kolom}>
-          {hasil.length === 0 ? <BarisKosong kolom={kolom.length} /> : null}
-          {hasil.map((r) => (
+          {hasil.length === 0 ? <BarisKosong kolom={kolom.length} pesan={pesanKosong} /> : null}
+          {hasil.map((r) => {
+            const alasanBaris = alasanCetakBaris(r);
+            return (
             <tr key={r.idRAB}>
               <td className="whitespace-nowrap font-semibold text-[#0B6B4F]">{r.kodeRAB}</td>
               <td className="font-semibold text-[#0F2E24]">{r.judulKegiatan}</td>
@@ -385,31 +861,38 @@ export default function LaporanPage({
                 <td className="no-print whitespace-nowrap">
                   <span className="flex flex-wrap gap-1.5">
                     {monitoring ? (
-                      <button type="button" onClick={() => setDetail(r)}
+                      <button type="button"
+                        onClick={(e) => bukaDetail(r, e.currentTarget)}
+                        aria-label={`Lihat rincian ${r.kodeRAB} — ${r.judulKegiatan}`}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-[#0B6B4F] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC]">
                         <Ikon nama="eye" className="h-3.5 w-3.5" /> Lihat Rincian
                       </button>
                     ) : null}
-                    <LinkCetakPengajuan idRAB={r.idRAB} dari={dariLaporan} />
+                    <LinkCetakPengajuan idRAB={r.idRAB} dari={dariLaporan}
+                      labelAkses={`Cetak ${r.kodeRAB} — ${r.judulKegiatan}`}
+                      nonaktif={Boolean(alasanBaris)}
+                      alasanNonaktif={alasanBaris} />
                   </span>
                 </td>
               ) : null}
             </tr>
-          ))}
+            );
+          })}
         </Tabel>
         {monitoring ? (
           <>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#06392B] px-5 py-4 text-white">
               <span>
                 <span className="block text-sm font-extrabold uppercase">
-                  Total {hasil.length} RAB hasil filter
+                  Total Biaya Terverifikasi (dari {hasil.length} RAB hasil filter)
                 </span>
                 <span className="block text-xs text-white/75">
-                  Cetak Semua RAB = satu PDF rekap semua baris yang tampil
+                  Hanya status Terverifikasi yang dijumlahkan. Cetak Semua
+                  RAB = satu PDF rekap semua baris yang tampil
                 </span>
               </span>
               <span className="whitespace-nowrap text-lg font-extrabold tabular-nums">
-                {formatRupiah(totalKeseluruhan)}
+                {nilaiKartu(formatRupiah(totalTerverifikasi))}
               </span>
             </div>
             <p className="mt-3 text-[13px] text-[#5F7166]">
@@ -420,15 +903,20 @@ export default function LaporanPage({
             </p>
           </>
         ) : (
-          <p className="mt-3 text-[13px] text-[#5F7166]">Menampilkan {hasil.length} pengajuan.</p>
+          <p className="mt-3 text-[13px] text-[#5F7166]">
+            Menampilkan {hasil.length} pengajuan. Total Biaya
+            Terverifikasi hanya menjumlahkan status Terverifikasi.
+          </p>
         )}
       </Kartu>
       </div>
-      {monitoring && detail ? (
+      {monitoring && detailTampil ? (
         <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-detail-monitoring-rab"
-          onClick={() => setDetail(null)}>
-          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
+          aria-describedby="ringkasan-detail-monitoring-rab"
+          onClick={tutupDetail}>
+          <div ref={modalRef} tabIndex={-1}
+            className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl outline-none"
             onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -436,30 +924,31 @@ export default function LaporanPage({
                   Detail Pengajuan RAB
                 </h2>
                 <p className="text-sm text-[#5F7166]">
-                  {detail.kodeRAB} • {formatTanggal(detail.tanggalPengajuan)}
+                  {detailTampil.kodeRAB} • {formatTanggal(detailTampil.tanggalPengajuan)}
                 </p>
               </div>
-              <button type="button" onClick={() => setDetail(null)}
+              <button type="button" data-fokus-awal onClick={tutupDetail}
+                aria-label={`Tutup rincian ${detailTampil.kodeRAB} — ${detailTampil.judulKegiatan}`}
                 className="rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
             </div>
-            <div className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3">
-              <p className="text-base font-extrabold text-[#0F2E24]">{detail.judulKegiatan}</p>
+            <div id="ringkasan-detail-monitoring-rab" className="mt-4 rounded-xl bg-[#E6F4EC] px-4 py-3">
+              <p className="text-base font-extrabold text-[#0F2E24]">{detailTampil.judulKegiatan}</p>
               <p className="mt-1 text-sm text-[#5F7166]">
-                Bidang Tujuan {detail.bidang} • Pengaju {detail.pengaju} •
-                Unit/Jurusan {detail.unitJurusan} • Kategori {detail.kategori} •
-                Tahun Anggaran {detail.tahunAnggaran}
+                Bidang Tujuan {detailTampil.bidang} • Pengaju {detailTampil.pengaju} •
+                Unit/Jurusan {detailTampil.unitJurusan} • Kategori {detailTampil.kategori} •
+                Tahun Anggaran {detailTampil.tahunAnggaran}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <BadgeStatus status={detail.status} />
+                <BadgeStatus status={detailTampil.status} />
                 <span className="text-sm font-bold tabular-nums text-[#0F2E24]">
-                  Total {formatRupiah(detail.totalBiaya)}
+                  Total {formatRupiah(detailTampil.totalBiaya)}
                 </span>
               </div>
               <p className="mt-2 text-sm font-semibold text-[#0B6B4F]">
-                Kegiatan sumber anggaran: {detail.kegiatanSumber
-                  ? `${detail.kegiatanSumber}${detail.semesterKegiatanSumber ? ` (Semester ${detail.semesterKegiatanSumber})` : ""}`
+                Kegiatan sumber anggaran: {detailTampil.kegiatanSumber
+                  ? `${detailTampil.kegiatanSumber}${detailTampil.semesterKegiatanSumber ? ` (Semester ${detailTampil.semesterKegiatanSumber})` : ""}`
                   : "-"}
               </p>
             </div>
@@ -475,12 +964,12 @@ export default function LaporanPage({
                   </tr>
                 </thead>
                 <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&>tr:hover]:bg-[#F2F8F4] [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle">
-                  {detail.detail.length === 0 ? (
+                  {detailTampil.detail.length === 0 ? (
                     <tr><td colSpan={6} className="py-5 text-center text-sm text-[#5F7166]">
                       Belum ada rincian item pada pengajuan ini.
                     </td></tr>
                   ) : null}
-                  {detail.detail.map((d) => (
+                  {detailTampil.detail.map((d) => (
                     <tr key={d.idDetail}>
                       <td className="font-semibold text-[#0F2E24]">{d.kelompok}</td>
                       <td>{d.uraian}</td>
@@ -493,7 +982,7 @@ export default function LaporanPage({
                   <tr>
                     <td colSpan={5} className="text-right font-extrabold">TOTAL BIAYA</td>
                     <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
-                      {formatRupiah(detail.totalBiaya)}
+                      {formatRupiah(detailTampil.totalBiaya)}
                     </td>
                   </tr>
                 </tbody>
@@ -501,19 +990,23 @@ export default function LaporanPage({
             </div>
             <div className="mt-4 rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm text-[#92400E]">
               <p className="font-extrabold">Catatan Waka</p>
-              <p className="mt-1">{detail.catatanWaka || "Belum ada catatan Waka."}</p>
+              <p className="mt-1">{detailTampil.catatanWaka || "Belum ada catatan Waka."}</p>
             </div>
-            {detail.status === "Ditarik Pengaju" && detail.alasanPenarikan ? (
+            {detailTampil.status === "Ditarik Pengaju" && detailTampil.alasanPenarikan ? (
               <p className="mt-3 rounded-xl bg-[#FFF7ED] px-4 py-3 text-sm text-[#9A3412]">
-                <strong>Alasan Penarikan:</strong> {detail.alasanPenarikan}
+                <strong>Alasan Penarikan:</strong> {detailTampil.alasanPenarikan}
               </p>
             ) : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
-              <button type="button" onClick={() => setDetail(null)}
+              <button type="button" onClick={tutupDetail}
+                aria-label={`Tutup rincian ${detailTampil.kodeRAB} — ${detailTampil.judulKegiatan}`}
                 className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
-              <LinkCetakPengajuan idRAB={detail.idRAB} dari={dariLaporan} />
+              <LinkCetakPengajuan idRAB={detailTampil.idRAB} dari={dariLaporan}
+                labelAkses={`Cetak ${detailTampil.kodeRAB} — ${detailTampil.judulKegiatan}`}
+                nonaktif={Boolean(alasanCetakBaris(detailTampil))}
+                alasanNonaktif={alasanCetakBaris(detailTampil)} />
             </div>
           </div>
         </div>

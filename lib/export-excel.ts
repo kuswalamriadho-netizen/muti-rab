@@ -7,14 +7,15 @@
 import ExcelJS from "exceljs";
 import type { KegiatanAlokasiPagu, PengajuanRAB } from "./types";
 import {
-  totalRincianKebutuhan, type RincianKebutuhanAnggaran,
+  totalRincianKebutuhan, type JenisAnggaran,
+  type RincianKebutuhanAnggaran,
 } from "./rincian-anggaran";
 
-// [$-421] = locale Indonesia (LCID 0x421): pemisah ribuan titik
-// (Rp 11.000.000) apa pun bahasa Excel pengguna. Nilai sel tetap angka,
-// jadi total dan hitungan lain di Excel tetap bisa dihitung.
-const FORMAT_RUPIAH = '[$-421]"Rp" #,##0';
-const FORMAT_VOLUME = "[$-421]#,##0";
+// Keputusan Riadho: Excel memakai koma standar Excel. Format tanpa
+// locale paksa mengikuti pengaturan Excel pengguna; nilai sel tetap
+// angka sehingga total dan hitungan lain tetap bisa dihitung.
+const FORMAT_RUPIAH = '"Rp" #,##0';
+const FORMAT_VOLUME = "#,##0";
 const FORMAT_TANGGAL = "dd mmmm yyyy";
 
 export function teksExcelAman(nilai: string): string {
@@ -163,19 +164,49 @@ export async function unduhExcelLaporan(data: PengajuanRAB[], namaFile: string) 
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+
+/**
+ * Nama file Excel Rincian Anggaran memuat bidang, semester, jenis
+ * anggaran, kegiatan, dan tahun anggaran hasil filter, supaya
+ * beberapa unduhan dengan filter berbeda tidak tertukar.
+ */
+export function namaFileExcelRincianAnggaran(filter: {
+  bidang: string; semester: string; jenis: JenisAnggaran;
+  kegiatan: string; tahun: string;
+}): string {
+  const slug = (nilai: string) => nilai.trim()
+    .replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "Semua";
+  return `Rincian_Anggaran_${slug(filter.bidang)}_` +
+    `${slug(filter.semester)}_${slug(filter.jenis)}_` +
+    `${slug(filter.kegiatan)}_${slug(filter.tahun)}.xlsx`;
+}
+
+export interface OpsiExcelRekapKegiatan {
+  /** Jenis filter halaman; "Pengajuan" menamai sheet RAB Pengajuan. */
+  jenisAnggaran?: JenisAnggaran;
+  /** Label filter aktif, ditulis sebagai catatan di sheet pertama. */
+  labelFilter?: string;
+  /** Label baris total (mis. "TOTAL SEMUA (HASIL FILTER)"). */
+  labelTotal?: string;
+}
+
 /**
  * Export Excel Rincian Anggaran mengikuti filter halaman:
  * sheet "Rincian per Kebutuhan" (Anggaran Awal, Tambahan/Alokasi
  * Masuk, Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa,
  * Persentase Terpakai tiap kebutuhan beserta total kegiatannya), sheet
  * "Pembukuan" (tambahan/pengalihan asal-tujuan, tanggal, alasan,
- * jumlah +/-, saldo), dan sheet "RAB Terverifikasi" pembentuk
- * terpakai. Nilai sel tetap angka supaya bisa dihitung di Excel.
+ * jumlah +/-, saldo), dan sheet RAB pembentuk terpakai ("RAB
+ * Pengajuan" berisi pengajuan non-Draft bila jenis filter
+ * Pengajuan, selain itu "RAB Terverifikasi"). Baris kebutuhan,
+ * kegiatan, dan pengajuan yang masuk hanya yang lolos filter
+ * jenis halaman. Nilai sel tetap angka supaya bisa dihitung di
+ * Excel; persentase negatif tetap tampil negatif.
  */
 export async function unduhExcelRekapKegiatan(
   kegiatan: KegiatanAlokasiPagu[], pengajuan: PengajuanRAB[],
   rincianPerKegiatan: Map<number, RincianKebutuhanAnggaran[]>,
-  namaFile: string,
+  namaFile: string, opsi: OpsiExcelRekapKegiatan = {},
 ) {
   const wb = new ExcelJS.Workbook();
   wb.creator = "MUTI-RAB SMK Muhammadiyah 3 Terpadu Pekanbaru";
@@ -229,7 +260,8 @@ export async function unduhExcelRekapKegiatan(
     barisTotalKegiatan.getCell(12).numFmt = "0.0%";
   }
   const totalSemua = totalRincianKebutuhan(semuaKebutuhan);
-  const barisTotal = rekap.addRow(["", "", "", "", "TOTAL SEMUA",
+  const barisTotal = rekap.addRow(["", "", "", "",
+    teksExcelAman(opsi.labelTotal ?? "TOTAL SEMUA"),
     totalSemua.anggaranAwal, totalSemua.tambahanMasuk,
     totalSemua.pengalihanKeluar, totalSemua.anggaranSekarang,
     totalSemua.terpakai, totalSemua.sisa,
@@ -250,6 +282,16 @@ export async function unduhExcelRekapKegiatan(
   catatan.getCell(1).alignment = { wrapText: true, vertical: "top" };
   rekap.mergeCells(catatan.number, 1, catatan.number, 13);
   catatan.height = 45;
+  if (opsi.labelFilter) {
+    const barisFilter = rekap.addRow([
+      teksExcelAman(`Filter aktif: ${opsi.labelFilter}. Baris, ` +
+        `kegiatan, dan pengajuan pada file ini hanya yang lolos ` +
+        `filter tersebut.`),
+    ]);
+    barisFilter.getCell(1).alignment = { wrapText: true, vertical: "top" };
+    rekap.mergeCells(barisFilter.number, 1, barisFilter.number, 13);
+    barisFilter.height = 30;
+  }
 
   const pembukuan = wb.addWorksheet("Pembukuan");
   pembukuan.columns = [
@@ -281,7 +323,8 @@ export async function unduhExcelRekapKegiatan(
     }
   }
 
-  const rincian = wb.addWorksheet("RAB Terverifikasi");
+  const rincian = wb.addWorksheet(
+    opsi.jenisAnggaran === "Pengajuan" ? "RAB Pengajuan" : "RAB Terverifikasi");
   rincian.columns = [
     { header: "Kode Pengajuan", width: 17 },
     { header: "Judul Kegiatan", width: 42 },
@@ -289,18 +332,19 @@ export async function unduhExcelRekapKegiatan(
     { header: "Bidang / Waka", width: 22 },
     { header: "Kegiatan Sumber Anggaran", width: 32 },
     { header: "Semester", width: 14 },
+    { header: "Status", width: 18 },
     { header: "Tanggal", width: 20 },
     { header: "Total Biaya", width: 19 },
   ];
   gayaHeader(rincian.getRow(1));
   rincian.views = [{ state: "frozen", ySplit: 1 }];
-  rincian.autoFilter = { from: "A1", to: "H1" };
+  rincian.autoFilter = { from: "A1", to: "I1" };
   pengajuan.forEach((r) => {
     const baris = rincian.addRow([teksExcelAman(r.kodeRAB), teksExcelAman(r.judulKegiatan), teksExcelAman(r.pengaju),
       teksExcelAman(r.bidang), teksExcelAman(r.kegiatanSumber ?? "Belum tercatat (data lama)"), r.semesterKegiatanSumber ?? "-",
-      tanggalExcel(r.tanggalPengajuan), r.totalBiaya]);
-    baris.getCell(7).numFmt = FORMAT_TANGGAL;
-    baris.getCell(8).numFmt = FORMAT_RUPIAH;
+      teksExcelAman(r.status), tanggalExcel(r.tanggalPengajuan), r.totalBiaya]);
+    baris.getCell(8).numFmt = FORMAT_TANGGAL;
+    baris.getCell(9).numFmt = FORMAT_RUPIAH;
   });
   const buffer = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
   const url = URL.createObjectURL(new Blob([buffer], {

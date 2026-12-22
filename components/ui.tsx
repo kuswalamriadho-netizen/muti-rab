@@ -1,21 +1,25 @@
-// Komponen tampilan bersama: kartu, badge status, tabel, tombol, filter.
+"use client";
 
-import type { ReactNode } from "react";
+// Komponen tampilan bersama: kartu, badge status, tabel, tombol, filter,
+// dan dialog konfirmasi. Client component karena DialogKonfirmasi
+// memakai <dialog> bawaan browser (fokus, Escape, dan backdrop).
+
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import Link from "next/link";
 import { Ikon, WARNA_IKON, type NamaIkon } from "./icons";
 import type { StatusPagu, StatusRAB } from "@/lib/types";
 
 export const kelasTombolUtama =
-  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-[#084C39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const kelasTombolKedua =
-  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#0B6B4F] bg-white px-5 py-3 text-sm font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#0B6B4F] bg-white px-5 py-3 text-sm font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const kelasInput =
-  "h-[46px] w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25";
-export const kelasLabel = "mb-1.5 block text-[13px] font-semibold text-[#14201A]";
+  "h-[46px] w-full min-w-0 max-w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25";
+export const kelasLabel = "mb-1.5 block break-words text-[13px] font-semibold text-[#14201A]";
 
 export function Kartu({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[18px] border border-[#DCE8DF] bg-white p-6 shadow-[0_2px_10px_rgba(6,57,43,0.05)] ${className}`}>
+    <section className={`min-w-0 rounded-[18px] border border-[#DCE8DF] bg-white p-4 shadow-[0_2px_10px_rgba(6,57,43,0.05)] sm:p-6 ${className}`}>
       {children}
     </section>
   );
@@ -24,7 +28,7 @@ export function Kartu({ children, className = "" }: { children: ReactNode; class
 export function JudulKartu({ judul, keterangan, kanan }: { judul: string; keterangan?: string; kanan?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div>
+      <div className="min-w-0">
         <h2 className="text-lg font-bold text-[#0F2E24]">{judul}</h2>
         {keterangan ? <p className="mt-0.5 text-[13px] text-[#5F7166]">{keterangan}</p> : null}
       </div>
@@ -78,13 +82,17 @@ export function KartuRingkasan({
       </span>
     </div>
   );
-  const kelasKartu = `block w-full rounded-[18px] border bg-white p-6 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] ${
+  const kelasKartu = `block w-full min-w-0 rounded-[18px] border bg-white p-4 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] sm:p-6 ${
     sorotanUngu ? "border-2 border-[#8B5CF6]"
       : aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
-  } ${bisaKlik ? `cursor-pointer transition hover:-translate-y-0.5 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
-  if (href) return <Link href={href} className={kelasKartu}>{isi}</Link>;
+  } ${bisaKlik ? `cursor-pointer transition motion-safe:hover:-translate-y-0.5 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
+  if (href) return (
+    <Link href={href} className={kelasKartu}
+      aria-current={aktif ? "page" : undefined}>{isi}</Link>
+  );
   if (onClick) return (
-    <button type="button" onClick={onClick} className={kelasKartu}>{isi}</button>
+    <button type="button" onClick={onClick} className={kelasKartu}
+      aria-pressed={aktif}>{isi}</button>
   );
   return <div className={kelasKartu}>{isi}</div>;
 }
@@ -125,27 +133,27 @@ export function PanelDashboardAnggaran({
                   style={{ backgroundColor: k.warna }} />
                 {k.label}
               </p>
-              <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">
+              <p className="mt-1 whitespace-nowrap text-base font-extrabold tabular-nums text-[#06392B] sm:text-lg">
                 {k.nilai}
               </p>
             </div>
           ))}
         </div>
         <Link href={hrefRincianAnggaran}
-          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084C39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F]/40">
+          className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084C39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F] focus-visible:ring-offset-2">
           Lihat Rincian Anggaran ›
         </Link>
       </div>
       <Link href={hrefMonitoringRAB}
-        className="flex flex-col rounded-[18px] border-2 border-[#7C3AED] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(6,57,43,0.05)] transition hover:-translate-y-0.5 hover:border-[#6D28D9] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40">
+        className="flex flex-col rounded-[18px] border-2 border-[#7C3AED] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(6,57,43,0.05)] transition motion-safe:hover:-translate-y-0.5 hover:border-[#6D28D9] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2">
         <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
           <span className="h-3 w-3 shrink-0 rounded-full bg-[#7C3AED]" />
           Pengajuan Terverifikasi
         </p>
-        <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">
+        <p className="mt-1 whitespace-nowrap text-base font-extrabold tabular-nums text-[#06392B] sm:text-lg">
           {jumlahTerverifikasi} pengajuan
         </p>
-        <span className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white xl:mt-auto">
+        <span className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white xl:mt-auto">
           Buka Monitoring RAB ›
         </span>
       </Link>
@@ -166,7 +174,7 @@ const gayaStatus: Record<StatusRAB, string> = {
 
 export function BadgeStatus({ status }: { status: StatusRAB }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${gayaStatus[status]}`}>
+    <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-center text-xs font-bold ${gayaStatus[status]}`}>
       {status}
     </span>
   );
@@ -186,7 +194,7 @@ export function BadgeStatusPagu({ status }: { status: StatusPagu }) {
     : status === "Disetujui" ? "Disetujui Kepala Sekolah"
     : "Draft Alokasi";
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${gayaStatusPagu[status]}`}>
+    <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-center text-xs font-bold ${gayaStatusPagu[status]}`}>
       {label}
     </span>
   );
@@ -194,32 +202,46 @@ export function BadgeStatusPagu({ status }: { status: StatusPagu }) {
 
 export function BadgeAktif({ aktif }: { aktif: boolean }) {
   return (
-    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${aktif ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#475569]"}`}>
+    <span className={`inline-flex max-w-full rounded-full px-2.5 py-1 text-center text-xs font-bold ${aktif ? "bg-[#DCFCE7] text-[#15803D]" : "bg-[#F1F5F9] text-[#475569]"}`}>
       {aktif ? "Aktif" : "Nonaktif"}
     </span>
   );
 }
 
-export function ProgressPagu({ persen }: { persen: number }) {
+export function ProgressPagu({ persen, label = "Persentase anggaran terpakai" }: {
+  persen: number; label?: string;
+}) {
   const warna = persen > 100 ? "#DC2626" : persen > 80 ? "#D97706" : "#0B6B4F";
+  const nilaiAman = Number.isFinite(persen) ? persen : 0;
   return (
-    <div className="flex min-w-[130px] items-center gap-2">
-      <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E6F4EC]">
-        <div className="h-full rounded-full" style={{ width: `${Math.min(persen, 100)}%`, backgroundColor: warna }} />
+    <div className="flex w-full min-w-[110px] items-center gap-2">
+      <div role="progressbar" aria-label={label}
+        aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={Math.round(Math.min(Math.max(nilaiAman, 0), 100))}
+        aria-valuetext={`${nilaiAman}% terpakai`}
+        className="h-2 min-w-[56px] flex-1 overflow-hidden rounded-full bg-[#E6F4EC]">
+        <div className="h-full rounded-full" style={{ width: `${Math.min(Math.max(nilaiAman, 0), 100)}%`, backgroundColor: warna }} />
       </div>
       <span className="text-xs font-bold text-[#0F2E24]">{persen}%</span>
     </div>
   );
 }
 
-export function Tabel({ kolom, children }: { kolom: string[]; children: ReactNode }) {
+export function Tabel({ kolom, children, caption }: {
+  kolom: string[]; children: ReactNode;
+  /** Keterangan tabel untuk pembaca layar; bawaan menyebut kolomnya. */
+  caption?: string;
+}) {
+  const keterangan = caption ?? `Tabel data dengan kolom ${kolom.join(", ")}`;
   return (
-    <div className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]">
+    <div className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]"
+      tabIndex={0} role="region" aria-label={`${keterangan}. Geser mendatar bila tabel lebih lebar dari layar.`}>
       <table className="tabel-data w-full min-w-[720px] border-collapse text-sm">
+        <caption className="sr-only">{keterangan}</caption>
         <thead>
           <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
-            {kolom.map((k) => (
-              <th key={k} className={`border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold ${k === "Aksi" ? "no-print" : ""}`}>{k}</th>
+            {kolom.map((k, i) => (
+              <th key={`${k}-${i}`} scope="col" className={`border-b border-[#CFE8D9] px-4 py-3 text-[13px] font-bold ${k === "Aksi" ? "no-print" : ""}`}>{k}</th>
             ))}
           </tr>
         </thead>
@@ -246,7 +268,7 @@ export function PilihFilter({
   nonaktif?: boolean;
 }) {
   return (
-    <label className="block min-w-[170px] flex-1">
+    <label className="block w-full min-w-0 shrink grow basis-full min-[480px]:w-auto min-[480px]:basis-40">
       <span className={kelasLabel}>{label}</span>
       <select className={`${kelasInput} disabled:cursor-not-allowed disabled:opacity-70`}
         value={nilai} disabled={nonaktif} onChange={(e) => onChange(e.target.value)}>
@@ -264,13 +286,13 @@ export function CariFilter({
   label: string; nilai: string; onChange: (v: string) => void; placeholder: string;
 }) {
   return (
-    <label className="block min-w-[220px] flex-[2]">
+    <label className="block w-full min-w-0 shrink grow-[2] basis-full min-[480px]:w-auto min-[480px]:basis-56">
       <span className={kelasLabel}>{label}</span>
       <span className="relative block">
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
           <Ikon nama="search" className="h-[18px] w-[18px]" />
         </span>
-        <input className={`${kelasInput} pl-10`} value={nilai} placeholder={placeholder}
+        <input type="search" className={`${kelasInput} pl-10`} value={nilai} placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)} />
       </span>
     </label>
@@ -279,7 +301,7 @@ export function CariFilter({
 
 export function PesanSukses({ pesan }: { pesan: string }) {
   return (
-    <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#BFE6D2] bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]" role="status">
+    <div className="mb-4 flex items-start gap-2 break-words rounded-xl border border-[#BFE6D2] bg-[#E6F4EC] px-4 py-3 text-sm font-semibold text-[#0B6B4F]" role="status">
       <Ikon nama="check" className="h-5 w-5 shrink-0" /> {pesan}
     </div>
   );
@@ -287,8 +309,61 @@ export function PesanSukses({ pesan }: { pesan: string }) {
 
 export function PesanError({ pesan }: { pesan: string }) {
   return (
-    <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-semibold text-[#B91C1C]" role="alert">
+    <div className="mb-4 flex items-start gap-2 break-words rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm font-semibold text-[#B91C1C]" role="alert">
       <Ikon nama="clock" className="h-5 w-5 shrink-0" /> {pesan}
     </div>
+  );
+}
+
+/**
+ * Dialog konfirmasi bersama untuk aksi penting/destruktif, menggantikan
+ * window.confirm agar tampilannya sama di semua halaman dan tetap
+ * hijau-putih. Memakai <dialog> bawaan: fokus terkurung di dialog,
+ * Escape membatalkan, klik latar membatalkan, dan fokus awal diletakkan
+ * di tombol Batal agar Enter tidak sengaja menjalankan aksi destruktif.
+ */
+export function DialogKonfirmasi({
+  terbuka, judul, pesan, labelKonfirmasi, labelBatal = "Batal",
+  destruktif = false, sibuk = false, onKonfirmasi, onBatal,
+}: {
+  terbuka: boolean; judul: string; pesan: string;
+  labelKonfirmasi: string; labelBatal?: string;
+  destruktif?: boolean; sibuk?: boolean;
+  onKonfirmasi: () => void; onBatal: () => void;
+}) {
+  const refDialog = useRef<HTMLDialogElement>(null);
+  const refBatal = useRef<HTMLButtonElement>(null);
+  const idJudul = useId();
+  const idPesan = useId();
+  useEffect(() => {
+    const dialog = refDialog.current;
+    if (!dialog) return;
+    if (terbuka && !dialog.open) {
+      dialog.showModal();
+      refBatal.current?.focus();
+    } else if (!terbuka && dialog.open) {
+      dialog.close();
+    }
+  }, [terbuka]);
+  return (
+    <dialog ref={refDialog} aria-labelledby={idJudul} aria-describedby={idPesan}
+      onCancel={(e) => { e.preventDefault(); if (!sibuk) onBatal(); }}
+      onClick={(e) => { if (e.target === refDialog.current && !sibuk) onBatal(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-[18px] border border-[#DCE8DF] bg-white p-0 text-[#14201A] shadow-[0_18px_50px_rgba(6,57,43,0.25)]">
+      <div className="p-5 sm:p-6">
+        <h2 id={idJudul} className="text-lg font-extrabold text-[#0F2E24]">{judul}</h2>
+        <p id={idPesan} className="mt-2 break-words text-sm leading-6 text-[#5F7166]">{pesan}</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" ref={refBatal} onClick={onBatal} disabled={sibuk}
+            className={kelasTombolKedua}>{labelBatal}</button>
+          <button type="button" onClick={onKonfirmasi} disabled={sibuk}
+            className={destruktif
+              ? "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#B91C1C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DC2626] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              : kelasTombolUtama}>
+            {sibuk ? "Memproses…" : labelKonfirmasi}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }

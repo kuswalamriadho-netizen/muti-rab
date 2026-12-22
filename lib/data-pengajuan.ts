@@ -22,6 +22,7 @@ export type CakupanPengajuan = "saya" | "bidang" | "semua";
 export interface HasilPengajuan {
   daftar: PengajuanRAB[];
   sumber: SumberDataPengajuan;
+  peringatan?: string[];
 }
 
 export function labelSumberPengajuan(sumber: SumberDataPengajuan): string {
@@ -71,10 +72,11 @@ const PILIH_PENGAJUAN =
   "pengguna:id_pengguna(nama, nbm), " +
   "detail_rab(id_detail, kelompok, uraian, volume, satuan, harga_satuan, subtotal)";
 
-function petakanBaris(b: BarisPengajuan): PengajuanRAB | null {
-  if (!(DAFTAR_BIDANG as string[]).includes(b.bidang)) return null;
+function petakanBaris(b: BarisPengajuan): PengajuanRAB {
+  if (!(DAFTAR_BIDANG as string[]).includes(b.bidang))
+    throw new Error(`Bidang pengajuan tidak dikenal: ${b.bidang}`);
   const status = STATUS_DARI_DB[b.status];
-  if (!status) return null;
+  if (!status) throw new Error(`Status pengajuan tidak dikenal: ${b.status}`);
   const detail = [...(b.detail_rab ?? [])]
     .sort((x, y) => x.id_detail - y.id_detail)
     .map((d) => ({
@@ -128,7 +130,7 @@ interface BarisVerifikasi {
  * pengaju dari pengajuan yang memang boleh dilihat pemanggil.
  */
 async function tempelNamaPengaju(
-  daftar: PengajuanRAB[],
+  daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase || daftar.length === 0) return daftar;
   if (!daftar.some((r) => r.pengaju === "-")) return daftar;
@@ -136,7 +138,7 @@ async function tempelNamaPengaju(
     const { data, error } = await supabase.rpc("ambil_nama_pengaju", {
       p_id_rab: daftar.map((r) => r.idRAB),
     });
-    if (error || !data) return daftar;
+    if (error || !data) { peringatan.push("Nama/NBM pengaju belum terbaca."); return daftar; }
     const nama = new Map<number, { nama: string; nbm: string | null }>(
       (data as { id_rab: number; nama: string; nbm: string | null }[])
         .map((b) => [b.id_rab, { nama: b.nama, nbm: b.nbm }]),
@@ -145,9 +147,7 @@ async function tempelNamaPengaju(
       const p = nama.get(r.idRAB);
       return p ? { ...r, pengaju: p.nama, nbmPengaju: p.nbm } : r;
     });
-  } catch {
-    return daftar;
-  }
+  } catch { peringatan.push("Nama/NBM pengaju belum terbaca."); return daftar; }
 }
 
 /**
@@ -157,7 +157,7 @@ async function tempelNamaPengaju(
  * Data API (catatannya memakai keterangan turunan status).
  */
 async function tempelVerifikasiTerakhir(
-  daftar: PengajuanRAB[],
+  daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase || daftar.length === 0) return daftar;
   try {
@@ -170,14 +170,14 @@ async function tempelVerifikasiTerakhir(
       .in("id_rab", daftar.map((r) => r.idRAB))
       .order("tgl_verifikasi", { ascending: false })
       .order("id_verifikasi", { ascending: false }).range(dari, sampai));
-    if (error || !data) return daftar;
+    if (error || !data) { peringatan.push("Catatan verifikasi belum terbaca."); return daftar; }
     const terakhir = new Map<number, BarisVerifikasi>();
     for (const v of data as unknown as BarisVerifikasi[]) {
       if (!terakhir.has(v.id_rab)) terakhir.set(v.id_rab, v);
     }
     return daftar.map((r) => {
       const v = terakhir.get(r.idRAB);
-      if (!v) return r;
+      if (!v || r.status === "Diajukan" || r.status === "Draft") return r;
       const keputusan = STATUS_DARI_DB[v.keputusan];
       if (!keputusan) return r;
       const catatan =
@@ -200,9 +200,7 @@ async function tempelVerifikasiTerakhir(
         },
       };
     });
-  } catch {
-    return daftar;
-  }
+  } catch { peringatan.push("Catatan verifikasi belum terbaca."); return daftar; }
 }
 
 /**
@@ -213,7 +211,7 @@ async function tempelVerifikasiTerakhir(
  * (alasannya cukup tampil "Ditarik oleh pengaju").
  */
 async function tempelAlasanPenarikan(
-  daftar: PengajuanRAB[],
+  daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase) return daftar;
   const ditarik = daftar.filter((r) => r.status === "Ditarik Pengaju");
@@ -223,7 +221,7 @@ async function tempelAlasanPenarikan(
       .from("pengajuan_rab")
       .select("id_rab, alasan_penarikan")
       .in("id_rab", ditarik.map((r) => r.idRAB)).range(dari, sampai));
-    if (error || !data) return daftar;
+    if (error || !data) { peringatan.push("Alasan penarikan belum terbaca."); return daftar; }
     const alasan = new Map<number, string | null>(
       (data as { id_rab: number; alasan_penarikan: string | null }[]).map(
         (b) => [b.id_rab, b.alasan_penarikan],
@@ -238,9 +236,7 @@ async function tempelAlasanPenarikan(
         catatanWaka: teks || "Ditarik oleh pengaju",
       };
     });
-  } catch {
-    return daftar;
-  }
+  } catch { peringatan.push("Alasan penarikan belum terbaca."); return daftar; }
 }
 
 /**
@@ -249,45 +245,37 @@ async function tempelAlasanPenarikan(
  * ada dan daftar tetap terbaca tanpa keterangan sumber.
  */
 async function tempelKegiatanSumber(
-  daftar: PengajuanRAB[],
+  daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase || daftar.length === 0) return daftar;
   try {
-    const { data, error } = await ambilSemuaBaris((dari, sampai) => supabase!
-      .from("pengajuan_rab")
-      .select("id_rab, id_kegiatan_sumber")
-      .in("id_rab", daftar.map((r) => r.idRAB)).range(dari, sampai));
-    if (error || !data) return daftar;
-    const sumber = new Map<number, number | null>(
-      (data as { id_rab: number; id_kegiatan_sumber: number | null }[])
-        .map((b) => [b.id_rab, b.id_kegiatan_sumber]));
-    const idKegiatan = [...new Set(
-      [...sumber.values()].filter((v): v is number => !!v))];
-    const nama = new Map<number, { nama: string; semester: string | null }>();
-    if (idKegiatan.length > 0) {
-      let hasil = await supabase.from("kegiatan_alokasi_pagu")
-        .select("id_kegiatan, nama_kegiatan, semester")
-        .in("id_kegiatan", idKegiatan);
-      if (hasil.error) {
-        hasil = await supabase.from("kegiatan_alokasi_pagu")
-          .select("id_kegiatan, nama_kegiatan")
-          .in("id_kegiatan", idKegiatan) as typeof hasil;
-      }
-      for (const k of hasil.data ?? []) {
-        nama.set(k.id_kegiatan, {
-          nama: k.nama_kegiatan,
-          semester: (k as { semester?: string | null }).semester ?? null,
-        });
-      }
+    const { data, error } = await supabase.rpc(
+      "ambil_kegiatan_sumber_saya",
+      { p_id_rab: daftar.map((r) => r.idRAB) });
+    if (error || !data) {
+      peringatan.push("Kegiatan sumber anggaran belum terbaca.");
+      return daftar;
     }
+    const sumber = new Map<number, {
+      id: number | null; nama: string | null; semester: string | null;
+    }>((data as {
+      id_rab: number; id_kegiatan_sumber: number | null;
+      nama_kegiatan: string | null; semester: string | null;
+    }[]).map((b) => [b.id_rab, {
+      id: b.id_kegiatan_sumber, nama: b.nama_kegiatan,
+      semester: b.semester,
+    }]));
     return daftar.map((r) => {
-      const id = sumber.get(r.idRAB) ?? null;
-      const k = id ? nama.get(id) : undefined;
-      return { ...r, idKegiatanSumber: id,
+      const k = sumber.get(r.idRAB);
+      return { ...r, idKegiatanSumber: k?.id ?? null,
         kegiatanSumber: k?.nama ?? null,
-        semesterKegiatanSumber: k ? semesterDariDb(k.semester) : null };
+        semesterKegiatanSumber: k?.semester
+          ? semesterDariDb(k.semester) : null };
     });
-  } catch { return daftar; }
+  } catch {
+    peringatan.push("Kegiatan sumber anggaran belum terbaca.");
+    return daftar;
+  }
 }
 
 /**
@@ -313,14 +301,15 @@ export async function ambilPengajuan(
         .order("id_rab", { ascending: false }).range(dari, sampai);
     });
     if (error || !data) return cadangan;
-    const daftar = (data as unknown as BarisPengajuan[])
-      .map(petakanBaris)
-      .filter((r): r is PengajuanRAB => r !== null);
-    return {
-      daftar: await tempelKegiatanSumber(await tempelAlasanPenarikan(
-        await tempelVerifikasiTerakhir(await tempelNamaPengaju(daftar)))),
-      sumber: "supabase",
-    };
+    const daftar = (data as unknown as BarisPengajuan[]).map(petakanBaris);
+    const peringatan: string[] = [];
+    const lengkap = await tempelKegiatanSumber(
+      await tempelAlasanPenarikan(
+        await tempelVerifikasiTerakhir(
+          await tempelNamaPengaju(daftar, peringatan), peringatan),
+        peringatan), peringatan);
+    return { daftar: lengkap, sumber: "supabase",
+      peringatan: [...new Set(peringatan)] };
   } catch {
     return cadangan;
   }
@@ -341,7 +330,6 @@ export async function ambilSatuPengajuan(
       .maybeSingle();
     if (error || !data) return null;
     const rab = petakanBaris(data as unknown as BarisPengajuan);
-    if (!rab) return null;
     const [denganNama] = await tempelNamaPengaju([rab]);
     const [denganVerifikasi] = await tempelVerifikasiTerakhir([denganNama]);
     const [lengkap] = await tempelAlasanPenarikan([denganVerifikasi]);
@@ -369,35 +357,24 @@ export async function ambilPejabat(): Promise<DaftarPejabat | null> {
   try {
     const { data: sesi } = await supabase.auth.getSession();
     if (!sesi.session) return null;
-    const { data, error } = await supabase
-      .from("pengguna")
-      .select("id_pengguna, nama, nbm, role, bidang")
-      .eq("is_aktif", true)
-      .in("role", ["bendahara", "kepala_sekolah", "waka"])
-      .order("id_pengguna", { ascending: true });
+    const { data, error } = await supabase.rpc(
+      "ambil_pejabat_tanda_tangan");
     if (error || !data) return null;
     const hasil: DaftarPejabat = { wakaBidang: {} };
     for (const b of data as {
-      nama: string;
-      nbm: string | null;
-      role: string;
+      nama: string; nbm: string | null; role: string;
       bidang: string | null;
     }[]) {
       const pejabat = { nama: b.nama, nbm: b.nbm ?? "-" };
       if (b.role === "bendahara") hasil.bendahara ??= pejabat;
       else if (b.role === "kepala_sekolah") hasil.kepalaSekolah ??= pejabat;
-      else if (
-        b.role === "waka" &&
-        b.bidang &&
-        (DAFTAR_BIDANG as string[]).includes(b.bidang)
-      ) {
+      else if (b.role === "waka" && b.bidang
+        && (DAFTAR_BIDANG as string[]).includes(b.bidang)) {
         hasil.wakaBidang[b.bidang as Bidang] ??= pejabat;
       }
     }
     return hasil;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export interface ItemSimpan {
@@ -427,6 +404,8 @@ function pesanRpc(error: { message?: string } | null): string {
   if (!asli || /schema cache|function .* does not exist|could not find the function/i.test(asli)) {
     return PESAN_SQL20;
   }
+  if (/SQL|Data API|\.env|publishable|schema|relation|column|function/i.test(asli))
+    return "Data belum bisa diproses. Muat ulang halaman atau hubungi Admin.";
   return asli;
 }
 function kunciIdempotensiBaru(): string {

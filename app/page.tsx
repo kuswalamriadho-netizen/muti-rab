@@ -103,7 +103,7 @@ export default function HalamanLogin() {
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                   <Ikon nama="user" className="h-[18px] w-[18px]" />
                 </span>
-                <input autoComplete="username" placeholder="Masukkan username atau NIP"
+                <input required maxLength={60} autoComplete="username" aria-invalid={Boolean(pesanError)} placeholder="Masukkan username atau NIP"
                   value={username}
                   onChange={(e) => { setUsername(e.target.value); setPesanError(null); }}
                   className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-4 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
@@ -115,21 +115,21 @@ export default function HalamanLogin() {
                 <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
                   <Ikon nama="lock" className="h-[18px] w-[18px]" />
                 </span>
-                <input type={lihatSandi ? "text" : "password"} autoComplete="current-password"
+                <input required maxLength={72} type={lihatSandi ? "text" : "password"} autoComplete="current-password" aria-invalid={Boolean(pesanError)}
                   placeholder="Masukkan kata sandi"
                   value={kataSandi}
                   onChange={(e) => { setKataSandi(e.target.value); setPesanError(null); }}
                   className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-11 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
                 <button type="button" aria-label={lihatSandi ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
                   onClick={() => setLihatSandi((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#5F7166] hover:text-[#0B6B4F]">
+                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[#5F7166] hover:text-[#0B6B4F]">
                   <Ikon nama="eye" className="h-5 w-5" />
                 </button>
               </span>
             </label>
             <div className="flex items-center justify-between text-sm">
               <label className="flex cursor-pointer items-center gap-2 text-[#5F7166]">
-                <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya
+                <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya di perangkat ini
               </label>
               <button type="button"
                 onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Admin sistem untuk mereset kata sandi akun Anda, lalu login dengan kata sandi sementara dari Admin.")}

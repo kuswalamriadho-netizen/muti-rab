@@ -9,14 +9,13 @@
 // mengubah tampilan (tidak diklaim tersimpan).
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, JudulKartu, Kartu, KartuRingkasan, PesanError, PesanSukses,
   ProgressPagu, Tabel, kelasInput, kelasLabel,
 } from "@/components/ui";
-import { ambilProfilLogin } from "@/lib/auth";
 import { ambilKegiatanSumberBidang, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import {
@@ -31,6 +30,14 @@ const STATUS_HASIL: Record<KeputusanVerifikasi, StatusRAB> = {
   Revisi: "Revisi",
   Tolak: "Ditolak",
 };
+
+// Kunci idempotensi stabil per maksud keputusan: retry sesudah
+// respons hilang memakai kunci sama; perubahan keputusan/catatan/
+// kegiatan sumber adalah maksud baru sehingga kuncinya berganti.
+function kunciBaru(): string {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+}
 
 const KEPUTUSAN_DB: Record<KeputusanVerifikasi, KeputusanDb> = {
   Setujui: "terverifikasi",
@@ -54,6 +61,10 @@ export default function VerifikasiWaka() {
   const [memuatKegiatan, setMemuatKegiatan] = useState(false);
   const [pesanKegiatan, setPesanKegiatan] = useState<string | null>(null);
   const [muatUlangKegiatan, setMuatUlangKegiatan] = useState(0);
+  const [cobaPutuskan, setCobaPutuskan] = useState(false);
+  const kunciKeputusanRef = useRef<{ sidik: string; kunci: string } | null>(null);
+  const rabRef = useRef<PengajuanRAB | null>(null);
+  rabRef.current = rab;
 
   useEffect(() => {
     let aktif = true;
@@ -87,7 +98,7 @@ export default function VerifikasiWaka() {
     return () => { aktif = false; };
   }, []);
 
-  const pagu = paguBidangDari(daftarPagu, rab?.bidang ?? (ambilProfilLogin()?.bidang as PengajuanRAB["bidang"] | undefined) ?? "Humas", sumberPagu);
+  const pagu = rab ? paguBidangDari(daftarPagu, rab.bidang, sumberPagu) : null;
   // Kegiatan sumber dibaca segar per bidang pengajuan setelah
   // pengajuan asli termuat, bukan dari id pagu daftar contoh/cache:
   // cara lama bisa membaca sebelum pagu asli tiba dan dropdown
@@ -103,15 +114,48 @@ export default function VerifikasiWaka() {
       setMemuatKegiatan(false);
     });
     return () => { aktif = false; };
-  }, [rab, sumber, muatUlangKegiatan]);
+    // rab utuh sengaja bukan dependensi agar refresh pengajuan tidak
+    // memicu muat kegiatan berulang; id+bidang yang menentukan.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rab?.idRAB, rab?.bidang, sumber, muatUlangKegiatan]);
+
+  // Kembali ke tab: sisa kegiatan sumber (dan status/total RAB) bisa
+  // berubah oleh verifikasi/pengalihan lain. Muat ulang; keputusan
+  // terkunci selama kegiatan dimuat (bisaPutuskan di bawah).
+  useEffect(() => {
+    const segarkanSemua = () => {
+      if (document.visibilityState !== "visible") return;
+      const sekarang = rabRef.current;
+      if (!sekarang) return;
+      segarkanPagu();
+      setMuatUlangKegiatan((n) => n + 1);
+      ambilSatuPengajuan(sekarang.idRAB).then((segar) => {
+        if (!segar || rabRef.current?.idRAB !== segar.idRAB) return;
+        const berubah = segar.status !== sekarang.status
+          || segar.totalBiaya !== sekarang.totalBiaya
+          || JSON.stringify(segar.detail) !== JSON.stringify(sekarang.detail);
+        setRab(segar);
+        setStatus(segar.status);
+        if (berubah) setPesanError(
+          "Data pengajuan berubah sejak ditampilkan dan sudah dimuat ulang. Periksa rincian/status terbaru sebelum memutuskan.");
+      });
+    };
+    window.addEventListener("focus", segarkanSemua);
+    document.addEventListener("visibilitychange", segarkanSemua);
+    return () => {
+      window.removeEventListener("focus", segarkanSemua);
+      document.removeEventListener("visibilitychange", segarkanSemua);
+    };
+  }, [segarkanPagu]);
   const sumberTerpilih = kegiatanSumber.find((k) => k.idKegiatan === idSumber);
   const bisaPutuskan = Boolean(rab) && sumber === "supabase"
-    && status === "Diajukan" && !menyimpan;
+    && status === "Diajukan" && !menyimpan && !memuatKegiatan;
   const bisaSetujui = bisaPutuskan && Boolean(sumberTerpilih)
     && rab !== null && rab.totalBiaya <= (sumberTerpilih?.sisaAnggaranKegiatan ?? 0);
 
   const putuskan = async (keputusan: KeputusanVerifikasi) => {
     if (!rab || !bisaPutuskan) return;
+    setCobaPutuskan(true);
     setPesan(null); setPesanError(null);
     if (keputusan === "Setujui" && !bisaSetujui) {
       setPesanError("Pilih kegiatan sumber yang sisa anggarannya mencukupi total RAB.");
@@ -121,12 +165,18 @@ export default function VerifikasiWaka() {
       setPesanError("Catatan wajib diisi untuk keputusan Revisi atau Tolak.");
       return;
     }
+    const sidik = JSON.stringify([rab.idRAB, keputusan, catatan.trim(),
+      keputusan === "Setujui" ? idSumber : null]);
+    if (kunciKeputusanRef.current?.sidik !== sidik)
+      kunciKeputusanRef.current = { sidik, kunci: kunciBaru() };
     setMenyimpan(true);
     const hasil = await putuskanVerifikasi(
       rab.idRAB, KEPUTUSAN_DB[keputusan], catatan,
-      keputusan === "Setujui" ? idSumber : null);
+      keputusan === "Setujui" ? idSumber : null,
+      kunciKeputusanRef.current.kunci);
     setMenyimpan(false);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
+    kunciKeputusanRef.current = null; // rotasi sesudah sukses
     setStatus(STATUS_HASIL[keputusan]);
     setPesan(hasil.pesan);
     segarkanPagu();
@@ -184,8 +234,8 @@ export default function VerifikasiWaka() {
       </Kartu>
 
       <div className="grid gap-5 sm:grid-cols-3">
-        <KartuRingkasan label="Pagu Disetujui Kepala Sekolah" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} />
+        <KartuRingkasan label="Pagu Disetujui Kepala Sekolah" nilai={formatRupiah(pagu?.statusPagu === "Disetujui" ? pagu?.jumlahPagu ?? 0 : 0)} ikon="wallet" indeksWarna={0} />
+        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu?.statusPagu === "Disetujui" ? pagu?.sisaPagu ?? 0 : 0)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Total Biaya" nilai={formatRupiah(rab.totalBiaya)} ikon="file" indeksWarna={1} />
       </div>
 
@@ -217,6 +267,8 @@ export default function VerifikasiWaka() {
             Sumber Anggaran Kegiatan (wajib dipilih bila menyetujui)
           </span>
           <select className={kelasInput} value={idSumber}
+            aria-invalid={cobaPutuskan && (!sumberTerpilih
+              || rab.totalBiaya > sumberTerpilih.sisaAnggaranKegiatan)}
             disabled={!bisaPutuskan}
             onChange={(e) => setIdSumber(Number(e.target.value))}>
             <option value={0}>
@@ -272,7 +324,9 @@ export default function VerifikasiWaka() {
         ) : null}
         <label className="block">
           <span className="mb-1.5 block text-[13px] font-semibold">Catatan Verifikasi</span>
-          <textarea rows={3} value={catatan} onChange={(e) => setCatatan(e.target.value)}
+          <textarea rows={3} value={catatan} maxLength={1000}
+            aria-invalid={cobaPutuskan && !catatan.trim()}
+            onChange={(e) => setCatatan(e.target.value)}
             disabled={!bisaPutuskan}
             placeholder="Tulis catatan untuk pengaju, wajib diisi bila keputusan Revisi atau Tolak."
             className={`${kelasInput} h-auto py-3`} />

@@ -4,12 +4,19 @@
 // mengikuti template RAB sekolah: kop resmi, keterangan polos tanpa
 // kotak, tabel hitam putih berkelompok, status tebal huruf besar,
 // empat tanda tangan. Data dibaca dari database Supabase berdasarkan
-// id pengajuan; bila database belum terbaca, data contoh dipakai
-// sebagai cadangan dan diberi label di luar lembar cetak. Kepala
-// Sekolah ikut mencetak laporan sejak revisi peran; tombol cetak
-// ditentukan role sesi login, bukan asal halamannya. (Baris lama:
-// tombol cetak disembunyikan bila asalnya
-// dari sana.
+// id pengajuan. Kepala Sekolah ikut mencetak laporan sejak revisi
+// peran; tombol cetak ditentukan role sesi login, bukan asal
+// halamannya.
+//
+// Cetak terkunci selama pengajuan/pejabat dimuat dan selama data
+// wajib dokumen belum lengkap: nama+NBM pengaju, nama+NBM pejabat
+// penanda tangan (Kepala Sekolah, Waka bidang tujuan, Bendahara),
+// kegiatan sumber anggaran untuk RAB Terverifikasi, serta rincian
+// item yang totalnya cocok. Draft hanya boleh dibuka/dicetak
+// pengajunya sendiri (Staf/Guru); peran monitoring tidak melihat
+// Draft. Cakupan baris per peran tetap dijaga RLS database:
+// Staf/Guru hanya miliknya, Waka hanya bidangnya, Admin/Bendahara/
+// Kepala Sekolah sesuai kebijakan database.
 
 import { Fragment, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -24,6 +31,7 @@ import { formatRupiah, formatTanggalAjuan } from "@/lib/format";
 import type { Bidang, DetailRAB, PengajuanRAB } from "@/lib/types";
 
 const TUJUAN_KEMBALI: Record<string, string> = {
+  "admin-laporan": "/admin",
   "bendahara-laporan": "/bendahara/laporan",
   "waka-anggaran": "/waka/anggaran",
   "waka-laporan": "/waka/laporan",
@@ -31,6 +39,14 @@ const TUJUAN_KEMBALI: Record<string, string> = {
   "staf-laporan": "/staf/laporan",
   "kepala-sekolah-anggaran": "/kepala-sekolah/anggaran",
   "kepala-sekolah-laporan": "/kepala-sekolah/laporan",
+};
+
+const TUJUAN_PERAN: Record<ProfilLogin["role"], string> = {
+  admin: "/admin",
+  bendahara: "/bendahara/laporan",
+  waka: "/waka/laporan",
+  staf_guru: "/staf/laporan",
+  kepala_sekolah: "/kepala-sekolah/laporan",
 };
 
 function kelompokkan(detail: DetailRAB[]) {
@@ -46,6 +62,14 @@ function kelompokkan(detail: DetailRAB[]) {
   }
   return kelompok;
 }
+
+/** Nama/NBM dianggap lengkap hanya bila terisi sungguhan, bukan "-". */
+function terisi(nilai: string | null | undefined): boolean {
+  const bersih = nilai?.trim();
+  return Boolean(bersih && bersih !== "-");
+}
+
+type StatusPejabat = "memuat" | "siap" | "gagal";
 
 export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: string }) {
   const router = useRouter();
@@ -63,51 +87,97 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
       } else {
         router.replace("/");
       }
+    }).catch(() => {
+      if (aktif) router.replace("/");
     });
     return () => { aktif = false; };
   }, [router]);
   const [rab, setRab] = useState<PengajuanRAB | null>(null);
   const [sumber, setSumber] = useState<SumberDataPengajuan>("memuat");
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
+  const [statusPejabat, setStatusPejabat] = useState<StatusPejabat>("memuat");
 
   useEffect(() => {
     let aktif = true;
-    ambilSatuPengajuan(id).then((dariDb) => {
-      if (!aktif) return;
-      if (dariDb) {
-        setRab(dariDb);
-        setSumber("supabase");
-      } else {
+    setRab(null);
+    setSumber("memuat");
+    setPejabat(null);
+    setStatusPejabat("memuat");
+    if (!Number.isInteger(id) || id <= 0) {
+      setSumber("dummy");
+    } else {
+      ambilSatuPengajuan(id).then((dariDb) => {
+        if (!aktif) return;
+        if (dariDb) {
+          setRab(dariDb);
+          setSumber("supabase");
+        } else {
+          setRab(null);
+          setSumber("dummy");
+        }
+      }).catch(() => {
+        if (!aktif) return;
         setRab(null);
         setSumber("dummy");
-      }
+      });
+    }
+    ambilPejabat().then((p) => {
+      if (!aktif) return;
+      setPejabat(p);
+      setStatusPejabat(p ? "siap" : "gagal");
+    }).catch(() => {
+      if (!aktif) return;
+      setPejabat(null);
+      setStatusPejabat("gagal");
     });
-    ambilPejabat().then((p) => { if (aktif) setPejabat(p); });
     return () => { aktif = false; };
   }, [id]);
 
-  // Boleh cetak ditentukan role sesi login, bukan parameter URL.
-  // Sejak revisi peran 21 Desember 2026 Kepala Sekolah ikut mencetak
-  // laporan, sama seperti Bendahara, Waka, dan Staf/Guru pengaju.
-  const bolehCetak = profil !== null && sumber === "supabase";
-  const hrefKembali = TUJUAN_KEMBALI[dari] ?? "/bendahara/laporan";
+  // Tujuan kembali mengikuti asal halaman yang dikenal; asal tak
+  // dikenal kembali ke halaman laporan peran yang login, bukan
+  // membabi buta ke Bendahara.
+  const hrefKembali = TUJUAN_KEMBALI[dari]
+    ?? (profil ? TUJUAN_PERAN[profil.role] : "/");
 
   if (memeriksaSesi) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#E8F0EA] px-4 py-8">
-        <p className="text-sm font-semibold text-[#5F7166]">Memeriksa sesi login…</p>
+        <p role="status" className="text-sm font-semibold text-[#5F7166]">Memeriksa sesi login…</p>
       </main>
     );
   }
 
   if (!rab) {
+    const memuat = sumber === "memuat";
+    return (
+      <main className="min-h-screen bg-[#E8F0EA] px-4 py-8">
+        <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={false}
+          alasanNonaktif={memuat
+            ? "Memuat pengajuan dari database; cetak terkunci sampai data terbaca."
+            : undefined} />
+        <p role={memuat ? "status" : "alert"}
+          className="mx-auto w-full max-w-[210mm] rounded-2xl bg-white p-8 text-center text-sm text-[#5F7166]">
+          {memuat
+            ? "Memuat laporan pengajuan dari database…"
+            : "Pengajuan tidak ditemukan atau belum bisa dibaca dari database. " +
+              "Pastikan Anda login dengan akun yang berhak melihat pengajuan ini, lalu muat ulang halaman."}
+        </p>
+      </main>
+    );
+  }
+
+  // Draft adalah draf pribadi pengaju: peran monitoring (Admin,
+  // Bendahara, Waka, Kepala Sekolah) tidak membuka/mencetaknya,
+  // sama seperti Monitoring RAB yang mengecualikan Draft.
+  if (rab.status === "Draft" && profil?.role !== "staf_guru") {
     return (
       <main className="min-h-screen bg-[#E8F0EA] px-4 py-8">
         <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={false} />
-        <p className="mx-auto w-full max-w-[210mm] rounded-2xl bg-white p-8 text-center text-sm text-[#5F7166]">
-          {sumber === "memuat"
-            ? "Memuat laporan pengajuan dari database…"
-            : "Pengajuan tidak ditemukan. Pastikan Anda login dengan akun yang berhak melihat pengajuan ini."}
+        <p role="alert"
+          className="mx-auto w-full max-w-[210mm] rounded-2xl bg-white p-8 text-center text-sm text-[#5F7166]">
+          Pengajuan {rab.kodeRAB} masih berstatus Draft dan hanya dapat
+          dibuka oleh pengajunya sendiri. Pengajuan baru tampil di
+          Monitoring RAB sesudah diajukan ke Waka.
         </p>
       </main>
     );
@@ -116,6 +186,70 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
   const totalRincian = rab.detail.reduce((t, d) => t + d.subtotal, 0);
   const totalCocok = totalRincian === rab.totalBiaya;
   const kelompok = kelompokkan(rab.detail);
+
+  // Kelengkapan wajib dokumen resmi. Peringatan parsial ditampilkan
+  // di luar lembar cetak dan mengunci tombol cetak sampai lengkap.
+  const pejabatWaka = pejabat?.wakaBidang[rab.bidang as Bidang];
+  const peringatan: string[] = [];
+  if (statusPejabat === "memuat") {
+    peringatan.push("Memuat nama/NBM pejabat penanda tangan dari database; cetak terkunci.");
+  } else if (statusPejabat === "gagal") {
+    peringatan.push("Nama/NBM pejabat penanda tangan belum terbaca dari database; cetak terkunci.");
+  } else {
+    if (!terisi(pejabat?.kepalaSekolah?.nama) || !terisi(pejabat?.kepalaSekolah?.nbm))
+      peringatan.push("Nama/NBM Kepala Sekolah belum lengkap; cetak terkunci.");
+    if (!terisi(pejabatWaka?.nama) || !terisi(pejabatWaka?.nbm))
+      peringatan.push(`Nama/NBM Waka ${rab.bidang} belum lengkap; cetak terkunci.`);
+    if (!terisi(pejabat?.bendahara?.nama) || !terisi(pejabat?.bendahara?.nbm))
+      peringatan.push("Nama/NBM Bendahara belum lengkap; cetak terkunci.");
+  }
+  if (!terisi(rab.pengaju) || !terisi(rab.nbmPengaju))
+    peringatan.push("Nama/NBM pengaju belum lengkap; cetak terkunci.");
+  if (rab.status === "Terverifikasi"
+    && (!terisi(rab.kegiatanSumber) || !rab.semesterKegiatanSumber)) {
+    peringatan.push(
+      "Kegiatan sumber anggaran RAB Terverifikasi ini belum lengkap; cetak terkunci.");
+  } else if (rab.kegiatanSumber && !rab.semesterKegiatanSumber) {
+    peringatan.push("Semester kegiatan sumber anggaran belum lengkap; cetak terkunci.");
+  }
+  if (!terisi(rab.kodeRAB) || !terisi(rab.judulKegiatan)
+    || !terisi(rab.unitJurusan) || !terisi(rab.kategori)
+    || !terisi(rab.tahunAnggaran) || !terisi(rab.tanggalPengajuan)) {
+    peringatan.push("Keterangan pengajuan (kode/judul/unit/kategori/tahun/tanggal) belum lengkap; cetak terkunci.");
+  }
+  if (rab.detail.length === 0) {
+    peringatan.push("Rincian item pengajuan masih kosong; cetak terkunci.");
+  } else if (rab.detail.some((d) =>
+    !terisi(d.kelompok) || !terisi(d.uraian) || !terisi(d.satuan)
+    || !(d.volume > 0) || !(d.hargaSatuan >= 0)
+    || d.subtotal !== d.volume * d.hargaSatuan)) {
+    peringatan.push("Ada rincian item yang belum lengkap atau subtotalnya tidak cocok; cetak terkunci.");
+  }
+  if (!totalCocok) {
+    peringatan.push("Total rincian tidak sama dengan total pengajuan; cetak terkunci.");
+  }
+
+  // Boleh cetak ditentukan role sesi login, bukan parameter URL.
+  // Sejak revisi peran 21 Desember 2026 Kepala Sekolah ikut mencetak
+  // laporan, sama seperti Bendahara, Waka, dan Staf/Guru pengaju.
+  const bolehCetak = profil !== null && sumber === "supabase"
+    && peringatan.length === 0;
+  const alasanNonaktif = peringatan.length > 0
+    ? peringatan.join(" ")
+    : sumber !== "supabase"
+      ? "Data pengajuan belum terbaca dari database; cetak terkunci."
+      : undefined;
+  // Periode riwayat mengikuti tahun anggaran pengajuan ini, bukan
+  // tahun berjalan saat tombol cetak ditekan.
+  const periodeRiwayat = `TA ${rab.tahunAnggaran} • ${rab.kodeRAB}`;
+  const sidikDokumen = [
+    "cetak-pengajuan", rab.idRAB, rab.kodeRAB, rab.tahunAnggaran,
+    rab.status, rab.totalBiaya, rab.detail.length,
+    rab.pengaju, rab.kegiatanSumber ?? "-",
+    pejabat?.kepalaSekolah?.nama ?? "-",
+    pejabatWaka?.nama ?? "-",
+    pejabat?.bendahara?.nama ?? "-",
+  ].join("|");
 
   const metaKiri: [string, string][] = [
     ["Nama Kegiatan", rab.judulKegiatan],
@@ -133,7 +267,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
 
   const tandaTangan = [
     { peran: "Mengetahui,", jabatan: "Kepala Sekolah", nama: pejabat?.kepalaSekolah?.nama ?? "-", nbm: pejabat?.kepalaSekolah?.nbm ?? "-" },
-    { peran: rab.status === "Terverifikasi" ? "Menyetujui," : "Mengetahui,", jabatan: `WAKA ${rab.bidang}`, nama: pejabat?.wakaBidang[rab.bidang as Bidang]?.nama ?? `Waka ${rab.bidang}`, nbm: pejabat?.wakaBidang[rab.bidang as Bidang]?.nbm ?? "-" },
+    { peran: rab.status === "Terverifikasi" ? "Menyetujui," : "Mengetahui,", jabatan: `WAKA ${rab.bidang}`, nama: pejabatWaka?.nama ?? `Waka ${rab.bidang}`, nbm: pejabatWaka?.nbm ?? "-" },
     { peran: "Mengetahui,", jabatan: "Bendahara", nama: pejabat?.bendahara?.nama ?? "-", nbm: pejabat?.bendahara?.nbm ?? "-" },
     { peran: "Mengajukan,", jabatan: "Pengaju", nama: rab.pengaju, nbm: rab.nbmPengaju ?? "-" },
   ];
@@ -143,14 +277,28 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
 
   return (
     <main className="min-h-screen bg-[#E8F0EA] px-4 py-8 print:min-h-0 print:bg-white print:p-0">
-      <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={bolehCetak && totalCocok}
-        idRAB={rab.idRAB} dariDatabase={sumber === "supabase"} />
-      <p className="no-print mx-auto mb-4 w-full max-w-[210mm] text-[13px] text-[#5F7166]">
-        {labelSumberPengajuan(sumber)}
-        {!totalCocok ? " Total rincian tidak sama dengan total pengajuan; cetak dinonaktifkan." : ""}
-      </p>
+      <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={bolehCetak}
+        idRAB={rab.idRAB} dariDatabase={sumber === "supabase"}
+        periode={periodeRiwayat} sidik={sidikDokumen}
+        alasanNonaktif={alasanNonaktif}
+        labelAkses={`Cetak laporan ${rab.kodeRAB} — ${rab.judulKegiatan}`} />
+      <div className="no-print mx-auto mb-4 w-full max-w-[210mm] space-y-3">
+        <p className="text-[13px] text-[#5F7166]">
+          {labelSumberPengajuan(sumber)}
+          {statusPejabat === "memuat" ? " Memuat pejabat penanda tangan…" : ""}
+        </p>
+        {peringatan.length > 0 ? (
+          <div role="alert" className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+            <p>Data dokumen belum lengkap:</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5">
+              {peringatan.map((p) => <li key={p}>{p}</li>)}
+            </ul>
+          </div>
+        ) : null}
+      </div>
 
-      <article className="lembar-laporan mx-auto w-full max-w-[210mm] bg-white p-[16mm] text-black shadow-[0_12px_32px_rgba(6,57,43,0.12)] print:max-w-none print:p-0 print:shadow-none">
+      {/* Dokumen belum lengkap tidak ikut tercetak lewat Ctrl+P. */}
+      <article className={`lembar-laporan mx-auto w-full max-w-[210mm] bg-white p-[16mm] text-black shadow-[0_12px_32px_rgba(6,57,43,0.12)] print:max-w-none print:p-0 print:shadow-none ${bolehCetak ? "" : "print:hidden"}`}>
         <KopSekolah />
 
         <div className="mt-7 text-center">

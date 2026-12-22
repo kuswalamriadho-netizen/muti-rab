@@ -40,8 +40,10 @@ interface BarisPengguna {
   is_aktif: boolean;
 }
 
-function petakanBaris(b: BarisPengguna): Pengguna | null {
-  if (!roleDbValid(b.role)) return null;
+function petakanBaris(b: BarisPengguna): Pengguna {
+  if (!roleDbValid(b.role)) throw new Error(`Role pengguna tidak dikenal: ${b.role}`);
+  if (b.role === "waka" && !(DAFTAR_BIDANG as string[]).includes(b.bidang ?? ""))
+    throw new Error("Bidang Waka tidak dikenal.");
   return {
     idPengguna: b.id_pengguna,
     nip: b.nip ?? "-",
@@ -68,8 +70,7 @@ export async function ambilPengguna(): Promise<HasilPengguna> {
       .select("id_pengguna, nip, nbm, nama, username, role, bidang, is_aktif")
       .order("id_pengguna", { ascending: true }).range(dari, sampai));
     if (error || !data) return cadangan;
-    const daftar = (data as BarisPengguna[])
-      .map(petakanBaris).filter((x): x is Pengguna => x !== null);
+    const daftar = (data as BarisPengguna[]).map(petakanBaris);
     return { daftar, sumber: "supabase" };
   } catch { return cadangan; }
 }
@@ -99,7 +100,7 @@ export function ubahProfilPengguna(
 export function ubahAktifPengguna(
   pengguna: Pengguna,
 ): Promise<{ berhasil: boolean; pesan: string }> {
-  return panggilApiPengguna({ aksi: "ubah-aktif", idPengguna: pengguna.idPengguna });
+  return panggilApiPengguna({ aksi: "ubah-aktif", idPengguna: pengguna.idPengguna, isAktifSaatIni: pengguna.isAktif });
 }
 
 async function panggilApiPengguna(
@@ -109,8 +110,7 @@ async function panggilApiPengguna(
     return {
       berhasil: false,
       pesan:
-        "Sambungan ke database belum terpasang. Periksa file .env.local " +
-        "(alamat Supabase dan publishable key), lalu muat ulang halaman ini.",
+        "Sambungan ke database belum terpasang. Hubungi Admin, lalu muat ulang halaman ini.",
     };
   }
   try {

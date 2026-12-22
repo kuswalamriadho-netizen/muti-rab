@@ -61,9 +61,7 @@ export const PESAN_SANDI_KUAT =
   "Kata sandi minimal 8 karakter dan wajib memuat huruf kecil, huruf besar, dan angka.";
 
 const PESAN_PROFIL_BELUM_TERHUBUNG =
-  "Kata sandi benar, tetapi profil pengguna belum terhubung ke akun ini. " +
-  "Pastikan skrip Data_Pengguna_Awal_MUTI-RAB.sql sudah dijalankan di Supabase " +
-  "dan tabel pengguna sudah diekspos di Data API, lalu coba masuk lagi.";
+  "Kata sandi benar, tetapi profil pengguna belum terhubung ke akun ini. Hubungi Admin.";
 
 /** Simpan profil login agar header menampilkan pengguna yang sebenarnya. */
 export function simpanProfilLogin(profil: ProfilLogin): void {
@@ -143,8 +141,7 @@ export async function masuk(
     return {
       berhasil: false,
       pesan:
-        "Sambungan ke database belum terpasang. Periksa file .env.local " +
-        "(alamat Supabase dan publishable key), lalu muat ulang halaman ini.",
+        "Sambungan ke database belum terpasang. Hubungi Admin, lalu muat ulang halaman ini.",
     };
   }
 
@@ -238,29 +235,23 @@ export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
       .select(PILIH_PROFIL)
       .eq("auth_user_id", penggunaAuth.user.id)
       .maybeSingle();
-    let { data: baris, error: errorProfil } = await bacaProfil();
+    const { data: baris, error: errorProfil } = await bacaProfil();
     if (errorProfil || !baris) return null;
-    // Sesudah ganti kata sandi awal, penanda sesi_berlaku_sejak lebih
-    // baru dari iat token berjalan sehingga RLS menganggap role null
-    // (Admin hanya melihat dirinya). Segarkan token sekali supaya
-    // iat-nya melewati penanda, lalu baca profil lagi.
-    const awal = baris as BarisPengguna;
-    if (!awal.wajib_ganti_sandi) {
-      const { data: sesi } = await supabase.auth.getSession();
-      const iat = sesi.session ? iatDariToken(sesi.session.access_token) : null;
-      if (sesiPerluDisegarkan(iat, awal.sesi_berlaku_sejak)) {
-        const { error: errorSegar } = await supabase.auth.refreshSession();
-        if (!errorSegar) {
-          const hasil = await bacaProfil();
-          if (!hasil.error && hasil.data) {
-            baris = hasil.data;
-            errorProfil = null;
-          }
-        }
-      }
-    }
     const pengguna = baris as BarisPengguna;
     if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) return null;
+    // Sesi yang diterbitkan sebelum penanda pencabutan tidak
+    // disembuhkan dengan refresh; pengguna wajib login ulang.
+    if (!pengguna.wajib_ganti_sandi) {
+      const { data: sesi } = await supabase.auth.getSession();
+      const iat = sesi.session ? iatDariToken(sesi.session.access_token) : null;
+      const { data: sesiSah, error: errorSesiSah } =
+        await supabase.rpc("sesi_saya_sah");
+      if ((!errorSesiSah && sesiSah !== true)
+          || sesiPerluDisegarkan(iat, pengguna.sesi_berlaku_sejak)) {
+        await keluar();
+        return null;
+      }
+    }
     const profil = profilDariBaris(pengguna);
     simpanProfilLogin(profil);
     return profil;
@@ -292,30 +283,26 @@ export async function gantiKataSandiSendiri(
     return { berhasil: false, pesan: PESAN_SANDI_KUAT };
   if (sandiLama === sandiBaru)
     return { berhasil: false, pesan: "Kata sandi baru tidak boleh sama dengan kata sandi lama." };
-  const profil = await periksaSesiLogin();
-  if (!profil) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
   const { data: sesi } = await supabase.auth.getSession();
-  const email = sesi.session?.user.email;
-  if (!email) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
-  const { error: errorLama } = await supabase.auth.signInWithPassword({
-    email, password: sandiLama,
-  });
-  if (errorLama)
-    return { berhasil: false, pesan: "Kata sandi lama salah." };
-  const { error } = await supabase.auth.updateUser({ password: sandiBaru });
-  if (error) return { berhasil: false, pesan: "Kata sandi gagal diganti. Coba lagi." };
-  const { error: errorTandai } = await supabase.rpc("tandai_sandi_diganti");
-  if (!errorTandai) {
-    // Penanda sesi baru lebih muda dari token berjalan; segarkan
-    // token agar RLS langsung mengenali role (tanpa keluar-masuk).
-    await supabase.auth.refreshSession().catch(() => undefined);
+  const token = sesi.session?.access_token;
+  if (!token) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
+  try {
+    const respons = await fetch("/api/ganti-kata-sandi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json",
+        Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ kataSandiLama: sandiLama,
+        kataSandiBaru: sandiBaru }),
+    });
+    const hasil = await respons.json().catch(() => ({})) as { pesan?: string };
+    if (!respons.ok) return { berhasil: false,
+      pesan: hasil.pesan ?? "Kata sandi gagal diganti. Coba lagi." };
+    await keluar();
+    return { berhasil: true,
+      pesan: hasil.pesan ?? "Kata sandi berhasil diganti. Masuk lagi.",
+      tujuan: "/" };
+  } catch {
+    return { berhasil: false,
+      pesan: "Sambungan ke server terputus. Periksa koneksi lalu coba lagi." };
   }
-  if (errorTandai)
-    return { berhasil: false, pesan:
-      "Kata sandi sudah diganti, tetapi status wajib ganti belum tercatat. " +
-      "Jalankan SQL 20 lalu masuk lagi dengan kata sandi baru." };
-  const segar = await periksaSesiLogin();
-  return { berhasil: true,
-    pesan: "Kata sandi berhasil diganti.",
-    tujuan: segar ? tujuanDariRoleDb(segar.role) : "/" };
 }

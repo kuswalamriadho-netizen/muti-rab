@@ -357,14 +357,15 @@ Kalau muncul nomor versi, misalnya `v22.x.x`, berarti sudah siap.
 
 ## Akun Awal (Login Sungguhan)
 
-Empat akun awal dibuat di Supabase Auth dengan email internal
+Akun awal dibuat di Supabase Auth dengan email internal
 `<username>@muti-rab.local`; di halaman login cukup ketik username-nya.
 Kata sandi tiap akun ditentukan oleh pemilik akun dan tidak ditulis di
 project ini.
 
 | Username | Role di database | Nama di profil | Keterangan |
 |---|---|---|---|
-| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, notifikasi pengalihan dan tambahan pagu, kelola pengguna, rekap terpakai per kegiatan, cetak PDF/Excel |
+| `admin` | Admin | Admin MUTI-RAB | Kelola pengguna, reset kata sandi sementara, aktif/nonaktif |
+| `bendahara` | Bendahara | Isdarita, S.M. | Monitoring, notifikasi pengalihan dan tambahan pagu, rekap terpakai per kegiatan, cetak PDF/Excel |
 | `waka.humas` | Waka | Waka Humas | Rekap dan alokasi kegiatan per semester bidang Humas, tambah kegiatan/tambahan anggaran, pilih kegiatan sumber saat menyetujui RAB, alihkan anggaran antar kegiatan |
 | `guru` | Staf/Guru | Guru Contoh | Buat RAB, hitung otomatis, validasi pagu |
 | `kepala.sekolah` | Kepala Sekolah | Muswardi, M.T. | Verifikasi pagu dan tambahan pagu semua bidang, lihat dan cetak laporan |
@@ -421,6 +422,17 @@ muti-rab-frontend/
   Jalankan skrip `Kebijakan_Pengajuan_MUTI-RAB.sql` di SQL Editor
   Supabase dan pastikan tabel `pengajuan_rab` serta `detail_rab` sudah
   diekspos di Data API (4 of 6).
+- **Audit lima peran / guru tidak boleh membaca nominal pagu**
+  Jalankan seluruh `Perbaikan_Audit_Lima_Peran_MUTI-RAB.sql`
+  (SQL 26) sesudah SQL 25, lalu pull frontend terbaru dan mulai
+  ulang server. SQL 26 menambah tabel audit `audit_anggaran`
+  (Data API menjadi 17 tables) dan fungsi baca terbatas
+  `ambil_pagu_saya`, `ambil_pejabat_tanda_tangan`,
+  `ambil_kegiatan_sumber_saya`, serta `sesi_saya_sah`; fungsi
+  `tandai_sandi_diganti` tidak lagi bisa dipanggil klien. Ganti
+  kata sandi lewat API server, sesi lama dicabut, dan pengguna
+  masuk lagi dengan kata sandi baru. Admin tetap pihak tepercaya
+  penuh karena menentukan kata sandi awal/reset sementara.
 - **Sesudah SQL 20 daftar Pengajuan RAB belum bisa dibaca**
   Jalankan skrip `Perbaikan_Baca_Pengajuan_MUTI-RAB.sql` (SQL 21)
   sesudah SQL 20, lalu ekspos fungsi `ambil_nama_pengaju` di Data API

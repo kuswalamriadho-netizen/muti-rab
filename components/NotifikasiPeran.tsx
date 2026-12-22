@@ -27,7 +27,8 @@ import {
   paguBidangDari,
 } from "@/lib/data-pagu";
 import {
-  ambilNotifikasiSayaHasil, tandaiNotifikasiSayaDibaca,
+  ambilNotifikasiSayaHasil, dedupeNotifikasi,
+  tandaiNotifikasiSayaDibaca,
 } from "@/lib/data-notifikasi";
 import { PesanError } from "./ui";
 import { ambilSatuPengajuan } from "@/lib/data-pengajuan";
@@ -56,11 +57,24 @@ export function useNotifikasi(peran: Role) {
     setError(null);
     setTotalBelumDibaca(hasil.totalBelumDibaca);
     setTotal(hasil.total);
-    geserRef.current = geser + hasil.daftar.length;
-    setNotifikasi((lama) => awal ? hasil.daftar : [...lama, ...hasil.daftar]);
+    geserRef.current = geser + (hasil.jumlahMentah ?? hasil.daftar.length);
+    setNotifikasi((lama) => awal ? hasil.daftar
+      : dedupeNotifikasi([...lama, ...hasil.daftar]));
   }, [peran]);
-  useEffect(() => { void muat(true); }, [muat]);
+  useEffect(() => {
+    void muat(true);
+    const fokus = () => {
+      if (document.visibilityState === "visible") void muat(true);
+    };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    return () => {
+      window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
+    };
+  }, [muat]);
   const tandaiDibaca = async (n: NotifikasiUmum) => {
+    if (n.dibacaPada) return;
     const berhasil = await tandaiNotifikasiSayaDibaca(peran, n);
     if (!berhasil) { setError("Notifikasi gagal ditandai dibaca."); return; }
     setTotalBelumDibaca((t) => Math.max(0, t - 1));
@@ -80,7 +94,7 @@ export function useNotifikasi(peran: Role) {
   return { notifikasi, tandaiDibaca, tandaiSemuaDibaca,
     totalBelumDibaca, total, error, memuatLagi,
     muatLagi: () => muat(false),
-    adaLagi: notifikasi.length < total };
+    adaLagi: geserRef.current < total };
 }
 
 const HREF_NOTIFIKASI: Record<Role, string> = {
@@ -99,15 +113,38 @@ function KerangkaPanel({
   onTutup: () => void;
   children: React.ReactNode;
 }) {
+  const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const tutup = (e: KeyboardEvent) => { if (e.key === "Escape") onTutup(); };
+    const sebelumnya = document.activeElement as HTMLElement | null;
+    const overflowLama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panelRef.current?.querySelector<HTMLElement>("button, a[href]")?.focus();
+    const tutup = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onTutup();
+      if (e.key === "Tab" && panelRef.current) {
+        const fokus = [...panelRef.current.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), a[href], input, select, textarea")]
+          .filter((el) => el.offsetParent !== null);
+        if (fokus.length === 0) return;
+        const pertama = fokus[0], terakhir = fokus[fokus.length - 1];
+        if (e.shiftKey && document.activeElement === pertama) {
+          e.preventDefault(); terakhir.focus();
+        } else if (!e.shiftKey && document.activeElement === terakhir) {
+          e.preventDefault(); pertama.focus();
+        }
+      }
+    };
     window.addEventListener("keydown", tutup);
-    return () => window.removeEventListener("keydown", tutup);
+    return () => {
+      window.removeEventListener("keydown", tutup);
+      document.body.style.overflow = overflowLama;
+      sebelumnya?.focus?.();
+    };
   }, [onTutup]);
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
       role="dialog" aria-modal="true" aria-label={judul}>
-      <div className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl">
+      <div ref={panelRef} className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-[#0F2E24]">{judul}</h2>
@@ -139,10 +176,13 @@ async function muatDetailPagu(
   const kegiatan = pagu.idPagu ? await ambilKegiatanAlokasi(pagu.idPagu) : [];
   const pembukuan = await ambilPembukuanKegiatan(notifikasi.bidang, kegiatan)
     .catch(() => new Map<number, PembukuanKegiatan[]>());
+  const waktuNotif = Date.parse(notifikasi.tanggal);
   const perubahan = kegiatan.flatMap((k) =>
     (k.idKegiatan ? pembukuan.get(k.idKegiatan) ?? [] : [])
       .map((p) => ({ ...p, namaKegiatan: k.namaKegiatan })))
-    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+    .filter((p) => Number.isNaN(waktuNotif)
+      || Date.parse(p.tanggal) <= waktuNotif + 60_000)
+    .sort((a, b) => Date.parse(b.tanggal) - Date.parse(a.tanggal));
   return { pagu, kegiatan, perubahan };
 }
 
@@ -221,7 +261,7 @@ export function PanelDetailRincianPagu({
         <p className="mt-5 text-sm text-[#5F7166]">Memuat rincian pagu…</p>
       ) : detail.kegiatan.length === 0 ? (
         <p className="mt-5 text-sm text-[#5F7166]">
-          Rincian kegiatan bidang ini belum terbaca dari database.
+          Rincian kegiatan saat ini belum terbaca. Panel menampilkan keadaan terbaru, bukan snapshot saat notifikasi dibuat.
         </p>
       ) : detail.kegiatan.map((k, i) => (
         <div key={k.idKegiatan ?? i} className="mt-5">
@@ -453,7 +493,7 @@ function PanelDetailTambahan({
           {sebelum !== null && sesudah !== null ? (
             <div className="mt-3 rounded-2xl border border-[#DCE8DF] bg-[#F2F8F4] px-5 py-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-[#5F7166]">Total pagu sebelum tambahan</span>
+                <span className="text-[#5F7166]">Total pagu sebelum tambahan ini (perkiraan dari data terbaru)</span>
                 <span className="font-bold tabular-nums">{formatRupiah(sebelum)}</span>
               </div>
               <div className="mt-1 flex justify-between">
@@ -539,12 +579,12 @@ export function BarisNotifikasi({
       <p className="mt-1 text-sm text-[#5F7166]">{notifikasi.pesan}</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button type="button" onClick={() => onLihatRincian(notifikasi)}
-          className="rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
+          className="min-h-10 rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39]">
           Lihat Rincian
         </button>
         {belum && onTandaiDibaca ? (
           <button type="button" onClick={() => onTandaiDibaca(notifikasi)}
-            className="rounded-lg bg-[#E6F4EC] px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+            className="min-h-10 rounded-lg bg-[#E6F4EC] px-3 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
             Tandai Dibaca
           </button>
         ) : null}
@@ -568,7 +608,7 @@ export function KartuNotifikasiTerbaru({
   const { notifikasi, tandaiDibaca, totalBelumDibaca, error } = useNotifikasi(peran);
   const [detail, setDetail] = useState<NotifikasiUmum | null>(null);
   const belumDibaca = notifikasi.filter((n) => !n.dibacaPada);
-  if (belumDibaca.length === 0 && !error) {
+  if (belumDibaca.length === 0 && totalBelumDibaca === 0 && !error) {
     return detail ? (
       <PanelDetailNotifikasi notifikasi={detail} peran={peran}
         onTutup={() => setDetail(null)} />
@@ -584,6 +624,12 @@ export function KartuNotifikasiTerbaru({
           </span>
         ) : undefined} />
       {error ? <PesanError pesan={error} /> : null}
+      {belumDibaca.length === 0 && totalBelumDibaca > 0 ? (
+        <p className="text-sm text-[#5F7166]">
+          Ada {totalBelumDibaca} notifikasi belum dibaca. Buka halaman
+          Notifikasi untuk melihat semuanya.
+        </p>
+      ) : null}
       <div className="space-y-3">
         {belumDibaca.slice(0, 3).map((n) => (
           <BarisNotifikasi key={`${n.sumber}-${n.idNotifikasi}`}
@@ -646,6 +692,10 @@ export function IsiHalamanNotifikasi({
             onChange={setFilterStatus}
             opsi={["Belum Dibaca", "Sudah Dibaca", "Semua Status"]} />
         </div>
+        <p className="mt-3 text-[13px] text-[#5F7166]">
+          Filter berlaku pada {notifikasi.length} notifikasi yang sudah
+          dimuat{adaLagi ? "; muat berikutnya untuk mencari yang lebih lama" : ""}.
+        </p>
       </Kartu>
 
       {error ? <PesanError pesan={error} /> : null}

@@ -18,6 +18,17 @@ import type { Bidang } from "@/lib/types";
 
 interface ItemForm { id: number; kelompok: string; kelompokKustom: string; modeKetikKelompok: boolean; uraian: string; volume: number; satuan: string; hargaSatuan: number }
 
+function kunciBaru(): string {
+  return globalThis.crypto?.randomUUID?.()
+    ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+}
+const sidikForm = (judul: string, bidang: string, unit: string,
+  kategori: string, items: ItemForm[]) => JSON.stringify([
+  judul.trim(), bidang, unit, kategori,
+  items.map((i) => [namaKelompokEfektif(i), i.uraian.trim(),
+    i.volume, i.satuan.trim(), i.hargaSatuan]),
+]);
+
 const namaKelompokEfektif = (i: ItemForm) =>
   i.modeKetikKelompok ? i.kelompokKustom.trim() || "Dan Lain-Lain" : i.kelompok;
 
@@ -40,13 +51,21 @@ export default function BuatPengajuan() {
   const [kodeEdit, setKodeEdit] = useState<string | null>(null);
   const [siapForm, setSiapForm] = useState(false);
   const simpanRef = useRef(false);
+  const [tampilValidasi, setTampilValidasi] = useState(false);
+  const snapshotAwalRef = useRef<string | null>(null);
+  const kunciSimpanRef = useRef<{ sidik: string; kunci: string } | null>(null);
+  const berhasilSimpanRef = useRef(false);
   const router = useRouter();
 
   // Mode edit: dibuka dari tombol Edit draft/revisi di daftar Pengajuan RAB
   // (/staf/buat?id=<id_rab>), isi form dimuat dari database.
   useEffect(() => {
     const mentah = new URLSearchParams(window.location.search).get("id");
-    if (!mentah) { setSiapForm(true); return; }
+    if (!mentah) {
+      snapshotAwalRef.current = sidikForm("", "Humas",
+        DAFTAR_UNIT_JURUSAN[6], DAFTAR_KATEGORI[1], ITEM_AWAL);
+      setSiapForm(true); return;
+    }
     const id = Number(mentah);
     if (!Number.isInteger(id) || id <= 0) {
       setPesanError("ID pengajuan tidak sah.");
@@ -74,30 +93,62 @@ export default function BuatPengajuan() {
       setBidang(rab.bidang);
       setUnitJurusan(rab.unitJurusan);
       setKategori(rab.kategori);
-      setSiapForm(true);
-      setItems(rab.detail.map((d, i) => ({
+      const itemsDimuat = rab.detail.map((d, i) => ({
         id: i + 1,
         kelompok: DAFTAR_KELOMPOK_ITEM.includes(d.kelompok) ? d.kelompok : "Dan Lain-Lain",
         kelompokKustom: DAFTAR_KELOMPOK_ITEM.includes(d.kelompok) ? "" : d.kelompok,
         modeKetikKelompok: !DAFTAR_KELOMPOK_ITEM.includes(d.kelompok),
         uraian: d.uraian, volume: d.volume, satuan: d.satuan, hargaSatuan: d.hargaSatuan,
-      })));
+      }));
+      snapshotAwalRef.current = sidikForm(rab.judulKegiatan, rab.bidang,
+        rab.unitJurusan, rab.kategori, itemsDimuat);
+      setItems(itemsDimuat);
+      setSiapForm(true);
     });
   }, []);
 
+  const kotor = siapForm && snapshotAwalRef.current !== null
+    && sidikForm(judul, bidang, unitJurusan, kategori, items)
+      !== snapshotAwalRef.current;
+  useEffect(() => {
+    if (!kotor) return;
+    const cegah = (e: BeforeUnloadEvent) => {
+      if (berhasilSimpanRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", cegah);
+    return () => window.removeEventListener("beforeunload", cegah);
+  }, [kotor]);
+
+  const itemTidakValid = (i: ItemForm) =>
+    !i.uraian.trim() || i.uraian.trim().length > 255
+    || !i.satuan.trim() || i.satuan.trim().length > 40
+    || namaKelompokEfektif(i).length > 120
+    || (i.modeKetikKelompok && !i.kelompokKustom.trim())
+    || !Number.isSafeInteger(i.volume) || i.volume <= 0
+    || !Number.isSafeInteger(i.hargaSatuan) || i.hargaSatuan <= 0;
+
   const simpan = async (status: "draft" | "diajukan") => {
     if (!siapForm || simpanRef.current) return;
+    setTampilValidasi(true);
     if (!judul.trim() || judul.trim().length > 255) {
       setPesanError("Judul kegiatan wajib diisi (maksimal 255 karakter)."); return;
     }
-    if (items.length === 0 || items.some((i) => !i.uraian.trim()
-        || !i.satuan.trim()
-        || (i.modeKetikKelompok && !i.kelompokKustom.trim())
-        || !Number.isSafeInteger(i.volume) || i.volume <= 0
-        || !Number.isSafeInteger(i.hargaSatuan) || i.hargaSatuan <= 0)) {
-      setPesanError("Setiap item wajib berisi kelompok, uraian, satuan, volume bilangan bulat positif, dan harga satuan rupiah bulat positif.");
+    // Baris kosong/tidak lengkap tidak dibuang diam-diam: sebutkan
+    // nomor barisnya supaya guru melengkapi atau menghapusnya sendiri.
+    const barisBermasalah = items
+      .map((i, idx) => (itemTidakValid(i) ? idx + 1 : 0)).filter(Boolean);
+    if (items.length === 0 || barisBermasalah.length > 0) {
+      setPesanError(items.length === 0
+        ? "Rincian item masih kosong. Tambahkan minimal satu item."
+        : `Item baris ${barisBermasalah.join(", ")} belum lengkap: kelompok, uraian, dan satuan wajib diisi; volume dan harga satuan harus bilangan bulat positif. Lengkapi baris itu atau hapus dengan tombol Hapus.`);
       return;
     }
+    const sidik = JSON.stringify([idEdit ?? null, status,
+      sidikForm(judul, bidang, unitJurusan, kategori, items)]);
+    if (kunciSimpanRef.current?.sidik !== sidik)
+      kunciSimpanRef.current = { sidik, kunci: kunciBaru() };
     simpanRef.current = true;
     setMenyimpan(true);
     setPesan(null);
@@ -109,6 +160,7 @@ export default function BuatPengajuan() {
       kategori,
       bidang,
       status,
+      kunciIdempotensi: kunciSimpanRef.current.kunci,
       items: items.map((i) => ({
         kelompok: namaKelompokEfektif(i),
         uraian: i.uraian,
@@ -120,6 +172,10 @@ export default function BuatPengajuan() {
     setMenyimpan(false);
     simpanRef.current = false;
     if (hasil.berhasil) {
+      kunciSimpanRef.current = null; // rotasi sesudah sukses
+      berhasilSimpanRef.current = true;
+      snapshotAwalRef.current = sidikForm(
+        judul, bidang, unitJurusan, kategori, items);
       router.push(`/staf/anggaran?tersimpan=${encodeURIComponent(hasil.pesan)}`);
     } else {
       setPesanError(hasil.pesan);
@@ -132,11 +188,14 @@ export default function BuatPengajuan() {
     () => items.reduce((s, i) => s + hitungSubtotal(i.volume || 0, i.hargaSatuan || 0), 0),
     [items],
   );
-  const paguDisetujui = pagu.statusPagu === "Disetujui" && pagu.idPagu !== 0;
+  const paguDisetujui = sumberPagu === "supabase"
+    && pagu.statusPagu === "Disetujui" && pagu.idPagu !== 0;
   const validasiDasar = validasiTotalBiaya(total, pagu.jumlahPagu, pagu.sisaPagu);
   const validasi = paguDisetujui ? validasiDasar : {
     valid: false,
-    pesan: `Pagu bidang ${bidang} belum disetujui Kepala Sekolah (status: ${pagu.statusPagu}), pengajuan belum bisa diajukan. Simpan sebagai draft dulu.`,
+    pesan: sumberPagu !== "supabase"
+      ? "Status pagu bidang tujuan belum terbaca dari database, pengajuan belum bisa diajukan. Tunggu/memuat ulang, atau simpan sebagai draft."
+      : `Pagu bidang ${bidang} belum disetujui Kepala Sekolah (status: ${pagu.statusPagu}), pengajuan belum bisa diajukan. Simpan sebagai draft dulu.`,
   };
   const subtotalKelompok = useMemo(() => {
     const hasil: { nama: string; subtotal: number }[] = [];
@@ -166,7 +225,14 @@ export default function BuatPengajuan() {
       { id: Math.max(0, ...daftar.map((i) => i.id)) + 1, kelompok: "Bahan", kelompokKustom: "", modeKetikKelompok: false, uraian: "", volume: 1, satuan: "Paket", hargaSatuan: 0 },
     ]);
 
-  const hapusItem = (id: number) => setItems((daftar) => daftar.filter((i) => i.id !== id));
+  const hapusItem = (id: number) => {
+    const item = items.find((i) => i.id === id);
+    const terisi = item && (item.uraian.trim() || item.hargaSatuan > 0
+      || item.kelompokKustom.trim());
+    if (terisi && !window.confirm(
+      `Hapus item "${item.uraian.trim() || "tanpa uraian"}" dari pengajuan?`)) return;
+    setItems((daftar) => daftar.filter((i) => i.id !== id));
+  };
 
   const pilihKelompok = (id: number, nilai: string) =>
     setItems((daftar) => daftar.map((i) => i.id === id
@@ -192,7 +258,9 @@ export default function BuatPengajuan() {
         <div className="grid gap-4 md:grid-cols-3">
           <label className="block md:col-span-1">
             <span className={kelasLabel}>Judul Kegiatan</span>
-            <input className={kelasInput} value={judul} onChange={(e) => setJudul(e.target.value)}
+            <input className={kelasInput} value={judul} maxLength={255}
+              aria-invalid={tampilValidasi && !judul.trim()}
+              onChange={(e) => setJudul(e.target.value)}
               placeholder="Tulis judul kegiatan yang diajukan" />
           </label>
           <label className="block">
@@ -224,14 +292,27 @@ export default function BuatPengajuan() {
           <div>
             <p className="text-xs font-bold uppercase tracking-wide text-[#0B6B4F]">Bidang Tujuan: {bidang}</p>
             <p className="mt-1 text-[13px] text-[#5F7166]">Tahun Anggaran {TAHUN_ANGGARAN} — {labelSumberPagu(sumberPagu)}</p>
-            {sumberPagu === "supabase" && !paguDisetujui ? (
+            {sumberPagu !== "supabase" ? (
+              <p className="mt-1 text-[13px] font-semibold text-[#B45309]">
+                {sumberPagu === "memuat"
+                  ? "Memuat status pagu bidang tujuan dari database…"
+                  : "Status pagu bidang tujuan belum terbaca dari database; Ajukan RAB dinonaktifkan sampai terbaca."}
+              </p>
+            ) : !paguDisetujui ? (
               <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum disetujui Kepala Sekolah (status: {pagu.statusPagu}), pengajuan ke bidang ini belum bisa diajukan; simpan sebagai draft dulu.</p>
-            ) : null}
+            ) : (
+              <p className="mt-1 text-[13px] text-[#5F7166]">
+                Pagu {formatRupiah(pagu.jumlahPagu)}, terpakai {formatRupiah(pagu.totalTerpakai)},
+                sisa {formatRupiah(pagu.sisaPagu)}. Total pengajuan ini {formatRupiah(total)}.
+              </p>
+            )}
           </div>
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Status Bidang Tujuan</p>
             <p className={`mt-1 inline-block rounded-lg px-2.5 py-1.5 text-sm font-bold ${paguDisetujui ? "bg-[#16A34A] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
-              {paguDisetujui ? "Bisa Diajukan" : "Belum Disetujui Kepala Sekolah"}
+              {paguDisetujui ? `Bisa Diajukan ke Waka ${bidang}`
+                : sumberPagu !== "supabase" ? "Status Pagu Belum Terbaca"
+                : `Belum Bisa Diajukan (Pagu ${pagu.statusPagu})`}
             </p>
           </div>
         </div>
@@ -246,6 +327,11 @@ export default function BuatPengajuan() {
             </button>
           } />
         <Tabel kolom={["No", "Kelompok", "Uraian", "Volume", "Satuan", "Harga Satuan", "Subtotal", "Hapus"]}>
+          {items.length === 0 ? (
+            <tr><td colSpan={8} className="py-6 text-center text-sm text-[#5F7166]">
+              Belum ada item. Klik Tambah Item untuk menyusun rincian pengajuan.
+            </td></tr>
+          ) : null}
           {items.map((item, i) => (
             <tr key={item.id}>
               <td>{i + 1}</td>
@@ -253,6 +339,7 @@ export default function BuatPengajuan() {
                 {item.modeKetikKelompok ? (
                   <div className="relative">
                     <input autoFocus className={`${kelasInput} border-dashed pr-10`} value={item.kelompokKustom}
+                      maxLength={120} aria-invalid={tampilValidasi && !item.kelompokKustom.trim()}
                       placeholder="Ketik nama kelompok"
                       aria-label="Ketik nama kelompok sendiri"
                       onChange={(e) => ubahItem(item.id, "kelompokKustom", e.target.value)} />
@@ -271,18 +358,22 @@ export default function BuatPengajuan() {
               </td>
               <td className="min-w-[200px]">
                 <input className={kelasInput} value={item.uraian} placeholder="Uraian item"
+                  maxLength={255} aria-invalid={tampilValidasi && !item.uraian.trim()}
                   onChange={(e) => ubahItem(item.id, "uraian", e.target.value)} />
               </td>
               <td className="w-28">
                 <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.volume}
+                  aria-invalid={tampilValidasi && (!Number.isSafeInteger(item.volume) || item.volume <= 0)}
                   onChange={(e) => ubahItem(item.id, "volume", e.target.value)} />
               </td>
               <td className="w-32">
-                <input className={kelasInput} value={item.satuan}
+                <input className={kelasInput} value={item.satuan} maxLength={40}
+                  aria-invalid={tampilValidasi && !item.satuan.trim()}
                   onChange={(e) => ubahItem(item.id, "satuan", e.target.value)} />
               </td>
               <td className="w-40">
                 <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.hargaSatuan}
+                  aria-invalid={tampilValidasi && (!Number.isSafeInteger(item.hargaSatuan) || item.hargaSatuan <= 0)}
                   onChange={(e) => ubahItem(item.id, "hargaSatuan", e.target.value)} />
               </td>
               <td className="whitespace-nowrap text-right font-bold tabular-nums">

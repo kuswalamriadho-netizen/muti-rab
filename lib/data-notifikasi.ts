@@ -15,6 +15,7 @@ export interface HasilNotifikasi {
   daftar: NotifikasiUmum[];
   totalBelumDibaca: number;
   total: number;
+  jumlahMentah?: number;
   error: string | null;
 }
 interface BarisRpc {
@@ -41,19 +42,21 @@ const PERAN_DARI_DB: Record<string, Role> = {
 export function dedupeNotifikasi(
   daftar: NotifikasiUmum[],
 ): NotifikasiUmum[] {
-  const terlihat = new Map<string, number>();
   const hasil: NotifikasiUmum[] = [];
+  const cocokId = (a: number | null, b: number | null) =>
+    a === null || b === null || a === b;
   for (const n of daftar) {
-    const kunci = [n.penerimaRole, n.jenis, n.judul, n.pesan,
-      n.bidang ?? "", n.tanggal].join("|");
-    const indeks = terlihat.get(kunci);
-    if (indeks === undefined) {
-      terlihat.set(kunci, hasil.length);
-      hasil.push(n);
-    } else if (hasil[indeks].sumber !== "bendahara"
-        && n.sumber === "bendahara") {
-      hasil[indeks] = n;
-    }
+    const indeks = hasil.findIndex((x) =>
+      x.penerimaRole === n.penerimaRole && x.jenis === n.jenis
+      && x.judul === n.judul && x.pesan === n.pesan
+      && (x.bidang ?? "") === (n.bidang ?? "")
+      && x.tanggal === n.tanggal
+      && cocokId(x.idRab, n.idRab)
+      && cocokId(x.idPagu, n.idPagu)
+      && cocokId(x.idTambahan, n.idTambahan));
+    if (indeks < 0) hasil.push(n);
+    else if (hasil[indeks].sumber !== "bendahara"
+        && n.sumber === "bendahara") hasil[indeks] = n;
   }
   return hasil;
 }
@@ -69,7 +72,7 @@ export async function ambilNotifikasiSayaHasil(
       p_geser: Math.max(geser, 0),
     });
     if (error || !data) return { daftar: [], totalBelumDibaca: 0, total: 0,
-      error: "Notifikasi belum bisa dibaca. Jalankan SQL 20 dan 22, lalu ekspos fungsi ambil_notifikasi_saya." };
+      error: "Notifikasi belum bisa dibaca. Muat ulang halaman atau hubungi Admin." };
     const hasil = data as {
       daftar?: BarisRpc[]; total_belum_dibaca?: number; total?: number;
     };
@@ -98,6 +101,7 @@ export async function ambilNotifikasiSayaHasil(
         ? daftar.filter((n) => !n.dibacaPada).length
         : Number(hasil.total_belum_dibaca ?? 0),
       total: semuaTermuat ? daftar.length : totalServer,
+      jumlahMentah: mentah.length,
       daftar,
     };
   } catch {

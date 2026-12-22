@@ -32,19 +32,19 @@ export default function GantiKataSandi() {
       <section className="w-full max-w-md rounded-3xl bg-white p-8 shadow-sm">
         <h1 className="text-2xl font-extrabold text-[#06392B]">Ganti Kata Sandi</h1>
         <p className="mt-2 text-sm text-[#5F7166]">
-          Kata sandi awal/reset wajib diganti sendiri. {PESAN_SANDI_KUAT}
+          Kata sandi awal/reset wajib diganti sendiri. {PESAN_SANDI_KUAT} Maksimal 72 karakter. Sesudah berhasil Anda masuk lagi dengan kata sandi baru.
         </p>
         {!siap ? <p className="mt-6">Memeriksa sesi…</p> : (
-          <div className="mt-6 grid gap-4">
-            <label>Kata sandi lama<input type="password" autoComplete="current-password" className={kelas} value={lama} onChange={(e) => setLama(e.target.value)} /></label>
-            <label>Kata sandi baru<input type="password" autoComplete="new-password" className={kelas} value={baru} onChange={(e) => setBaru(e.target.value)} /></label>
-            <label>Konfirmasi kata sandi baru<input type="password" autoComplete="new-password" className={kelas} value={konfirmasi} onChange={(e) => setKonfirmasi(e.target.value)} /></label>
+          <form className="mt-6 grid gap-4" onSubmit={(e) => { e.preventDefault(); void simpan(); }}>
+            <label>Kata sandi lama<input required maxLength={72} type="password" autoComplete="current-password" aria-invalid={Boolean(pesan)} className={kelas} value={lama} onChange={(e) => setLama(e.target.value)} /></label>
+            <label>Kata sandi baru<input required minLength={8} maxLength={72} type="password" autoComplete="new-password" aria-invalid={Boolean(pesan)} className={kelas} value={baru} onChange={(e) => setBaru(e.target.value)} /></label>
+            <label>Konfirmasi kata sandi baru<input required minLength={8} maxLength={72} type="password" autoComplete="new-password" aria-invalid={Boolean(pesan)} className={kelas} value={konfirmasi} onChange={(e) => setKonfirmasi(e.target.value)} /></label>
             {pesan ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{pesan}</p> : null}
-            <button type="button" disabled={menyimpan} onClick={() => void simpan()}
+            <button type="submit" disabled={menyimpan}
               className="rounded-xl bg-[#0B6B4F] px-4 py-3 font-bold text-white disabled:opacity-60">
               {menyimpan ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
             </button>
-          </div>
+          </form>
         )}
       </section>
     </main>
