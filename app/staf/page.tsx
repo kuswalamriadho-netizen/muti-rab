@@ -32,9 +32,9 @@ export default function DashboardStaf() {
         <KartuRingkasan label="Draft" nilai={String(hitung("Draft"))} ikon="note" indeksWarna={3} />
         <KartuRingkasan label="Diajukan" nilai={String(hitung("Diajukan"))} ikon="clock" indeksWarna={2} />
         <KartuRingkasan label="Terverifikasi" nilai={String(hitung("Terverifikasi"))} ikon="check" indeksWarna={0} />
-        <KartuRingkasan label="Revisi" nilai={String(hitung("Revisi"))} ikon="refresh" indeksWarna={4} />
-        <KartuRingkasan label="Ditolak" nilai={String(hitung("Ditolak"))} ikon="x" indeksWarna={5} />
-        <KartuRingkasan label="Ditarik Pengaju" nilai={String(hitung("Ditarik Pengaju"))} ikon="back" indeksWarna={2} />
+        <KartuRingkasan label="Revisi" nilai={String(hitung("Revisi"))} ikon="refresh" indeksWarna={5} />
+        <KartuRingkasan label="Ditolak" nilai={String(hitung("Ditolak"))} ikon="x" indeksWarna={4} />
+        <KartuRingkasan label="Ditarik Pengaju" nilai={String(hitung("Ditarik Pengaju"))} ikon="back" indeksWarna={3} />
       </div>
 
       <KartuNotifikasiTerbaru peran="Staf/Guru"
