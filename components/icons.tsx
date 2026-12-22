@@ -8,6 +8,7 @@ const paths: Record<string, string> = {
   folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   logout: "M15 4h4v16h-4M11 8l-4 4 4 4M7 12h10",
   menu: "M4 6h16M4 12h16M4 18h16",
+  "shield-check": "M12 3l7 2.5V11c0 4.6-3 8.1-7 10-4-1.9-7-5.4-7-10V5.5zM9 11.5l2.2 2.2L15.5 9.5",
   search: "M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15.5 15.5 21 21",
   bell: "M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15zM10 21a2.2 2.2 0 0 0 4 0",
   plus: "M12 5v14M5 12h14",

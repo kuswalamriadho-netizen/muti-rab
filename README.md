@@ -218,7 +218,8 @@ memberi label jujur di halamannya.
   3 notifikasi terbaru belum
   dibaca: pagu dan tambahan pagu menunggu verifikasi; halaman
   Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
-  (pagu awal dan Verifikasi Tambahan Pagu terpisah), Rincian Anggaran
+  (ikon perisai centang; pagu awal dan Verifikasi Tambahan Pagu
+  terpisah), Rincian Anggaran (ikon dompet)
   (sebelumnya Monitoring RAB; ringkasan total semua bidang, tabel
   per kebutuhan dengan kolom alokasi, Terpakai merah minus, dan
   tombol Rincian yang sama seperti Bendahara, dan daftar

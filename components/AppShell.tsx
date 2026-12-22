@@ -64,7 +64,7 @@ export const MENU_PERAN: Record<Role, MenuItem[]> = {
   ],
   "Kepala Sekolah": [
     { label: "Dashboard", href: "/kepala-sekolah", ikon: "dashboard" },
-    { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "wallet" },
+    { label: "Verifikasi Pagu", href: "/kepala-sekolah/pagu", ikon: "shield-check" },
     { label: "Rincian Anggaran", href: "/kepala-sekolah/anggaran", ikon: "wallet" },
     { label: "Notifikasi", href: "/kepala-sekolah/notifikasi", ikon: "bell" },
     { label: "Monitoring RAB", href: "/kepala-sekolah/laporan", ikon: "file" },
