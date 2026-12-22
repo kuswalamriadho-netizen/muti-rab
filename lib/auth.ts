@@ -14,7 +14,9 @@
 
 import {
   emailDariUsername,
+  iatDariToken,
   peranDariRoleDb,
+  sesiPerluDisegarkan,
   roleDbValid,
   tujuanDariRoleDb,
   type ProfilLogin,
@@ -40,9 +42,10 @@ interface BarisPengguna {
   nbm: string | null;
   is_aktif: boolean;
   wajib_ganti_sandi?: boolean | null;
+  sesi_berlaku_sejak?: string | null;
 }
 const PILIH_PROFIL =
-  "nama, username, role, bidang, nbm, is_aktif, wajib_ganti_sandi";
+  "nama, username, role, bidang, nbm, is_aktif, wajib_ganti_sandi, sesi_berlaku_sejak";
 function profilDariBaris(pengguna: BarisPengguna): ProfilLogin {
   return {
     nama: pengguna.nama, username: pengguna.username,
@@ -230,12 +233,32 @@ export async function periksaSesiLogin(): Promise<ProfilLogin | null> {
     const { data: penggunaAuth, error: errorAuth } =
       await supabase.auth.getUser();
     if (errorAuth || !penggunaAuth.user) return null;
-    const { data: baris, error: errorProfil } = await supabase
+    const bacaProfil = () => supabase!
       .from("pengguna")
       .select(PILIH_PROFIL)
       .eq("auth_user_id", penggunaAuth.user.id)
       .maybeSingle();
+    let { data: baris, error: errorProfil } = await bacaProfil();
     if (errorProfil || !baris) return null;
+    // Sesudah ganti kata sandi awal, penanda sesi_berlaku_sejak lebih
+    // baru dari iat token berjalan sehingga RLS menganggap role null
+    // (Admin hanya melihat dirinya). Segarkan token sekali supaya
+    // iat-nya melewati penanda, lalu baca profil lagi.
+    const awal = baris as BarisPengguna;
+    if (!awal.wajib_ganti_sandi) {
+      const { data: sesi } = await supabase.auth.getSession();
+      const iat = sesi.session ? iatDariToken(sesi.session.access_token) : null;
+      if (sesiPerluDisegarkan(iat, awal.sesi_berlaku_sejak)) {
+        const { error: errorSegar } = await supabase.auth.refreshSession();
+        if (!errorSegar) {
+          const hasil = await bacaProfil();
+          if (!hasil.error && hasil.data) {
+            baris = hasil.data;
+            errorProfil = null;
+          }
+        }
+      }
+    }
     const pengguna = baris as BarisPengguna;
     if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) return null;
     const profil = profilDariBaris(pengguna);
@@ -282,6 +305,11 @@ export async function gantiKataSandiSendiri(
   const { error } = await supabase.auth.updateUser({ password: sandiBaru });
   if (error) return { berhasil: false, pesan: "Kata sandi gagal diganti. Coba lagi." };
   const { error: errorTandai } = await supabase.rpc("tandai_sandi_diganti");
+  if (!errorTandai) {
+    // Penanda sesi baru lebih muda dari token berjalan; segarkan
+    // token agar RLS langsung mengenali role (tanpa keluar-masuk).
+    await supabase.auth.refreshSession().catch(() => undefined);
+  }
   if (errorTandai)
     return { berhasil: false, pesan:
       "Kata sandi sudah diganti, tetapi status wajib ganti belum tercatat. " +

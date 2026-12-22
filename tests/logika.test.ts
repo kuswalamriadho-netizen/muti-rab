@@ -3,8 +3,8 @@ import { tahunAnggaranPada } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import {
-  emailDariUsername, peranDariRoleDb, roleDbDariPeran, roleDbValid,
-  tujuanDariRoleDb,
+  emailDariUsername, iatDariToken, peranDariRoleDb, roleDbDariPeran,
+  roleDbValid, sesiPerluDisegarkan, tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import { tanggalExcel, teksExcelAman } from "@/lib/export-excel";
 import { dedupeNotifikasi } from "@/lib/data-notifikasi";
@@ -48,6 +48,17 @@ describe("username dan Excel", () => {
     expect(roleDbDariPeran("Admin")).toBe("admin");
     expect(tujuanDariRoleDb("admin")).toBe("/admin");
     expect(tujuanDariRoleDb("bendahara")).toBe("/bendahara");
+  });
+  it("token sebelum penanda sesi perlu disegarkan", () => {
+    const penanda = "2026-12-22T16:41:00.500Z";
+    expect(sesiPerluDisegarkan(1797957659, penanda)).toBe(true);
+    expect(sesiPerluDisegarkan(1797957660, penanda)).toBe(false);
+    expect(sesiPerluDisegarkan(null, penanda)).toBe(false);
+    expect(sesiPerluDisegarkan(1797957659, null)).toBe(false);
+    const token = `x.${Buffer.from(JSON.stringify({ iat: 1797957660 }))
+      .toString("base64url")}.y`;
+    expect(iatDariToken(token)).toBe(1797957660);
+    expect(iatDariToken("bukan-token")).toBeNull();
   });
   it("tanggal Excel memakai tanggal WIB tengah hari UTC", () => {
     expect(tanggalExcel("2026-12-21T18:30:00+00:00").toISOString())

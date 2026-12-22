@@ -121,3 +121,34 @@ export function roleDbValid(nilai: unknown): nilai is RoleDb {
     nilai === "kepala_sekolah"
   );
 }
+
+/**
+ * Token perlu disegarkan bila diterbitkan sebelum penanda
+ * sesi_berlaku_sejak. Ini terjadi sesudah ganti kata sandi awal:
+ * tandai_sandi_diganti memajukan penanda ke waktu ganti, sedangkan
+ * iat token yang sedang dipakai lebih lama, sehingga RLS
+ * role_saat_ini() menjadi null dan Admin hanya melihat profilnya
+ * sendiri. Token hasil refresh diterbitkan sesudah penanda.
+ */
+export function sesiPerluDisegarkan(
+  iatToken: number | null | undefined,
+  sesiBerlakuSejak: string | null | undefined,
+): boolean {
+  if (!iatToken || !sesiBerlakuSejak) return false;
+  const penanda = Date.parse(sesiBerlakuSejak);
+  if (Number.isNaN(penanda)) return false;
+  return iatToken < Math.floor(penanda / 1000);
+}
+
+/** Ambil iat (detik) dari JWT tanpa memverifikasi tanda tangan. */
+export function iatDariToken(token: string): number | null {
+  try {
+    const bagian = token.split(".")[1];
+    if (!bagian) return null;
+    const json = atob(bagian.replace(/-/g, "+").replace(/_/g, "/"));
+    const iat = (JSON.parse(json) as { iat?: unknown }).iat;
+    return typeof iat === "number" ? iat : null;
+  } catch {
+    return null;
+  }
+}

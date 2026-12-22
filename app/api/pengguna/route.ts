@@ -51,13 +51,27 @@ async function siapkan(request: Request): Promise<KlienSiap | NextResponse> {
   if (error || !pemakai.user) return gagal(401, "Sesi login sudah berakhir.");
   const { data: profil, error: errorProfil } = await klienPemanggil
     .from("pengguna")
-    .select("id_pengguna, username, role, is_aktif, wajib_ganti_sandi")
+    .select("id_pengguna, username, role, is_aktif, wajib_ganti_sandi, sesi_berlaku_sejak")
     .eq("auth_user_id", pemakai.user.id).maybeSingle();
   if (errorProfil || !profil) return gagal(403, "Profil pengguna belum terhubung.");
   if (profil.role !== "admin" || !profil.is_aktif)
     return gagal(403, "Hanya akun Admin aktif yang bisa mengelola pengguna.");
   if (profil.wajib_ganti_sandi)
     return gagal(403, "Ganti kata sandi Anda terlebih dahulu sebelum mengelola pengguna.");
+  // Token yang diterbitkan sebelum penanda sesi (mis. sesi lama
+  // sebelum ganti kata sandi/reset) tidak boleh mengelola pengguna,
+  // sama seperti RLS role_saat_ini() di database.
+  const penanda = profil.sesi_berlaku_sejak
+    ? Date.parse(profil.sesi_berlaku_sejak) : Number.NaN;
+  let iat: number | null = null;
+  try {
+    const muatan = JSON.parse(Buffer.from(
+      token.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/") ?? "",
+      "base64").toString("utf8")) as { iat?: unknown };
+    iat = typeof muatan.iat === "number" ? muatan.iat : null;
+  } catch { iat = null; }
+  if (!Number.isNaN(penanda) && (!iat || iat < Math.floor(penanda / 1000)))
+    return gagal(401, "Sesi login sudah dicabut. Keluar lalu masuk lagi sebagai Admin.");
   if (!secretKey) return gagal(501, PESAN_SECRET);
   return {
     admin: createClient(url, secretKey, {

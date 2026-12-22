@@ -8,7 +8,7 @@ import {
   PilihFilter, Tabel, kelasInput, kelasLabel, kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG } from "@/lib/data";
-import { ambilProfilLogin } from "@/lib/auth";
+import { ambilProfilLogin, periksaSesiLogin } from "@/lib/auth";
 import {
   ambilPengguna, gantiUsernamePengguna, labelSumberPengguna, resetKataSandiPengguna,
   tambahPenggunaBaru, ubahAktifPengguna, ubahProfilPengguna,
@@ -42,6 +42,9 @@ export default function KelolaPengguna() {
   useEffect(() => {
     void muatUlangDaftar();
     setUsernameSaya(ambilProfilLogin()?.username ?? null);
+    void periksaSesiLogin().then((profil) => {
+      if (profil) setUsernameSaya(profil.username);
+    });
   }, []);
   const [form, setForm] = useState({ nama: "", nip: "", nbm: "", username: "", role: "Staf/Guru" as Role, bidang: "Humas" as Bidang, sandi: "", konfirmasi: "" });
   const [lihatSandi, setLihatSandi] = useState(false);
@@ -289,15 +292,22 @@ export default function KelolaPengguna() {
                       className="rounded-lg bg-[#E6F4EC] px-2.5 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-50">Edit</button>
                   ) : <span className="text-xs text-[#5F7166]">Admin lain</span>}
                   {!akunAdmin(u.role) ? (
-                    <>
-                      <button type="button" onClick={() => mulaiEdit(u, true)} disabled={sumber !== "supabase" || menyimpan}
-                        className="rounded-lg bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#B45309] hover:bg-[#FDE68A] disabled:opacity-50">Reset Kata Sandi</button>
-                      <button type="button" onClick={() => ubahAktif(u)} disabled={menyimpan || sumber !== "supabase"}
-                        className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA] disabled:opacity-50">
-                        {u.isAktif ? "Nonaktifkan" : "Aktifkan"}
-                      </button>
-                    </>
+                    <button type="button" onClick={() => mulaiEdit(u, true)} disabled={sumber !== "supabase" || menyimpan}
+                      className="whitespace-nowrap rounded-lg bg-[#FEF3C7] px-2.5 py-1.5 text-xs font-bold text-[#B45309] hover:bg-[#FDE68A] disabled:opacity-50">Reset Kata Sandi</button>
                   ) : null}
+                  <button type="button" onClick={() => ubahAktif(u)}
+                    disabled={menyimpan || sumber !== "supabase" || akunAdmin(u.role)}
+                    title={u.username === usernameSaya
+                      ? "Akun Anda sendiri tidak bisa dinonaktifkan"
+                      : akunAdmin(u.role)
+                        ? "Akun Admin tidak dinonaktifkan dari halaman ini"
+                        : u.isAktif ? `Nonaktifkan akun ${u.nama}` : `Aktifkan akun ${u.nama}`}
+                    className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-40 ${
+                      u.isAktif
+                        ? "bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA]"
+                        : "bg-[#0B6B4F] text-white hover:bg-[#09573F]"}`}>
+                    {u.isAktif ? "Nonaktifkan" : "Aktifkan"}
+                  </button>
                 </span>
               </td>
             </tr>

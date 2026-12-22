@@ -102,11 +102,17 @@ menambah akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah (akun
 Supabase Auth + profil dibuatkan sekalian dengan kata sandi awal
 dari form), mengedit data pengguna termasuk mengganti username
 (email login ikut berubah, kata sandi dan riwayat tetap),
-mereset kata sandi, dan mengaktifkan/menonaktifkan akun; pengguna
+mereset kata sandi, dan mengaktifkan/menonaktifkan akun lewat
+tombol Aktifkan/Nonaktifkan di tiap baris selain Edit (akun
+Admin sendiri tidak bisa dinonaktifkan); pengguna
 nonaktif ditolak login. Akun Admin pertama dibuat pemilik sistem
 di Supabase Authentication (`admin@muti-rab.local`) lalu profilnya
 dimasukkan dengan contoh INSERT di akhir SQL 23; akun Admin baru
-tidak bisa dibuat dari web. Bendahara tidak lagi mengelola
+tidak bisa dibuat dari web. Sesudah Admin mengganti kata sandi
+awal, token sesi disegarkan otomatis dan skrip
+`Perbaikan_Sesi_Admin_MUTI-RAB.sql` (SQL 25) memastikan penanda
+sesi tidak membuat Admin hanya melihat profilnya sendiri di
+Kelola Pengguna. Bendahara tidak lagi mengelola
 pengguna, hanya monitoring anggaran, notifikasi, rekap, dan cetak. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
 tabel `laporan` setiap tombol Cetak dipakai, termasuk cetak oleh
 Kepala Sekolah.
