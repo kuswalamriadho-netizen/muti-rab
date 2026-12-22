@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { Fragment, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
-import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, ProgressPagu, Tabel } from "@/components/ui";
+import { BadgeStatus, JudulKartu, Kartu, PanelDashboardAnggaran, ProgressPagu, Tabel } from "@/components/ui";
 import { TAHUN_ANGGARAN } from "@/lib/data";
 import { ambilKegiatanAlokasi, ambilPembukuanKegiatan, paguBidangAtauKosong, subtotalKegiatan } from "@/lib/data-pagu";
 import type { KegiatanAlokasiPagu, PembukuanKegiatan } from "@/lib/types";
@@ -23,6 +23,7 @@ export default function DashboardWaka() {
   const { daftar, sumber } = usePaguAnggaran();
   const pagu = paguBidangAtauKosong(daftar, bidang, sumber);
   const { daftar: daftarBidang, sumber: sumberPengajuan } = usePengajuan();
+  const pengajuanTerverifikasi = daftarBidang.filter((r) => r.status === "Terverifikasi");
   const menunggu = daftarBidang.filter((r) => r.status === "Diajukan");
   const [kegiatan, setKegiatan] = useState<KegiatanAlokasiPagu[]>([]);
   // Beberapa rincian kegiatan bisa terbuka bersamaan: klik baris hanya
@@ -51,14 +52,20 @@ export default function DashboardWaka() {
   const totalSisaKegiatan = kegiatan.reduce(
     (s, k) => s + k.sisaAnggaranKegiatan, 0);
   const persen = pagu.statusPagu === "Disetujui" && pagu.jumlahPagu > 0 ? Math.round((pagu.totalTerpakai / pagu.jumlahPagu) * 100) : 0;
+  const anggaranMasuk = pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0;
+  const sudahTerpakai = pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0;
+  const sisaAnggaran = pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0;
   return (
     <AppShell peran="Waka" judul={`Dashboard Waka Bidang ${namaBidang}`} breadcrumb="Beranda / Dashboard">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Bidang Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} href="/waka/rincian-anggaran?jenis=masuk" />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.totalTerpakai : 0)} ikon="chart" indeksWarna={1} href="/waka/rincian-anggaran?jenis=terpakai" />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.sisaPagu : 0)} ikon="calculator" indeksWarna={2} href="/waka/rincian-anggaran?jenis=sisa" />
-        <KartuRingkasan label="Menunggu Verifikasi" nilai={String(menunggu.length)} ikon="clock" indeksWarna={3} href="/waka/rincian-anggaran?jenis=pengajuan" />
-      </div>
+      <PanelDashboardAnggaran
+        anggaranMasuk={formatRupiah(anggaranMasuk)}
+        sudahTerpakai={formatRupiah(sudahTerpakai)}
+        sisaAnggaran={formatRupiah(sisaAnggaran)}
+        persenTerpakai={anggaranMasuk > 0 ? `${(sudahTerpakai / anggaranMasuk * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        persenSisa={anggaranMasuk > 0 ? `${(sisaAnggaran / anggaranMasuk * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        jumlahTerverifikasi={pengajuanTerverifikasi.length}
+        hrefRincianAnggaran="/waka/rincian-anggaran"
+        hrefMonitoringRAB="/waka/laporan?status=Terverifikasi" />
 
       <KartuNotifikasiTerbaru peran="Waka"
         keterangan="RAB guru baru masuk dan keputusan Kepala Sekolah atas pagu/tambahan bidang Anda. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />

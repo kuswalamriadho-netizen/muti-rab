@@ -2,7 +2,11 @@
 
 // Halaman Rincian Anggaran bersama Bendahara, Waka, Kepala Sekolah
 // (revisi sekolah 22 Desember 2026, desain disetujui Riadho):
-// kartu ringkasan bisa diklik membuka Ringkasan Total Semua dengan
+// hanya tiga kartu Total Anggaran Masuk/Total Terpakai/Sisa
+// Anggaran berikon warna-warni tanpa Lihat rincian per kartu dan
+// tanpa kartu Pengajuan Terverifikasi (panel satu tombolnya ada di
+// dashboard; pengajuan dibuka dari Monitoring RAB). Ringkasan
+// Total Semua dengan
 // filter Bidang/Waka, Semester, Jenis Anggaran (Semua Anggaran,
 // Anggaran Masuk, Terpakai, Sisa/Tidak Terpakai, Pengajuan),
 // Kegiatan, Tahun Anggaran, dan Reset Filter. Bendahara dan Kepala
@@ -183,7 +187,6 @@ export default function RincianAnggaran({
   const terverifikasiHasil = pengajuanHasil.filter(
     (r) => r.status === "Terverifikasi");
   const ringkasan = ringkasKegiatan(hasil);
-  const totalPengajuan = pengajuanHasil.length;
 
   // Rincian per kebutuhan tiap kegiatan hasil filter, lengkap
   // kolom alokasi dan pembukuannya (logika di lib/rincian-anggaran).
@@ -245,11 +248,6 @@ export default function RincianAnggaran({
     setTahun(TAHUN_ANGGARAN);
     setCari(""); setStatusDaftar("Semua Status");
   };
-  const pilihJenis = (j: JenisAnggaran) => {
-    setJenis(j);
-    document.getElementById("ringkasan-total-semua")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
   const alihkanPembukuan = (kunci: string) =>
     setPembukuanTerbuka((sebelumnya) => {
       const berikutnya = new Set(sebelumnya);
@@ -270,19 +268,6 @@ export default function RincianAnggaran({
     ? `Ringkasan Total Bidang ${bidangTerkunci}` : "Ringkasan Total Semua";
   const judulTotal = bidangTerkunci
     ? `TOTAL BIDANG ${bidangTerkunci.toUpperCase()}` : "TOTAL SEMUA";
-  // Kartu Pengajuan Terverifikasi membuka Monitoring RAB (menu
-  // Laporan Bendahara/Waka/Kepala Sekolah diganti nama 22 Desember
-  // 2026) langsung terfilter status Terverifikasi; cakupannya
-  // mengikuti peran (Waka bidangnya, Bendahara/Kepala semua bidang).
-  const hrefMonitoringRAB =
-    peran === "Waka" ? "/waka/laporan?status=Terverifikasi"
-    : peran === "Kepala Sekolah" ? "/kepala-sekolah/laporan?status=Terverifikasi"
-    : "/bendahara/laporan?status=Terverifikasi";
-  const lihatRincianAnggaran = () => {
-    setJenis("Semua Anggaran");
-    document.getElementById("monitoring-per-kebutuhan")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
 
   return (
     <AppShell peran={peran} judul="Rincian Anggaran"
@@ -392,19 +377,17 @@ export default function RincianAnggaran({
         {pesanError ? <PesanError pesan={pesanError} /> : null}
         {pesan ? <PesanSukses pesan={pesan} /> : null}
 
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* Hanya tiga kartu anggaran berikon warna-warni, tanpa
+            Lihat rincian per kartu dan tanpa kartu Pengajuan
+            Terverifikasi (desain disetujui Riadho 22 Desember
+            2026); panel satu tombolnya ada di dashboard. */}
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           <KartuRingkasan label="Total Anggaran Masuk" nilai={formatRupiah(ringkasan.masuk)}
-            ikon="wallet" indeksWarna={0} aktif={jenis === "Anggaran Masuk"}
-            onClick={() => pilihJenis("Anggaran Masuk")} />
+            ikon="wallet" indeksWarna={0} />
           <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(ringkasan.terpakai)}
-            ikon="chart" indeksWarna={1} aktif={jenis === "Terpakai"}
-            onClick={() => pilihJenis("Terpakai")} />
+            ikon="chart" indeksWarna={1} />
           <KartuRingkasan label="Sisa Anggaran" nilai={formatRupiah(ringkasan.sisa)}
-            ikon="calculator" indeksWarna={2} aktif={jenis === "Sisa / Tidak Terpakai"}
-            onClick={() => pilihJenis("Sisa / Tidak Terpakai")} />
-          <KartuRingkasan label="Total Pengajuan" nilai={String(totalPengajuan)}
-            ikon="file" indeksWarna={3} aktif={jenis === "Pengajuan"}
-            onClick={() => pilihJenis("Pengajuan")} />
+            ikon="calculator" indeksWarna={2} />
         </div>
 
         <div id="ringkasan-total-semua" className="scroll-mt-24">
@@ -453,47 +436,6 @@ export default function RincianAnggaran({
               </p>
             </div>
 
-            {/* Tiga kartu anggaran satu tombol Lihat Rincian
-                Anggaran; Pengajuan Terverifikasi tombol terpisah
-                Buka Monitoring RAB (desain disetujui Riadho
-                22 Desember 2026). Kartu tidak diklik satu-satu. */}
-            <div className="mt-5 grid items-stretch gap-4 xl:grid-cols-4">
-              <div className="rounded-2xl border-2 border-[#0B6B4F] bg-[#F7FBF8] p-4 xl:col-span-3">
-                <div className="grid gap-4 sm:grid-cols-3">
-                  {[
-                    { label: "Anggaran Masuk", nilai: formatRupiah(ringkasan.masuk), warna: "#1E9E6A" },
-                    { label: `Sudah Terpakai • ${persenSatuDesimal(ringkasan.persenTerpakai)}`, nilai: formatRupiah(ringkasan.terpakai), warna: "#2563EB" },
-                    { label: `Sisa Anggaran • ${persenSatuDesimal(ringkasan.persenSisa)}`, nilai: formatRupiah(ringkasan.sisa), warna: "#F59E0B" },
-                  ].map((k) => (
-                    <div key={k.label}
-                      className="rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3.5">
-                      <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
-                        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: k.warna }} />
-                        {k.label}
-                      </p>
-                      <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">{k.nilai}</p>
-                    </div>
-                  ))}
-                </div>
-                <button type="button" onClick={lihatRincianAnggaran}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084C39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F]/40">
-                  Lihat Rincian Anggaran ›
-                </button>
-              </div>
-              <div className="flex flex-col rounded-2xl border-2 border-[#7C3AED] bg-white px-4 py-3.5">
-                <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
-                  <span className="h-3 w-3 shrink-0 rounded-full bg-[#7C3AED]" />
-                  Pengajuan Terverifikasi
-                </p>
-                <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">
-                  {terverifikasiHasil.length} pengajuan
-                </p>
-                <Link href={hrefMonitoringRAB}
-                  className="mt-4 flex w-full xl:mt-auto items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#6D28D9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40">
-                  Buka Monitoring RAB ›
-                </Link>
-              </div>
-            </div>
             <div className="mt-4">
               <div className="mb-1.5 flex flex-wrap justify-between gap-2 text-[13px] font-bold text-[#0F2E24]">
                 <span>Pemakaian anggaran hasil filter</span>

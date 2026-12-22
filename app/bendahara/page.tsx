@@ -2,7 +2,7 @@
 
 import AppShell from "@/components/AppShell";
 import { GrafikPagu, TabelRekapPagu } from "@/components/grafik";
-import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
+import { BadgeStatus, JudulKartu, Kartu, PanelDashboardAnggaran, Tabel } from "@/components/ui";
 import { labelSumberPagu, totalDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { KartuNotifikasiTerbaru } from "@/components/NotifikasiPeran";
@@ -14,14 +14,18 @@ export default function DashboardBendahara() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(pagu);
   const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan();
+  const pengajuanTerverifikasi = daftarPengajuan.filter((r) => r.status === "Terverifikasi");
   return (
     <AppShell peran="Bendahara" judul="Dashboard Bendahara" breadcrumb="Beranda / Dashboard">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} href="/bendahara/pagu?jenis=masuk" />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} href="/bendahara/pagu?jenis=terpakai" />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} href="/bendahara/pagu?jenis=sisa" />
-        <KartuRingkasan label="Jumlah Pengajuan" nilai={String(daftarPengajuan.length)} ikon="file" indeksWarna={3} href="/bendahara/pagu?jenis=pengajuan" />
-      </div>
+      <PanelDashboardAnggaran
+        anggaranMasuk={formatRupiah(totalPagu)}
+        sudahTerpakai={formatRupiah(totalTerpakai)}
+        sisaAnggaran={formatRupiah(totalSisaPagu)}
+        persenTerpakai={totalPagu > 0 ? `${(totalTerpakai / totalPagu * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        persenSisa={totalPagu > 0 ? `${(totalSisaPagu / totalPagu * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        jumlahTerverifikasi={pengajuanTerverifikasi.length}
+        hrefRincianAnggaran="/bendahara/pagu"
+        hrefMonitoringRAB="/bendahara/laporan?status=Terverifikasi" />
 
       <KartuNotifikasiTerbaru peran="Bendahara"
         keterangan="Pagu baru semester, pengalihan, dan tambahan pagu yang disetujui. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />

@@ -35,9 +35,14 @@ export function JudulKartu({ judul, keterangan, kanan }: { judul: string; ketera
 
 export function KartuRingkasan({
   label, nilai, ikon, indeksWarna = 0, keterangan, href, onClick, aktif,
+  teksKlik = "Lihat rincian ›", sorotanUngu = false,
 }: {
   label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number;
   keterangan?: string;
+  /** Tulisan tautan di bawah nilai, mis. "Buka Monitoring RAB ›". */
+  teksKlik?: string;
+  /** Bingkai dan tulisan tautan ungu (kartu Pengajuan Terverifikasi). */
+  sorotanUngu?: boolean;
   /** Bila terisi kartu bisa diklik (Lihat rincian) menuju href ini. */
   href?: string;
   /** Bila terisi kartu bisa diklik menjalankan aksi ini. */
@@ -64,7 +69,7 @@ export function KartuRingkasan({
         <p className={`mt-2 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] ${ukuranNilai}`}>{nilai}</p>
         {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
         {bisaKlik ? (
-          <p className="mt-1.5 text-[13px] font-bold text-[#0B6B4F]">Lihat rincian ›</p>
+          <p className={`mt-1.5 text-[13px] font-bold ${sorotanUngu ? "text-[#7C3AED]" : "text-[#0B6B4F]"}`}>{teksKlik}</p>
         ) : null}
       </div>
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
@@ -74,13 +79,78 @@ export function KartuRingkasan({
     </div>
   );
   const kelasKartu = `block w-full rounded-[18px] border bg-white p-6 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] ${
-    aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
-  } ${bisaKlik ? "cursor-pointer transition hover:-translate-y-0.5 hover:border-[#0B6B4F] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]" : ""}`;
+    sorotanUngu ? "border-2 border-[#8B5CF6]"
+      : aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
+  } ${bisaKlik ? `cursor-pointer transition hover:-translate-y-0.5 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
   if (href) return <Link href={href} className={kelasKartu}>{isi}</Link>;
   if (onClick) return (
     <button type="button" onClick={onClick} className={kelasKartu}>{isi}</button>
   );
   return <div className={kelasKartu}>{isi}</div>;
+}
+
+/**
+ * Panel ringkasan dashboard Bendahara, Waka, dan Kepala Sekolah
+ * (desain disetujui Riadho 22 Desember 2026): tiga kartu Anggaran
+ * Masuk/Sudah Terpakai/Sisa Anggaran dalam satu panel dengan satu
+ * tombol Lihat Rincian Anggaran menuju halaman Rincian Anggaran;
+ * kartu Pengajuan Terverifikasi terpisah dan diklik langsung
+ * membuka Monitoring RAB terfilter Terverifikasi. Kartu anggaran
+ * tidak diklik satu-satu.
+ */
+export function PanelDashboardAnggaran({
+  anggaranMasuk, sudahTerpakai, sisaAnggaran, persenTerpakai, persenSisa,
+  jumlahTerverifikasi,
+  hrefRincianAnggaran, hrefMonitoringRAB,
+}: {
+  anggaranMasuk: string; sudahTerpakai: string; sisaAnggaran: string;
+  persenTerpakai: string; persenSisa: string;
+  jumlahTerverifikasi: number;
+  hrefRincianAnggaran: string; hrefMonitoringRAB: string;
+}) {
+  const kartu = [
+    { label: "Anggaran Masuk", nilai: anggaranMasuk, warna: "#1E9E6A" },
+    { label: `Sudah Terpakai • ${persenTerpakai}`, nilai: sudahTerpakai, warna: "#2563EB" },
+    { label: `Sisa Anggaran • ${persenSisa}`, nilai: sisaAnggaran, warna: "#F59E0B" },
+  ];
+  return (
+    <div className="grid items-stretch gap-5 xl:grid-cols-4">
+      <div className="rounded-[18px] border-2 border-[#0B6B4F] bg-[#F7FBF8] p-4 shadow-[0_2px_10px_rgba(6,57,43,0.05)] xl:col-span-3">
+        <div className="grid gap-4 sm:grid-cols-3">
+          {kartu.map((k) => (
+            <div key={k.label}
+              className="rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3.5">
+              <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
+                <span className="h-3 w-3 shrink-0 rounded-full"
+                  style={{ backgroundColor: k.warna }} />
+                {k.label}
+              </p>
+              <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">
+                {k.nilai}
+              </p>
+            </div>
+          ))}
+        </div>
+        <Link href={hrefRincianAnggaran}
+          className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084C39] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F]/40">
+          Lihat Rincian Anggaran ›
+        </Link>
+      </div>
+      <Link href={hrefMonitoringRAB}
+        className="flex flex-col rounded-[18px] border-2 border-[#7C3AED] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(6,57,43,0.05)] transition hover:-translate-y-0.5 hover:border-[#6D28D9] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40">
+        <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
+          <span className="h-3 w-3 shrink-0 rounded-full bg-[#7C3AED]" />
+          Pengajuan Terverifikasi
+        </p>
+        <p className="mt-1 whitespace-nowrap text-lg font-extrabold tabular-nums text-[#06392B]">
+          {jumlahTerverifikasi} pengajuan
+        </p>
+        <span className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white xl:mt-auto">
+          Buka Monitoring RAB ›
+        </span>
+      </Link>
+    </div>
+  );
 }
 
 const gayaStatus: Record<StatusRAB, string> = {

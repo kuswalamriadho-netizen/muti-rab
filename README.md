@@ -128,7 +128,11 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Bendahara: Dashboard (maksimal 3 notifikasi terbaru belum dibaca),
+- Bendahara: Dashboard (panel tiga kartu Anggaran Masuk/Sudah
+  Terpakai/Sisa Anggaran satu tombol Lihat Rincian Anggaran menuju
+  halaman Rincian Anggaran, kartu Pengajuan Terverifikasi diklik
+  langsung membuka Monitoring RAB terfilter Terverifikasi; maksimal
+  3 notifikasi terbaru belum dibaca),
   halaman Notifikasi terfilter per bidang/status dengan Lihat Rincian
   detail pagu dan Tandai Dibaca (lonceng berbadge menuju halaman itu),
   Rincian Anggaran (ringkasan total semua bidang, filter
@@ -137,9 +141,10 @@ memberi label jujur di halamannya.
   Pengalihan Keluar, Anggaran Sekarang, Terpakai, Sisa, dan
   persentase (nominal Terpakai merah bertanda minus, tombol
   Rincian membuka perubahan tiap kebutuhan), serta RAB pembentuk
-  terpakai; tiga kartu Anggaran Masuk/Sudah Terpakai/Sisa satu
-  tombol Lihat Rincian Anggaran, kartu Pengajuan Terverifikasi
-  tombol Buka Monitoring RAB) dengan cetak PDF/Excel mengikuti
+  terpakai; halaman ini hanya tiga kartu Total Anggaran
+  Masuk/Total Terpakai/Sisa Anggaran berikon warna-warni tanpa
+  Lihat rincian per kartu dan tanpa kartu Pengajuan Terverifikasi)
+  dengan cetak PDF/Excel mengikuti
   filter, Kelola Pengguna, Monitoring RAB (daftar RAB semua
   bidang, filter cari/status/bidang/tahun, Cetak per RAB, Cetak
   Semua RAB dan Export Excel mengikuti filter). Terpakai per kebutuhan dihitung dari
@@ -149,7 +154,9 @@ memberi label jujur di halamannya.
   dengan total terpakai kegiatannya. Hanya monitoring,
   kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
   tidak memverifikasi apa pun.
-- Waka: Dashboard (maksimal 3 notifikasi terbaru belum dibaca: RAB
+- Waka: Dashboard (panel tiga kartu anggaran satu tombol Lihat
+  Rincian Anggaran dan kartu Pengajuan Terverifikasi langsung ke
+  Monitoring RAB bidangnya, sama seperti Bendahara; maksimal 3 notifikasi terbaru belum dibaca: RAB
   guru baru masuk dan keputusan pagu/tambahan; halaman Notifikasi
   terfilter status dengan Lihat Rincian detail RAB/pagu/tambahan)
   dengan tabel Rekap Anggaran Kegiatan yang barisnya
@@ -173,7 +180,10 @@ memberi label jujur di halamannya.
   RAB (RAB saya), Buat Pengajuan RAB, Laporan.
   Form RAB menghitung subtotal dan total otomatis, dengan peringatan bila total
   melebihi pagu yang disetujui Kepala Sekolah atau melebihi sisa pagu.
-- Kepala Sekolah: Dashboard (maksimal 3 notifikasi terbaru belum
+- Kepala Sekolah: Dashboard (panel tiga kartu anggaran satu tombol
+  Lihat Rincian Anggaran dan kartu Pengajuan Terverifikasi langsung
+  ke Monitoring RAB semua bidang, sama seperti Bendahara; maksimal
+  3 notifikasi terbaru belum
   dibaca: pagu dan tambahan pagu menunggu verifikasi; halaman
   Notifikasi terfilter status dengan Lihat Rincian), Verifikasi Pagu
   (pagu awal dan Verifikasi Tambahan Pagu terpisah), Rincian Anggaran

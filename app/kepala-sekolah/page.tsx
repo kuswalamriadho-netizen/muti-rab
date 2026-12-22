@@ -2,7 +2,7 @@
 
 import AppShell from "@/components/AppShell";
 import { GrafikPagu, TabelRekapPagu } from "@/components/grafik";
-import { BadgeStatus, JudulKartu, Kartu, KartuRingkasan, Tabel } from "@/components/ui";
+import { BadgeStatus, JudulKartu, Kartu, PanelDashboardAnggaran, Tabel } from "@/components/ui";
 import { labelSumberPagu, totalDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
@@ -14,15 +14,19 @@ export default function DashboardKepalaSekolah() {
   const { daftar: pagu, sumber } = usePaguAnggaran();
   const { totalPagu, totalTerpakai, totalSisaPagu } = totalDari(pagu);
   const { daftar: daftarPengajuan, sumber: sumberPengajuan } = usePengajuan();
+  const pengajuanTerverifikasi = daftarPengajuan.filter((r) => r.status === "Terverifikasi");
   return (
     <AppShell peran="Kepala Sekolah" judul="Dashboard Kepala Sekolah"
       breadcrumb="Beranda / Dashboard • Verifikasi pagu dan anggaran semua bidang">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} href="/kepala-sekolah/anggaran?jenis=masuk" />
-        <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} href="/kepala-sekolah/anggaran?jenis=terpakai" />
-        <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} href="/kepala-sekolah/anggaran?jenis=sisa" />
-        <KartuRingkasan label="Total Pengajuan" nilai={String(daftarPengajuan.length)} ikon="file" indeksWarna={3} href="/kepala-sekolah/anggaran?jenis=pengajuan" />
-      </div>
+      <PanelDashboardAnggaran
+        anggaranMasuk={formatRupiah(totalPagu)}
+        sudahTerpakai={formatRupiah(totalTerpakai)}
+        sisaAnggaran={formatRupiah(totalSisaPagu)}
+        persenTerpakai={totalPagu > 0 ? `${(totalTerpakai / totalPagu * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        persenSisa={totalPagu > 0 ? `${(totalSisaPagu / totalPagu * 100).toFixed(1).replace(".", ",")}%` : "0,0%"}
+        jumlahTerverifikasi={pengajuanTerverifikasi.length}
+        hrefRincianAnggaran="/kepala-sekolah/anggaran"
+        hrefMonitoringRAB="/kepala-sekolah/laporan?status=Terverifikasi" />
 
       <KartuNotifikasiTerbaru peran="Kepala Sekolah"
         keterangan="Pagu dan tambahan pagu Waka yang menunggu verifikasi. Maksimal 3 di dashboard, sisanya di halaman Notifikasi." />
