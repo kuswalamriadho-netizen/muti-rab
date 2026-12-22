@@ -13,7 +13,7 @@ import { labelSumberPagu, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { ambilSatuPengajuan, simpanPengajuan } from "@/lib/data-pengajuan";
 import { formatRupiah } from "@/lib/format";
-import { hitungSubtotal, validasiTotalBiaya } from "@/lib/validasi";
+import { hitungSubtotal } from "@/lib/validasi";
 import type { Bidang } from "@/lib/types";
 
 interface ItemForm { id: number; kelompok: string; kelompokKustom: string; modeKetikKelompok: boolean; uraian: string; volume: number; satuan: string; hargaSatuan: number }
@@ -190,7 +190,14 @@ export default function BuatPengajuan() {
   );
   const paguDisetujui = sumberPagu === "supabase"
     && pagu.statusPagu === "Disetujui" && pagu.idPagu !== 0;
-  const validasiDasar = validasiTotalBiaya(total, pagu.jumlahPagu, pagu.sisaPagu);
+  // Nominal pagu/terpakai/sisa bidang tujuan sengaja tidak dikirim
+  // ke Guru (RPC mengembalikan nol), jadi form hanya memeriksa total
+  // pengajuan sendiri. Batas pagu dan sisa pagu tetap divalidasi
+  // internal oleh database saat pengajuan disimpan/diajukan, tanpa
+  // menampilkan nominalnya ke Guru.
+  const validasiDasar = total > 0
+    ? { valid: true, pesan: null }
+    : { valid: false, pesan: "Total biaya masih kosong. Isi rincian item terlebih dahulu." };
   const validasi = paguDisetujui ? validasiDasar : {
     valid: false,
     pesan: sumberPagu !== "supabase"
@@ -302,8 +309,8 @@ export default function BuatPengajuan() {
               <p className="mt-1 text-[13px] font-semibold text-[#B45309]">Pagu bidang {bidang} belum disetujui Kepala Sekolah (status: {pagu.statusPagu}), pengajuan ke bidang ini belum bisa diajukan; simpan sebagai draft dulu.</p>
             ) : (
               <p className="mt-1 text-[13px] text-[#5F7166]">
-                Pagu {formatRupiah(pagu.jumlahPagu)}, terpakai {formatRupiah(pagu.totalTerpakai)},
-                sisa {formatRupiah(pagu.sisaPagu)}. Total pengajuan ini {formatRupiah(total)}.
+                Bidang ini bisa menerima pengajuan RAB.
+                Total pengajuan ini {formatRupiah(total)}.
               </p>
             )}
           </div>

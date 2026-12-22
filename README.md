@@ -474,6 +474,13 @@ muti-rab-frontend/
   Pengaju. Klik kartu untuk memfilter daftar RAB menurut status
   itu; jumlah kartu mengikuti filter bidang, tahun, periode,
   dan pencarian yang sedang aktif.
+- **Form Guru menampilkan Pagu Rp 0, terpakai Rp 0, sisa Rp 0**
+  Pull frontend terbaru dan mulai ulang server. Nominal pagu,
+  terpakai, dan sisa bidang tujuan memang tidak dikirim ke Guru,
+  jadi form Buat Pengajuan RAB sekarang hanya menampilkan status
+  bidang tujuan dan total pengajuan Guru sendiri. Batas pagu dan
+  sisa pagu tetap divalidasi internal oleh database saat
+  pengajuan disimpan/diajukan.
 - **Pindah tab lalu Cetak terkunci "data masih dimuat"** Pull
   frontend terbaru dan mulai ulang server. Refresh latar saat
   kembali ke tab Monitoring RAB mempertahankan data pengajuan,
