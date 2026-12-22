@@ -84,6 +84,7 @@ export function useNotifikasi(peran: Role) {
 }
 
 const HREF_NOTIFIKASI: Record<Role, string> = {
+  Admin: "/admin",
   Bendahara: "/bendahara/notifikasi",
   Waka: "/waka/notifikasi",
   "Staf/Guru": "/staf/notifikasi",

@@ -163,7 +163,7 @@ export async function masuk(
         berhasil: false,
         pesan:
           "Akun ini belum terkonfirmasi di Supabase Auth. " +
-          "Hubungi Bendahara/admin untuk mengaktifkan akunnya.",
+          "Hubungi Admin untuk mengaktifkan akunnya.",
       };
     }
     if (pesanAsli.includes("rate limit") || pesanAsli.includes("too many")) {
@@ -207,7 +207,7 @@ export async function masuk(
 
   if (!pengguna.is_aktif) {
     return tolak(
-      "Akun ini sedang nonaktif. Hubungi Bendahara untuk mengaktifkannya kembali.",
+      "Akun ini sedang nonaktif. Hubungi Admin untuk mengaktifkannya kembali.",
     );
   }
 

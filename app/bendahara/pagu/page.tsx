@@ -12,7 +12,7 @@ export default function RincianAnggaranBendahara() {
   return (
     <Suspense>
       <RincianAnggaran peran="Bendahara" tampilBannerNotifikasi
-        keterangan="Bendahara memonitoring anggaran masuk, terpakai, dan sisa setiap Waka dan kegiatan, mengelola pengguna, merekap anggaran, dan mencetak laporan. Pagu disusun Waka dan disetujui Kepala Sekolah." />
+        keterangan="Bendahara memonitoring anggaran masuk, terpakai, dan sisa setiap Waka dan kegiatan, merekap anggaran, dan mencetak laporan. Pagu disusun Waka dan disetujui Kepala Sekolah." />
     </Suspense>
   );
 }

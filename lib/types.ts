@@ -1,7 +1,7 @@
 // Tipe data MUTI-RAB, mengikuti ERD laporan KP.
 // Nanti di tahap database, tipe ini dipetakan ke tabel Supabase/PostgreSQL.
 
-export type Role = "Bendahara" | "Waka" | "Staf/Guru" | "Kepala Sekolah";
+export type Role = "Admin" | "Bendahara" | "Waka" | "Staf/Guru" | "Kepala Sekolah";
 
 export type Bidang =
   | "Sarana Prasarana"

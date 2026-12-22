@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import { tahunAnggaranPada } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
-import { emailDariUsername } from "@/lib/auth-logika";
+import {
+  emailDariUsername, peranDariRoleDb, roleDbDariPeran, roleDbValid,
+  tujuanDariRoleDb,
+} from "@/lib/auth-logika";
 import { tanggalExcel, teksExcelAman } from "@/lib/export-excel";
 import { dedupeNotifikasi } from "@/lib/data-notifikasi";
 import type { NotifikasiUmum } from "@/lib/types";
@@ -38,6 +41,13 @@ describe("format dan validasi", () => {
 describe("username dan Excel", () => {
   it("pemetaan username email internal", () => {
     expect(emailDariUsername("Waka.Humas")).toBe("waka.humas@muti-rab.local");
+  });
+  it("role Admin terpisah dari Bendahara", () => {
+    expect(roleDbValid("admin")).toBe(true);
+    expect(peranDariRoleDb("admin")).toBe("Admin");
+    expect(roleDbDariPeran("Admin")).toBe("admin");
+    expect(tujuanDariRoleDb("admin")).toBe("/admin");
+    expect(tujuanDariRoleDb("bendahara")).toBe("/bendahara");
   });
   it("tanggal Excel memakai tanggal WIB tengah hari UTC", () => {
     expect(tanggalExcel("2026-12-21T18:30:00+00:00").toISOString())

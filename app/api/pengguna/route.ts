@@ -1,7 +1,9 @@
-// API server Kelola Pengguna. Secret key hanya di server.
-// Bendahara tidak dapat membuat/mengambil alih akun Bendahara atau
-// Kepala Sekolah; akun privileged dikelola admin sistem di Supabase.
-// Semua mutasi divalidasi, diaudit, dan sesi lama dicabut bila perlu.
+// API server Kelola Pengguna khusus Admin. Secret key hanya di
+// server. Admin mengelola akun Bendahara, Waka, Staf/Guru, dan
+// Kepala Sekolah; akun Admin baru hanya dibuat lewat Supabase agar
+// kewenangan Admin tidak bertambah dari web. Bendahara tidak lagi
+// mengelola pengguna. Semua mutasi divalidasi, diaudit, dan sesi
+// lama dicabut bila perlu.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
@@ -10,8 +12,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const DAFTAR_BIDANG = ["Sarana Prasarana", "Ismuba", "Kesiswaan", "Kurikulum", "Humas"];
-const ROLE_BOLEH_DIKELOLA = ["waka", "staf_guru"];
-const ROLE_PRIVILEGED = ["bendahara", "kepala_sekolah"];
+const ROLE_BOLEH_DIKELOLA = ["bendahara", "waka", "staf_guru", "kepala_sekolah"];
+const ROLE_TUNGGAL_AKTIF = ["bendahara", "kepala_sekolah"];
 
 function gagal(status: number, pesan: string) {
   return NextResponse.json({ pesan }, {
@@ -40,7 +42,7 @@ async function siapkan(request: Request): Promise<KlienSiap | NextResponse> {
   const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !publishableKey) return gagal(500, "Alamat Supabase belum terpasang di .env.local.");
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return gagal(401, "Sesi login tidak ditemukan. Keluar lalu masuk lagi sebagai Bendahara.");
+  if (!token) return gagal(401, "Sesi login tidak ditemukan. Keluar lalu masuk lagi sebagai Admin.");
   const klienPemanggil = createClient(url, publishableKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
@@ -52,8 +54,8 @@ async function siapkan(request: Request): Promise<KlienSiap | NextResponse> {
     .select("id_pengguna, username, role, is_aktif, wajib_ganti_sandi")
     .eq("auth_user_id", pemakai.user.id).maybeSingle();
   if (errorProfil || !profil) return gagal(403, "Profil pengguna belum terhubung.");
-  if (profil.role !== "bendahara" || !profil.is_aktif)
-    return gagal(403, "Hanya akun Bendahara aktif yang bisa mengelola pengguna.");
+  if (profil.role !== "admin" || !profil.is_aktif)
+    return gagal(403, "Hanya akun Admin aktif yang bisa mengelola pengguna.");
   if (profil.wajib_ganti_sandi)
     return gagal(403, "Ganti kata sandi Anda terlebih dahulu sebelum mengelola pengguna.");
   if (!secretKey) return gagal(501, PESAN_SECRET);
@@ -113,6 +115,16 @@ async function cekWakaBidang(admin: SupabaseClient, bidang: string,
   return Boolean(data?.length);
 }
 
+async function cekRoleTunggalAktif(admin: SupabaseClient, role: string,
+  kecualiId?: number): Promise<boolean> {
+  if (!ROLE_TUNGGAL_AKTIF.includes(role)) return false;
+  let q = admin.from("pengguna").select("id_pengguna")
+    .eq("role", role).eq("is_aktif", true);
+  if (kecualiId) q = q.neq("id_pengguna", kecualiId);
+  const { data } = await q.limit(1);
+  return Boolean(data?.length);
+}
+
 interface IsianProfil {
   nama: string; nip: string | null; nbm: string | null;
   role: string; bidang: string | null;
@@ -131,7 +143,7 @@ function bacaProfil(isi: Record<string, unknown>): IsianProfil | NextResponse {
   if (nip && !/^[0-9][0-9 .\-/]*$/.test(nip)) return gagal(400, "Format NIP tidak dikenal.");
   if (nbm && !/^[0-9][0-9 .\-/]*$/.test(nbm)) return gagal(400, "Format NBM tidak dikenal.");
   if (!ROLE_BOLEH_DIKELOLA.includes(role))
-    return gagal(403, "Bendahara hanya dapat mengelola akun Waka dan Staf/Guru. Akun Bendahara/Kepala Sekolah dikelola admin sistem.");
+    return gagal(403, "Admin hanya dapat mengelola akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah. Akun Admin baru dibuat lewat Supabase.");
   if (role === "waka" && (!bidang || !DAFTAR_BIDANG.includes(bidang)))
     return gagal(400, "Pengguna Waka wajib memilih bidang yang dipimpinnya.");
   return { nama, nip, nbm, role, bidang: role === "waka" ? bidang : null };
@@ -152,6 +164,8 @@ async function buat(siap: KlienSiap, isi: Record<string, unknown>) {
   if (profil.role === "waka" && profil.bidang
       && await cekWakaBidang(siap.admin, profil.bidang))
     return gagal(409, `Sudah ada Waka aktif bidang ${profil.bidang}. Nonaktifkan Waka lama terlebih dahulu.`);
+  if (await cekRoleTunggalAktif(siap.admin, profil.role))
+    return gagal(409, `Sudah ada ${profil.role === "bendahara" ? "Bendahara" : "Kepala Sekolah"} aktif. Nonaktifkan akun lama terlebih dahulu.`);
   const { data: akun, error: errorAkun } = await siap.admin.auth.admin.createUser({
     email: `${username}@muti-rab.local`,
     password: isi.kataSandiAwal,
@@ -188,8 +202,8 @@ async function ambilTarget(siap: KlienSiap, isi: Record<string, unknown>) {
 async function reset(siap: KlienSiap, isi: Record<string, unknown>) {
   const target = await ambilTarget(siap, isi);
   if (!target) return gagal(404, "Pengguna tidak ditemukan.");
-  if (ROLE_PRIVILEGED.includes(target.role))
-    return gagal(403, "Kata sandi Bendahara/Kepala Sekolah tidak dapat direset Bendahara. Gunakan Ganti Kata Sandi sendiri atau admin sistem.");
+  if (target.role === "admin")
+    return gagal(403, "Kata sandi Admin tidak direset dari halaman ini. Gunakan Ganti Kata Sandi sendiri.");
   if (!sandiKuat(isi.kataSandiBaru)) return gagal(400, PESAN_SANDI);
   if (!target.auth_user_id) return gagal(409, "Pengguna belum terhubung ke akun login.");
   const { error } = await siap.admin.auth.admin.updateUserById(target.auth_user_id, {
@@ -210,9 +224,9 @@ async function reset(siap: KlienSiap, isi: Record<string, unknown>) {
 async function gantiUsername(siap: KlienSiap, isi: Record<string, unknown>) {
   const target = await ambilTarget(siap, isi);
   if (!target) return gagal(404, "Pengguna tidak ditemukan.");
-  if (ROLE_PRIVILEGED.includes(target.role)
+  if (target.role === "admin"
       && target.id_pengguna !== siap.idPemanggil)
-    return gagal(403, "Username Bendahara/Kepala Sekolah lain tidak dapat diganti Bendahara.");
+    return gagal(403, "Username Admin lain tidak dapat diganti dari halaman ini.");
   const usernameBaru = normalisasiUsername(isi.usernameBaru);
   if (!usernameSah(usernameBaru)) return gagal(400, "Format username tidak sah.");
   const usernameLama = String(target.username).toLowerCase();
@@ -250,8 +264,8 @@ async function ubahProfil(siap: KlienSiap, isi: Record<string, unknown>) {
   const target = await ambilTarget(siap, isi);
   if (!target) return gagal(404, "Pengguna tidak ditemukan.");
   const diriSendiri = target.id_pengguna === siap.idPemanggil;
-  if (ROLE_PRIVILEGED.includes(target.role) && !diriSendiri)
-    return gagal(403, "Profil Bendahara/Kepala Sekolah lain tidak dapat diubah Bendahara.");
+  if (target.role === "admin" && !diriSendiri)
+    return gagal(403, "Profil Admin lain tidak dapat diubah dari halaman ini.");
   // Diri sendiri: hanya nama/NIP/NBM, role/bidang tetap.
   const profil = diriSendiri
     ? bacaProfil({ ...isi, role: "staf_guru", bidang: null })
@@ -266,6 +280,9 @@ async function ubahProfil(siap: KlienSiap, isi: Record<string, unknown>) {
   if (!diriSendiri && roleBaru === "waka" && bidangBaru && target.is_aktif
       && await cekWakaBidang(siap.admin, bidangBaru, target.id_pengguna))
     return gagal(409, `Sudah ada Waka aktif bidang ${bidangBaru}.`);
+  if (!diriSendiri && target.is_aktif
+      && await cekRoleTunggalAktif(siap.admin, roleBaru, target.id_pengguna))
+    return gagal(409, `Sudah ada ${roleBaru === "bendahara" ? "Bendahara" : "Kepala Sekolah"} aktif.`);
   const berubahAkses = roleBaru !== target.role || bidangBaru !== target.bidang;
   const { data: berubah, error } = await siap.admin.from("pengguna").update({
     nama: profil.nama, nip: profil.nip, nbm: profil.nbm,
@@ -286,12 +303,15 @@ async function ubahAktif(siap: KlienSiap, isi: Record<string, unknown>) {
   if (!target) return gagal(404, "Pengguna tidak ditemukan.");
   if (target.id_pengguna === siap.idPemanggil)
     return gagal(403, "Akun Anda sendiri tidak bisa dinonaktifkan.");
-  if (ROLE_PRIVILEGED.includes(target.role))
-    return gagal(403, "Bendahara/Kepala Sekolah tidak dapat dinonaktifkan Bendahara.");
+  if (target.role === "admin")
+    return gagal(403, "Akun Admin tidak dapat dinonaktifkan dari halaman ini.");
   const aktifBaru = !target.is_aktif;
   if (aktifBaru && target.role === "waka" && target.bidang
       && await cekWakaBidang(siap.admin, target.bidang, target.id_pengguna))
     return gagal(409, `Sudah ada Waka aktif bidang ${target.bidang}.`);
+  if (aktifBaru
+      && await cekRoleTunggalAktif(siap.admin, target.role, target.id_pengguna))
+    return gagal(409, `Sudah ada ${target.role === "bendahara" ? "Bendahara" : "Kepala Sekolah"} aktif.`);
   if (target.auth_user_id) {
     const { error } = await siap.admin.auth.admin.updateUserById(
       target.auth_user_id,

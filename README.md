@@ -38,7 +38,7 @@ Pagu Diajukan adalah jumlah subtotal semua kegiatan, dan pagu itu
 diajukan; **Kepala Sekolah memverifikasi pagu** semua
 bidang (Setujui Pagu / Minta Revisi dengan catatan), melihat semua
 anggaran, serta melihat dan mencetak laporan; **Bendahara hanya
-memantau**, mengelola pengguna, dan melihat rincian anggaran terpakai,
+memantau** dan melihat rincian anggaran terpakai,
 tidak menetapkan/mengedit pagu dan tidak memverifikasi apa pun. Status
 pagu: draft, diajukan, disetujui, revisi; pagu yang sedang diajukan
 bisa **ditarik kembali oleh Waka** (tombol Tarik Pengajuan Pagu,
@@ -96,13 +96,18 @@ lalu tabel `pengajuan_tambahan_pagu` dan `rincian_tambahan_pagu`
 diekspos di Data API (12 of 12) serta fungsi
 `putuskan_tambahan_pagu` dan `tarik_tambahan_pagu` diekspos di
 Exposed functions.
-**Kelola Pengguna membaca tabel `pengguna` asli**: Bendahara menambah
-pengguna baru (akun Supabase Auth + profil dibuatkan sekalian dengan
-kata sandi awal dari form), mengedit data pengguna termasuk
-mengganti username (email login ikut berubah, kata sandi dan
-riwayat tetap), mereset kata sandi, dan
-mengaktifkan/menonaktifkan akun; pengguna nonaktif ditolak
-login. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
+**Admin tersendiri mengelola pengguna** (revisi 22 Desember 2026,
+membutuhkan `Peran_Admin_Terpisah_MUTI-RAB.sql` / SQL 23): Admin
+menambah akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah (akun
+Supabase Auth + profil dibuatkan sekalian dengan kata sandi awal
+dari form), mengedit data pengguna termasuk mengganti username
+(email login ikut berubah, kata sandi dan riwayat tetap),
+mereset kata sandi, dan mengaktifkan/menonaktifkan akun; pengguna
+nonaktif ditolak login. Akun Admin pertama dibuat pemilik sistem
+di Supabase Authentication (`admin@muti-rab.local`) lalu profilnya
+dimasukkan dengan contoh INSERT di akhir SQL 23; akun Admin baru
+tidak bisa dibuat dari web. Bendahara tidak lagi mengelola
+pengguna, hanya monitoring anggaran, notifikasi, rekap, dan cetak. **Riwayat cetak laporan** (per pengajuan dan rekap) tercatat di
 tabel `laporan` setiap tombol Cetak dipakai, termasuk cetak oleh
 Kepala Sekolah.
 
@@ -128,7 +133,7 @@ memberi label jujur di halamannya.
   dashboard tujuan serta hak aksesnya (authorization). Halaman peran
   dijaga route guard: sesi harus valid, profil aktif, dan role cocok
   dengan rute, selain itu diarahkan kembali ke halaman login.
-- Kartu Notifikasi Terbaru di dashboard empat role hanya muncul
+- Kartu Notifikasi Terbaru di dashboard Bendahara, Waka, Staf/Guru, dan Kepala Sekolah hanya muncul
   bila ada notifikasi belum dibaca (maksimal 3, tombol Lihat Semua
   Notifikasi menuju halaman Notifikasi); bila semua sudah dibaca
   kartu hilang bersih dari dashboard dan arsipnya tetap di halaman
@@ -150,7 +155,7 @@ memberi label jujur di halamannya.
   Masuk/Total Terpakai/Sisa Anggaran berikon warna-warni tanpa
   Lihat rincian per kartu dan tanpa kartu Pengajuan Terverifikasi)
   dengan cetak PDF/Excel mengikuti
-  filter, Kelola Pengguna, Monitoring RAB (daftar RAB semua
+  filter, Monitoring RAB (daftar RAB semua
   bidang, filter cari/status/bidang/tahun, Lihat Rincian detail
   RAB, Cetak per RAB, Cetak Semua RAB dan Export Excel mengikuti
   filter). Terpakai per kebutuhan dihitung dari
@@ -158,8 +163,15 @@ memberi label jujur di halamannya.
   kebutuhan; item yang tidak cocok dialokasikan proporsional
   terhadap sisa anggaran kebutuhan, dan totalnya sama persis
   dengan total terpakai kegiatannya. Hanya monitoring,
-  kelola pengguna, rekap, dan cetak; tidak menetapkan pagu dan
-  tidak memverifikasi apa pun.
+  rekap, dan cetak; tidak menetapkan pagu, tidak memverifikasi
+  apa pun, dan tidak mengelola pengguna.
+- Admin: Dashboard (Total Pengguna, Pengguna Aktif, panel Kelola
+  Pengguna, catatan keamanan), Pengguna (tambah akun Bendahara,
+  Waka, Staf/Guru, Kepala Sekolah; edit termasuk ganti username;
+  reset kata sandi sementara wajib diganti saat login; aktif/
+  nonaktif tanpa menghapus riwayat). Admin hanya mengelola akun:
+  tidak menyusun pagu, tidak memverifikasi RAB, dan tidak mengubah
+  anggaran.
 - Waka: Dashboard (panel tiga kartu anggaran satu tombol Lihat
   Rincian Anggaran dan kartu Pengajuan Terverifikasi langsung ke
   Monitoring RAB bidangnya, sama seperti Bendahara; maksimal 3 notifikasi terbaru belum dibaca: RAB
@@ -428,7 +440,7 @@ muti-rab-frontend/
 - **Pengguna belum bisa disimpan**
   Jalankan skrip `Kebijakan_Penyelesaian_MUTI-RAB.sql` di SQL Editor
   Supabase, ekspos tabel `laporan` di Data API (6 of 6), dan pastikan
-  masuk sebagai Bendahara.
+  masuk sebagai Admin dan SQL 23 sudah dijalankan.
 - **Tambah pengguna / reset kata sandi: "kunci server belum dipasang"**
   Baris `SUPABASE_SERVICE_ROLE_KEY` di `.env.local` masih kosong.
   Salin secret key dari dashboard Supabase (Project Settings > API
@@ -443,9 +455,9 @@ muti-rab-frontend/
 
 ## Tahap Berikutnya
 
-Alur inti sistem sudah selesai: login empat peran, pagu, pengajuan,
+Alur inti sistem sudah selesai: login lima peran, pagu, pengajuan,
 verifikasi, Kelola Pengguna, dan riwayat cetak semuanya tersimpan di
-database. Berikutnya tinggal pengujian menyeluruh empat peran,
+database. Berikutnya tinggal pengujian menyeluruh lima peran,
 pengambilan screenshot implementasi untuk laporan KP, dan penyerahan
 kepemilikan project Supabase ke akun resmi sekolah setelah KP selesai
 (sekalian mengganti secret key-nya).

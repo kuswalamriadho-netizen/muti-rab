@@ -25,6 +25,7 @@ interface BarisRpc {
   dibaca_pada: string | null; created_at: string;
 }
 const PERAN_DARI_DB: Record<string, Role> = {
+  admin: "Admin",
   bendahara: "Bendahara", waka: "Waka", staf_guru: "Staf/Guru",
   kepala_sekolah: "Kepala Sekolah",
 };

@@ -11,7 +11,7 @@
 import type { Role } from "./types";
 
 /** Nilai role persis seperti tersimpan di tabel pengguna (database). */
-export type RoleDb = "bendahara" | "waka" | "staf_guru" | "kepala_sekolah";
+export type RoleDb = "admin" | "bendahara" | "waka" | "staf_guru" | "kepala_sekolah";
 
 /** Profil pengguna yang benar-benar login, dibaca dari tabel pengguna. */
 export interface ProfilLogin {
@@ -46,6 +46,8 @@ export function emailDariUsername(username: string): string {
 /** Role database -> label peran untuk tampilan. */
 export function peranDariRoleDb(role: RoleDb): Role {
   switch (role) {
+    case "admin":
+      return "Admin";
     case "bendahara":
       return "Bendahara";
     case "waka":
@@ -60,6 +62,8 @@ export function peranDariRoleDb(role: RoleDb): Role {
 /** Label peran tampilan -> role database (dipakai Kelola Pengguna). */
 export function roleDbDariPeran(peran: Role): RoleDb {
   switch (peran) {
+    case "Admin":
+      return "admin";
     case "Bendahara":
       return "bendahara";
     case "Waka":
@@ -74,6 +78,8 @@ export function roleDbDariPeran(peran: Role): RoleDb {
 /** Dashboard tujuan setelah login berhasil, mengikuti role profil. */
 export function tujuanDariRoleDb(role: RoleDb): string {
   switch (role) {
+    case "admin":
+      return "/admin";
     case "bendahara":
       return "/bendahara";
     case "waka":
@@ -105,9 +111,10 @@ export function inisialDariNama(nama: string): string {
   return (kata[0][0] + kata[1][0]).toUpperCase();
 }
 
-/** Memastikan nilai role dari database termasuk empat role yang dikenal. */
+/** Memastikan nilai role dari database termasuk lima role yang dikenal. */
 export function roleDbValid(nilai: unknown): nilai is RoleDb {
   return (
+    nilai === "admin" ||
     nilai === "bendahara" ||
     nilai === "waka" ||
     nilai === "staf_guru" ||

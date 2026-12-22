@@ -1,8 +1,8 @@
 // Kelola Pengguna asli dari Supabase (tahap penyelesaian sistem).
 //
-// Daftar pengguna dibaca dari tabel pengguna (RLS: Bendahara membaca
-// semua). Mengubah data profil dan aktif/nonaktif langsung ke tabel
-// itu (kebijakan pengguna_bendahara_ubah). Menambah pengguna baru,
+// Daftar pengguna dibaca dari tabel pengguna (RLS: Admin membaca
+// semua sesudah SQL 23). Semua perubahan profil, aktif/nonaktif,
+// menambah pengguna baru,
 // reset kata sandi, dan ganti username lewat API route server-side
 // /api/pengguna, karena
 // membuat akun Supabase Auth butuh secret key yang tidak boleh ada
@@ -118,7 +118,7 @@ async function panggilApiPengguna(
     if (!sesi.session) {
       return {
         berhasil: false,
-        pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Bendahara.",
+        pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Admin.",
       };
     }
     const jawaban = await fetch("/api/pengguna", {

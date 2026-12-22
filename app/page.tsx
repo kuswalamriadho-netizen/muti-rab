@@ -132,7 +132,7 @@ export default function HalamanLogin() {
                 <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya
               </label>
               <button type="button"
-                onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Bendahara sekolah untuk mereset kata sandi akun Anda, lalu login dengan kata sandi baru dari Bendahara.")}
+                onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Admin sistem untuk mereset kata sandi akun Anda, lalu login dengan kata sandi sementara dari Admin.")}
                 className="cursor-pointer font-bold text-[#0F766E] hover:underline">
                 Lupa kata sandi?
               </button>
@@ -156,7 +156,7 @@ export default function HalamanLogin() {
           </form>
 
           <p className="mt-4 text-center text-[13px] leading-5 text-[#5F7166]">
-            Akun dibuat oleh Bendahara. Hubungi Bendahara jika belum memiliki akun.
+            Akun dibuat oleh Admin. Hubungi Admin jika belum memiliki akun.
           </p>
 
         </div>

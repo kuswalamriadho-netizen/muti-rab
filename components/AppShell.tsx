@@ -38,11 +38,14 @@ type StatusAkses =
   | { status: "diizinkan"; profil: ProfilLogin };
 
 export const MENU_PERAN: Record<Role, MenuItem[]> = {
+  Admin: [
+    { label: "Dashboard", href: "/admin", ikon: "dashboard" },
+    { label: "Pengguna", href: "/admin/pengguna", ikon: "users" },
+  ],
   Bendahara: [
     { label: "Dashboard", href: "/bendahara", ikon: "dashboard" },
     { label: "Rincian Anggaran", href: "/bendahara/pagu", ikon: "wallet" },
     { label: "Notifikasi", href: "/bendahara/notifikasi", ikon: "bell" },
-    { label: "Pengguna", href: "/bendahara/pengguna", ikon: "users" },
     { label: "Monitoring RAB", href: "/bendahara/laporan", ikon: "file" },
   ],
   Waka: [
@@ -330,6 +333,7 @@ export default function AppShell({
                 </span>
               ) : null}
             </span>
+            {hrefNotifikasi ? (
             <span className="relative">
               <button type="button" suppressHydrationWarning aria-label="Notifikasi"
                 onClick={bukaNotifikasi}
@@ -342,6 +346,7 @@ export default function AppShell({
                 ) : null}
               </button>
             </span>
+            ) : null}
             <span className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
               {pengguna.inisial}
             </span>
