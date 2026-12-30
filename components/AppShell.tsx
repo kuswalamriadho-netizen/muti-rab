@@ -33,6 +33,39 @@ export interface MenuItem {
   aktifUntuk?: string[];
 }
 
+/** Navigasi bawah HP: 4-5 menu utama label pendek; sisanya di Lainnya. */
+const MENU_BAWAH: Record<Role, { label: string; href: string; ikon: NamaIkon; aktifUntuk?: string[] }[]> = {
+  Admin: [
+    { label: "Beranda", href: "/admin", ikon: "home" },
+    { label: "Pengguna", href: "/admin/pengguna", ikon: "users" },
+    { label: "Sandi", href: "/ganti-kata-sandi", ikon: "lock" },
+  ],
+  Bendahara: [
+    { label: "Beranda", href: "/bendahara", ikon: "home" },
+    { label: "Rincian", href: "/bendahara/pagu", ikon: "wallet" },
+    { label: "Notif", href: "/bendahara/notifikasi", ikon: "bell" },
+    { label: "Monitor", href: "/bendahara/laporan", ikon: "file" },
+  ],
+  Waka: [
+    { label: "Beranda", href: "/waka", ikon: "home" },
+    { label: "Rencana", href: "/waka/pagu", ikon: "wallet" },
+    { label: "Verifikasi", href: "/waka/anggaran", ikon: "folder", aktifUntuk: ["/waka/verifikasi"] },
+    { label: "Rincian", href: "/waka/rincian-anggaran", ikon: "chart" },
+  ],
+  "Staf/Guru": [
+    { label: "Beranda", href: "/staf", ikon: "home" },
+    { label: "Pengajuan", href: "/staf/anggaran", ikon: "folder", aktifUntuk: ["/staf/buat"] },
+    { label: "Notif", href: "/staf/notifikasi", ikon: "bell" },
+    { label: "Laporan", href: "/staf/laporan", ikon: "file" },
+  ],
+  "Kepala Sekolah": [
+    { label: "Beranda", href: "/kepala-sekolah", ikon: "home" },
+    { label: "Verif. Pagu", href: "/kepala-sekolah/pagu", ikon: "shield-check" },
+    { label: "Rincian", href: "/kepala-sekolah/anggaran", ikon: "wallet" },
+    { label: "Monitor", href: "/kepala-sekolah/laporan", ikon: "file" },
+  ],
+};
+
 type StatusAkses =
   | { status: "memeriksa" }
   | { status: "keluar" }
@@ -315,61 +348,50 @@ export default function AppShell({
       </aside>
 
       {menuTerbuka && (
-        <div className="no-print fixed inset-0 z-40 md:hidden">
-          <button type="button" suppressHydrationWarning aria-label="Tutup menu navigasi"
-            onClick={() => tutupMenuMobile(true)}
-            className="absolute inset-0 bg-black/45" />
-          <aside id="menu-mobile" role="dialog" aria-modal="true" aria-label="Navigasi utama"
-            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-[#06392B] text-white shadow-2xl">
-            <div className="flex items-center justify-between gap-3 px-5 pb-5 pt-6">
-              <div className="flex items-center gap-3">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white p-1.5">
-                  <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
-                    width={40} height={40} className="h-full w-full object-contain" loading="eager" />
-                </span>
-                <span>
-                  <span className="block text-base font-extrabold tracking-wide">MUTI-RAB</span>
-                  <span className="block text-[10px] leading-4 text-white/75">Menu {peran}</span>
+        <div className="modal-layar no-print fixed inset-0 z-40 flex items-end justify-center bg-black/45 md:hidden">
+          <button type="button" suppressHydrationWarning aria-label="Tutup menu Lainnya"
+            onClick={() => tutupMenuMobile(true)} className="absolute inset-0" />
+          <div id="menu-mobile" role="dialog" aria-modal="true" aria-label="Menu Lainnya"
+            className="relative w-full bg-white p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">{pengguna.inisial}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-extrabold text-[#0F2E24]">{pengguna.nama}</span>
+                  <span className="block text-xs font-semibold text-[#5F7166]">{pengguna.labelPeran}</span>
                 </span>
               </div>
               <button type="button" ref={refTutupMenu} suppressHydrationWarning aria-label="Tutup menu"
                 onClick={() => tutupMenuMobile(true)}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white/80 hover:bg-white/10 hover:text-white">
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0B6B4F] hover:bg-[#EEF5F0]">
                 <Ikon nama="x" />
               </button>
             </div>
-            <div className="mx-5 border-t border-white/20" />
-            <nav aria-label="Navigasi utama" className="flex-1 space-y-1.5 overflow-y-auto px-4 py-5">
-              {menu.map((m) => (
+            <nav aria-label="Menu lainnya" className="grid gap-1">
+              {menu.filter((m) => !MENU_BAWAH[peran].some((b) => b.href === m.href)).map((m) => (
                 <Link key={m.href} href={m.href} onClick={() => setMenuTerbuka(false)}
                   aria-current={menuAktif(m) ? "page" : undefined}
-                  className={`flex min-h-[44px] items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                    menuAktif(m)
-                      ? "bg-white font-bold text-[#06392B]"
-                      : "text-white/85 hover:bg-white/10 hover:text-white"
-                  }`}>
+                  className={`flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold ${menuAktif(m) ? "bg-[#E6F4EC] text-[#06392B]" : "text-[#0F2E24] hover:bg-[#EEF5F0]"}`}>
                   <Ikon nama={m.ikon} /> {m.label}
+                  {m.label === "Notifikasi" && belumDibaca > 0 ? (
+                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">{belumDibaca}</span>
+                  ) : null}
                 </Link>
               ))}
-            </nav>
-            <div className="px-4 pb-6">
+              {peran !== "Admin" ? (
               <Link href="/ganti-kata-sandi" onClick={() => setMenuTerbuka(false)}
                 aria-current={pathname === "/ganti-kata-sandi" ? "page" : undefined}
-                className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold transition ${
-                  pathname === "/ganti-kata-sandi"
-                    ? "bg-white font-bold text-[#06392B]"
-                    : "text-white/85 hover:bg-white/10 hover:text-white"}`}>
+                className={`flex min-h-[52px] items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold ${pathname === "/ganti-kata-sandi" ? "bg-[#E6F4EC] text-[#06392B]" : "text-[#0F2E24] hover:bg-[#EEF5F0]"}`}>
                 <Ikon nama="lock" /> Ganti Kata Sandi
               </Link>
+              ) : null}
               <button type="button" suppressHydrationWarning onClick={() => void keluar()}
-                className="flex min-h-[44px] w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-semibold text-white/85 transition hover:bg-white/10 hover:text-white">
+                className="flex min-h-[52px] w-full items-center gap-3 rounded-xl px-4 py-3 text-left text-sm font-bold text-[#B91C1C] hover:bg-[#FEF2F2]">
                 <Ikon nama="logout" /> Keluar
               </button>
-              <p className="mt-4 px-4 text-[11px] leading-4 text-white/55">
-                Jago Skill, Unggul Prestasi, Berakhlak Mulia
-              </p>
-            </div>
-          </aside>
+            </nav>
+            <p className="mt-3 px-4 text-[11px] leading-4 text-[#5F7166]">Jago Skill, Unggul Prestasi, Berakhlak Mulia</p>
+          </div>
         </div>
       )}
 
@@ -377,15 +399,13 @@ export default function AppShell({
       <div className="md:pl-[232px] lg:pl-[268px] print:pl-0">
         <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" ref={refTombolMenu} suppressHydrationWarning aria-label="Buka menu navigasi"
-              aria-expanded={menuTerbuka} aria-controls="menu-mobile"
-              onClick={() => setMenuTerbuka(true)}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#DCE8DF] text-[#0B6B4F] hover:bg-[#EEF5F0] md:hidden">
-              <Ikon nama="menu" />
-            </button>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EEF5F0] p-1 md:hidden">
+              <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
+                width={36} height={36} className="h-full w-full object-contain" loading="eager" />
+            </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[18px] font-extrabold leading-7 text-[#0F2E24] sm:text-[28px] sm:leading-9">{judul}</h1>
-              <p className="truncate text-[13px] text-[#5F7166]">{breadcrumb}</p>
+              <h1 className="truncate text-[17px] font-extrabold leading-6 text-[#0F2E24] sm:text-[28px] sm:leading-9">{judul}</h1>
+              <p className="truncate text-xs text-[#5F7166] sm:text-[13px]"><span className="md:hidden">{pengguna.labelPeran}</span><span className="hidden md:inline">{breadcrumb}</span></p>
             </div>
           </div>
           <div className="no-print flex shrink-0 items-center gap-2 sm:gap-3">
@@ -438,8 +458,45 @@ export default function AppShell({
             </span>
           </div>
         </header>
+        <nav aria-label="Navigasi bawah"
+          className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-[#DCE8DF] bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          <div className="mx-auto grid max-w-[560px]" style={{ gridTemplateColumns: `repeat(${MENU_BAWAH[peran].length + 1}, minmax(0,1fr))` }}>
+            {MENU_BAWAH[peran].map((m) => {
+              const aktif = m.href === MENU_BAWAH[peran][0].href
+                ? pathname === m.href
+                : pathname.startsWith(m.href) || (m.aktifUntuk?.some((h) => pathname.startsWith(h)) ?? false);
+              return (
+                <Link key={m.href} href={m.href} aria-current={aktif ? "page" : undefined}
+                  className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold ${aktif ? "text-[#0B6B4F]" : "text-[#5F7166]"}`}>
+                  <span className={`flex h-8 w-12 items-center justify-center rounded-full ${aktif ? "bg-[#E6F4EC]" : ""}`}>
+                    <Ikon nama={m.ikon} className="h-[22px] w-[22px]" />
+                  </span>
+                  {m.label}
+                  {m.label === "Notif" && belumDibaca > 0 ? (
+                    <span aria-label={`${belumDibaca} notifikasi belum dibaca`} className="absolute right-[18%] top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">{belumDibaca}</span>
+                  ) : null}
+                </Link>
+              );
+            })}
+            {peran === "Admin" ? (
+              <button type="button" suppressHydrationWarning onClick={() => void keluar()}
+                className="flex min-h-[64px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold text-[#B91C1C]">
+                <span className="flex h-8 w-12 items-center justify-center rounded-full"><Ikon nama="logout" className="h-[22px] w-[22px]" /></span>
+                Keluar
+              </button>
+            ) : (
+              <button type="button" ref={refTombolMenu} suppressHydrationWarning
+                aria-expanded={menuTerbuka} aria-controls="menu-mobile"
+                onClick={() => setMenuTerbuka(true)}
+                className={`flex min-h-[64px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold ${menuTerbuka ? "text-[#0B6B4F]" : "text-[#5F7166]"}`}>
+                <span className={`flex h-8 w-12 items-center justify-center rounded-full ${menuTerbuka ? "bg-[#E6F4EC]" : ""}`}><Ikon nama="dots" className="h-[22px] w-[22px]" /></span>
+                Lainnya
+              </button>
+            )}
+          </div>
+        </nav>
         <main id="konten-utama" tabIndex={-1}
-          className="mx-auto max-w-[1240px] space-y-6 p-4 outline-none sm:p-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
+          className="mx-auto max-w-[1240px] space-y-4 p-4 pb-28 outline-none sm:space-y-6 sm:p-6 md:pb-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
       </div>
     </div>
   );

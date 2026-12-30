@@ -73,6 +73,107 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
   html { scroll-behavior: auto !important; }
 }
 
+
+/* ===== Perapian HP (disetujui Riadho 30 Des 2026) =====
+   Hanya layar <768px; desktop/laptop dan hasil cetak tidak berubah.
+   Pola sama semua peran: kartu ringkasan 2 kolom, tabel menjadi
+   kartu per baris berlabel, modal menjadi lembar bawah, filter
+   chip gulir, tombol aksi besar dan terpisah aman. */
+@media screen and (max-width: 767px) {
+  body { overflow-x: clip; }
+  main { overflow-x: clip; }
+  main img, main svg { max-width: 100%; }
+
+  /* Tabel layar -> kartu per baris. Label kolom dipasang Tabel
+     (components/ui.tsx) sebagai data-label pada tiap sel. */
+  .tabel-bungkus { overflow: visible; border: none; border-radius: 0; }
+  .tabel-layar { display: block; width: 100%; min-width: 0 !important; }
+  .tabel-layar caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabel-layar thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabel-layar tbody { display: block; }
+  .tabel-layar tbody tr {
+    display: block; margin-bottom: 12px; padding: 6px 14px;
+    border: 1px solid #dce8df; border-radius: 16px; background: #ffffff;
+    box-shadow: 0 2px 10px rgba(6,57,43,0.05);
+  }
+  .tabel-layar tbody tr:last-child { margin-bottom: 0; }
+  .tabel-layar tbody td {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 8px 0 !important; text-align: right;
+    border-bottom: 1px solid #eef5f0; overflow-wrap: anywhere;
+    min-width: 0 !important; max-width: none !important;
+    white-space: normal !important; position: static !important;
+    box-shadow: none !important;
+  }
+  .tabel-layar tbody td:last-child { border-bottom: none; }
+  .tabel-layar tbody td::before {
+    content: attr(data-label); flex: 0 0 auto; max-width: 42%;
+    text-align: left; font-size: 12px; font-weight: 700; color: #5f7166;
+  }
+  .tabel-layar tbody td[data-label=""]::before,
+  .tabel-layar tbody td:not([data-label])::before { content: none; }
+  .tabel-layar tbody td[colspan] { justify-content: center; text-align: center; }
+  .tabel-layar tbody td[colspan]::before { content: none; }
+  /* Sel Aksi: tombol besar berdampingan, tidak saling menekan. */
+  .tabel-layar tbody td[data-label="Aksi"] {
+    flex-wrap: wrap; justify-content: stretch; gap: 8px; padding-top: 12px !important;
+  }
+  .tabel-layar tbody td[data-label="Aksi"]::before { content: none; }
+  .tabel-layar tbody td[data-label="Aksi"] > * { flex: 1 1 40%; }
+  .tabel-layar tbody td[data-label="Aksi"] button,
+  .tabel-layar tbody td[data-label="Aksi"] a {
+    width: 100%; min-height: 46px; justify-content: center; text-align: center;
+  }
+  .tabel-layar td button, .tabel-layar td a { min-height: 44px; }
+
+  /* Modal/detail/konfirmasi -> lembar bawah yang bisa digulir. */
+  .modal-layar { align-items: flex-end !important; padding: 0 !important; }
+  .modal-layar > div {
+    width: 100% !important; max-width: none !important;
+    max-height: 92dvh !important; overflow-y: auto;
+    border-radius: 24px 24px 0 0 !important;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom)) !important;
+  }
+  dialog { margin: auto auto 0; width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; border-radius: 24px 24px 0 0; }
+  dialog .tombol-dialog { flex-direction: column-reverse; }
+  dialog .tombol-dialog button { width: 100%; min-height: 48px; }
+
+  /* Filter: chip gulir mendatar + isian tetap satu kolom rapi. */
+  .filter-chip { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding-bottom: 4px; scrollbar-width: none; }
+  .filter-chip::-webkit-scrollbar { display: none; }
+  .filter-chip > * { flex: 0 0 auto; }
+  .chip-filter {
+    display: inline-flex; min-height: 42px; align-items: center; gap: 6px;
+    border-radius: 999px; border: 1px solid #dce8df; background: #ffffff;
+    padding: 8px 16px; font-size: 13px; font-weight: 700; color: #0f2e24;
+    white-space: nowrap;
+  }
+  .chip-filter[aria-pressed="true"], .chip-filter.aktif {
+    background: #0b6b4f; border-color: #0b6b4f; color: #ffffff;
+  }
+
+  /* Form: satu kolom, item menjadi kartu, total menempel di atas
+     navigasi bawah (kelas dipakai halaman form). */
+  .bilah-total-form {
+    position: sticky; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 15;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border: 1px solid #dce8df; border-radius: 18px; background: #ffffff;
+    padding: 12px 14px; box-shadow: 0 10px 28px rgba(6,57,43,0.16);
+  }
+  .bilah-total-form button, .bilah-total-form a { min-height: 48px; flex: 0 0 auto; }
+
+  /* Keputusan verifikasi: Setujui lebar penuh, Revisi/Tolak
+     berdampingan dengan jarak aman (kelas dipakai halaman verifikasi). */
+  .keputusan-verifikasi { display: grid; gap: 10px; }
+  .keputusan-verifikasi > button { width: 100%; min-height: 50px; }
+  .keputusan-verifikasi .pasangan-keputusan { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* Pratinjau cetak di HP: gulir terkendali, lembar A4 tidak
+     memaksa halaman melebar; hasil cetak/PDF tidak diubah. */
+  .pratinjau-cetak { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .pratinjau-cetak .lembar-laporan { min-width: 640px; }
+}
+
 /* Cetak laporan: A4 bersih, tanpa sidebar/header/filter/tombol.
    Margin halaman 0 supaya Chrome tidak mencetak header/footer bawaannya
    (tanggal, judul, URL, nomor halaman); jarak kertas dari padding lembar.

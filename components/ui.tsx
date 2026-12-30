@@ -4,7 +4,7 @@
 // dan dialog konfirmasi. Client component karena DialogKonfirmasi
 // memakai <dialog> bawaan browser (fokus, Escape, dan backdrop).
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Ikon, WARNA_IKON, type NamaIkon } from "./icons";
 import type { StatusPagu, StatusRAB } from "@/lib/types";
@@ -67,22 +67,22 @@ export function KartuRingkasan({
         : "text-[16px] leading-5";
   const bisaKlik = Boolean(href || onClick);
   const isi = (
-    <div className="flex items-start justify-between gap-3">
+    <div className="flex items-start justify-between gap-2 sm:gap-3">
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-[#5F7166]">{label}</p>
-        <p className={`mt-2 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] ${ukuranNilai}`}>{nilai}</p>
+        <p className="text-xs font-semibold leading-4 text-[#5F7166] sm:text-[13px]">{label}</p>
+        <p className={`mt-1.5 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] sm:mt-2 ${ukuranNilai}`}>{nilai}</p>
         {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
         {bisaKlik ? (
           <p className={`mt-1.5 text-[13px] font-bold ${sorotanUngu ? "text-[#7C3AED]" : "text-[#0B6B4F]"}`}>{teksKlik}</p>
         ) : null}
       </div>
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white"
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white sm:h-11 sm:w-11"
         style={{ backgroundColor: WARNA_IKON[indeksWarna % WARNA_IKON.length] }}>
         <Ikon nama={ikon} />
       </span>
     </div>
   );
-  const kelasKartu = `block w-full min-w-0 rounded-[18px] border bg-white p-4 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] sm:p-6 ${
+  const kelasKartu = `block w-full min-w-0 rounded-[18px] border bg-white p-3.5 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] sm:p-6 ${
     sorotanUngu ? "border-2 border-[#8B5CF6]"
       : aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
   } ${bisaKlik ? `cursor-pointer transition motion-safe:hover:-translate-y-0.5 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
@@ -122,18 +122,18 @@ export function PanelDashboardAnggaran({
     { label: `Sisa Anggaran • ${persenSisa}`, nilai: sisaAnggaran, warna: "#F59E0B" },
   ];
   return (
-    <div className="grid items-stretch gap-5 xl:grid-cols-4">
+    <div className="grid items-stretch gap-3 sm:gap-5 xl:grid-cols-4">
       <div className="rounded-[18px] border-2 border-[#0B6B4F] bg-[#F7FBF8] p-4 shadow-[0_2px_10px_rgba(6,57,43,0.05)] xl:col-span-3">
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-2 sm:gap-4 sm:grid-cols-3">
           {kartu.map((k) => (
             <div key={k.label}
-              className="rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3.5">
-              <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
+              className="flex items-center justify-between gap-3 rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3 sm:block sm:py-3.5">
+              <p className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#5F7166]">
                 <span className="h-3 w-3 shrink-0 rounded-full"
                   style={{ backgroundColor: k.warna }} />
                 {k.label}
               </p>
-              <p className="mt-1 whitespace-nowrap text-base font-extrabold tabular-nums text-[#06392B] sm:text-lg">
+              <p className="whitespace-nowrap text-right text-[15px] font-extrabold tabular-nums text-[#06392B] sm:mt-1 sm:text-left sm:text-lg">
                 {k.nilai}
               </p>
             </div>
@@ -145,7 +145,7 @@ export function PanelDashboardAnggaran({
         </Link>
       </div>
       <Link href={hrefMonitoringRAB}
-        className="flex flex-col rounded-[18px] border-2 border-[#7C3AED] bg-white px-4 py-3.5 shadow-[0_2px_10px_rgba(6,57,43,0.05)] transition motion-safe:hover:-translate-y-0.5 hover:border-[#6D28D9] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2">
+        className="flex flex-row items-center justify-between gap-3 rounded-[18px] border-2 border-[#7C3AED] bg-white px-4 py-3.5 sm:flex-col sm:items-stretch sm:justify-start shadow-[0_2px_10px_rgba(6,57,43,0.05)] transition motion-safe:hover:-translate-y-0.5 hover:border-[#6D28D9] hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] focus-visible:ring-offset-2">
         <p className="flex items-center gap-2 text-[13px] font-bold text-[#5F7166]">
           <span className="h-3 w-3 shrink-0 rounded-full bg-[#7C3AED]" />
           Pengajuan Terverifikasi
@@ -153,7 +153,7 @@ export function PanelDashboardAnggaran({
         <p className="mt-1 whitespace-nowrap text-base font-extrabold tabular-nums text-[#06392B] sm:text-lg">
           {jumlahTerverifikasi} pengajuan
         </p>
-        <span className="mt-4 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white xl:mt-auto">
+        <span className="mt-4 hidden min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-bold text-white sm:flex xl:mt-auto">
           Buka Monitoring RAB ›
         </span>
       </Link>
@@ -238,10 +238,23 @@ export function Tabel({ kolom, children, caption, aksiMenempel = false }: {
   aksiMenempel?: boolean;
 }) {
   const keterangan = caption ?? `Tabel data dengan kolom ${kolom.join(", ")}`;
+  const refTabel = useRef<HTMLTableElement>(null);
+  // Di HP tabel menjadi kartu per baris (globals.css); label kolom
+  // dipasang ke tiap sel agar angka tetap jelas maksudnya.
+  useEffect(() => {
+    const tabel = refTabel.current;
+    if (!tabel) return;
+    tabel.querySelectorAll("tbody tr").forEach((baris) => {
+      baris.querySelectorAll(":scope > td").forEach((sel, i) => {
+        if (sel.hasAttribute("colspan")) sel.setAttribute("data-label", "");
+        else sel.setAttribute("data-label", kolom[i] ?? "");
+      });
+    });
+  });
   return (
     <div className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]"
-      tabIndex={0} role="region" aria-label={`${keterangan}. Geser mendatar bila tabel lebih lebar dari layar.`}>
-      <table className="tabel-data w-full min-w-[720px] border-collapse text-sm">
+      tabIndex={0} role="region" aria-label={keterangan}>
+      <table ref={refTabel} className="tabel-data tabel-layar w-full min-w-[720px] border-collapse text-sm">
         <caption className="sr-only">{keterangan}</caption>
         <thead>
           <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
@@ -358,7 +371,7 @@ export function DialogKonfirmasi({
       <div className="p-5 sm:p-6">
         <h2 id={idJudul} className="text-lg font-extrabold text-[#0F2E24]">{judul}</h2>
         <p id={idPesan} className="mt-2 break-words text-sm leading-6 text-[#5F7166]">{pesan}</p>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <div className="tombol-dialog mt-5 flex flex-wrap justify-end gap-2">
           <button type="button" ref={refBatal} onClick={onBatal} disabled={sibuk}
             className={kelasTombolKedua}>{labelBatal}</button>
           <button type="button" onClick={onKonfirmasi} disabled={sibuk}
@@ -370,5 +383,55 @@ export function DialogKonfirmasi({
         </div>
       </div>
     </dialog>
+  );
+}
+
+
+/** Chip filter gulir mendatar untuk HP; di desktop tampil sama. */
+export function ChipFilter({ label, aktif, onClick }: {
+  label: string; aktif: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" aria-pressed={aktif} onClick={onClick}
+      className={`chip-filter ${aktif ? "aktif" : ""} hidden max-md:inline-flex`}>
+      {label}
+    </button>
+  );
+}
+
+/**
+ * Filter halaman data: di desktop isian tampil seperti semula;
+ * di HP isian masuk lembar bawah lewat tombol Filter, agar daftar
+ * langsung terlihat. Isian yang sama dipakai dua-duanya.
+ */
+export function FilterLembar({ children, labelTombol = "Filter" }: {
+  children: ReactNode; labelTombol?: string;
+}) {
+  const [terbuka, setTerbuka] = useState(false);
+  return (
+    <>
+      <div className="hidden flex-wrap items-end gap-3 md:flex">{children}</div>
+      <button type="button" onClick={() => setTerbuka(true)}
+        className="chip-filter md:hidden" aria-haspopup="dialog">
+        {labelTombol} ⚙
+      </button>
+      {terbuka ? (
+        <div className="modal-layar fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:hidden"
+          role="dialog" aria-modal="true" aria-label={labelTombol}
+          onClick={() => setTerbuka(false)}>
+          <div className="w-full bg-white p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-[#0F2E24]">{labelTombol}</h2>
+              <button type="button" onClick={() => setTerbuka(false)}
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-[#0B6B4F] hover:bg-[#EEF5F0]"
+                aria-label="Tutup filter"><Ikon nama="x" /></button>
+            </div>
+            <div className="grid gap-3">{children}</div>
+            <button type="button" onClick={() => setTerbuka(false)}
+              className={`${kelasTombolUtama} mt-5 w-full`}>Terapkan Filter</button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

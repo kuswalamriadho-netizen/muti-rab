@@ -28,6 +28,8 @@ const paths: Record<string, string> = {
   back: "M15 5l-7 7 7 7",
   clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
   note: "M6 3h9l4 4v14H6zM15 3v4h4M12 11v6M9 14h6",
+  home: "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5",
+  dots: "M5 12h.01M12 12h.01M19 12h.01",
   cap: "M12 5 2.5 9.5 12 14l9.5-4.5zM6.5 11.5V16c0 1.7 2.5 3 5.5 3s5.5-1.3 5.5-3v-4.5M21.5 9.5V15",
 };
 
