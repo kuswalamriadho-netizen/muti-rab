@@ -58,12 +58,19 @@ export default function HalamanLogin() {
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
-              width={52} height={52} className="h-[52px] w-[52px] object-contain" priority />
-            <p className="text-[13px] font-extrabold leading-5 text-[#06392B]">
-              SMK MUHAMMADIYAH 3<br />TERPADU PEKANBARU
-            </p>
+              width={52} height={52} className="h-[52px] w-[52px] shrink-0 object-contain" priority />
+            <div>
+              <p className="text-[15px] font-extrabold leading-5 text-[#06392B] sm:text-[13px]">
+                <span className="block whitespace-nowrap">SMK MUHAMMADIYAH 3</span>
+                <span className="block whitespace-nowrap">TERPADU PEKANBARU</span>
+              </p>
+              {/* Slogan layar kecil: satu baris di bawah nama sekolah */}
+              <p className="mt-0.5 whitespace-nowrap font-[family-name:var(--font-handwritten)] text-[clamp(13px,4.2vw,16px)] font-bold leading-5 text-[#0F766E] sm:hidden">
+                Jago Skill, Unggul Prestasi, Berakhlak Mulia
+              </p>
+            </div>
           </div>
-          <p className="pl-2 text-right font-[family-name:var(--font-handwritten)] text-[17px] font-bold leading-5 text-[#0F766E]">
+          <p className="hidden pl-2 text-right font-[family-name:var(--font-handwritten)] text-[17px] font-bold leading-5 text-[#0F766E] sm:block">
             Jago Skill, Unggul Prestasi,<br />Berakhlak Mulia
           </p>
         </div>
