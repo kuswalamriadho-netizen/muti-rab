@@ -3,9 +3,11 @@ import { tahunAnggaranPada } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
 import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import {
-  emailDariUsername, iatDariToken, peranDariRoleDb, roleDbDariPeran,
-  roleDbValid, sesiPerluDisegarkan, siaranKeluarBerlaku, tokenPerluDisegarkan,
-  tujuanDariRoleDb,
+  emailDariUsername, iatDariToken, identitasDariToken,
+  penghapusanSesiBoleh, penulisanSesiBoleh, peranDariRoleDb,
+  roleDbDariPeran, roleDbValid, sesiPerluDisegarkan, sesiSama,
+  siaranKeluarBerlaku, siaranKeluarUntukSesiIni,
+  siaranSesiBaruDiterapkan, tokenPerluDisegarkan, tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import {
   namaFileExcelRincianAnggaran, tanggalExcel, teksExcelAman,
@@ -30,6 +32,60 @@ describe("siaran keluar antar-tab", () => {
     expect(siaranKeluarBerlaku(2000, 2000)).toBe(true);
     expect(siaranKeluarBerlaku(undefined, 2000)).toBe(false);
     expect(siaranKeluarBerlaku(1000, undefined)).toBe(true);
+  });
+});
+describe("ganti akun tidak membunuh sesi baru", () => {
+  const token = (sub: string, sessionId: string, iat: number) =>
+    `x.${Buffer.from(JSON.stringify({
+      sub, session_id: sessionId, iat, exp: iat + 3600,
+    })).toString("base64url")}.y`;
+  const lama = identitasDariToken(token("user-lama", "sesi-lama", 1000));
+  const baru = identitasDariToken(token("user-baru", "sesi-baru", 2000));
+  const lamaDisegarkan =
+    identitasDariToken(token("user-lama", "sesi-lama", 3000));
+
+  it("identitas sesi terbaca dari klaim token", () => {
+    expect(lama).toEqual({
+      userId: "user-lama", sessionId: "sesi-lama",
+      iat: 1000, expiresAt: 4600,
+    });
+    expect(identitasDariToken("bukan-token").userId).toBeNull();
+    expect(sesiSama(lama, lamaDisegarkan)).toBe(true);
+    expect(sesiSama(lama, baru)).toBe(false);
+  });
+
+  it("siaran keluar akun lama tidak berlaku untuk akun baru", () => {
+    // Token lama yang baru disegarkan kedaluwarsa lebih lambat
+    // daripada login baru; perbandingan expires_at saja akan
+    // salah membunuh login baru, identitas tidak.
+    expect(siaranKeluarBerlaku(6600, 5600)).toBe(true);
+    expect(siaranKeluarUntukSesiIni(lamaDisegarkan, baru)).toBe(false);
+    expect(siaranKeluarUntukSesiIni(lama, lamaDisegarkan)).toBe(true);
+    expect(siaranKeluarUntukSesiIni(lama, null)).toBe(true);
+  });
+
+  it("siaran sesi baru ganti akun diterapkan, siaran lama tidak", () => {
+    expect(siaranSesiBaruDiterapkan(baru, lama)).toBe(true);
+    expect(siaranSesiBaruDiterapkan(lama, baru)).toBe(false);
+    expect(siaranSesiBaruDiterapkan(baru, baru)).toBe(false);
+    expect(siaranSesiBaruDiterapkan(baru, null)).toBe(true);
+    const detikSama =
+      identitasDariToken(token("user-lain", "sesi-lain", 2000));
+    expect(siaranSesiBaruDiterapkan(detikSama, baru)).toBe(true);
+  });
+
+  it("penulisan refresh akun lama tidak menimpa login baru", () => {
+    expect(penulisanSesiBoleh(lama, baru)).toBe(false);
+    expect(penulisanSesiBoleh(baru, lama)).toBe(true);
+    expect(penulisanSesiBoleh(lamaDisegarkan, lama)).toBe(true);
+    expect(penulisanSesiBoleh(baru, null)).toBe(true);
+  });
+
+  it("penghapusan sesi berlaku hanya bila disengaja/kedaluwarsa", () => {
+    expect(penghapusanSesiBoleh(false, baru, 2500)).toBe(false);
+    expect(penghapusanSesiBoleh(true, baru, 2500)).toBe(true);
+    expect(penghapusanSesiBoleh(false, baru, 5600)).toBe(true);
+    expect(penghapusanSesiBoleh(false, null, 2500)).toBe(true);
   });
 });
 describe("format dan validasi", () => {

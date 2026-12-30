@@ -175,3 +175,120 @@ export function siaranKeluarBerlaku(
   if (!expiresPesan) return false;
   return expiresSendiri <= expiresPesan;
 }
+
+/**
+ * Identitas sesi dari klaim JWT (tanpa memverifikasi tanda tangan;
+ * verifikasi tetap dilakukan Supabase Auth dan database). Dipakai
+ * hanya untuk membedakan sesi lama dan sesi baru saat ganti akun,
+ * bukan untuk memberi izin.
+ */
+export interface IdentitasSesi {
+  userId: string | null;
+  sessionId: string | null;
+  iat: number | null;
+  expiresAt: number | null;
+}
+export function identitasDariToken(
+  token: string | null | undefined,
+): IdentitasSesi {
+  const kosong: IdentitasSesi = {
+    userId: null, sessionId: null, iat: null, expiresAt: null,
+  };
+  if (!token) return kosong;
+  try {
+    const bagian = token.split(".")[1];
+    if (!bagian) return kosong;
+    const json = atob(bagian.replace(/-/g, "+").replace(/_/g, "/"));
+    const klaim = JSON.parse(json) as {
+      sub?: unknown; session_id?: unknown; iat?: unknown; exp?: unknown;
+    };
+    return {
+      userId: typeof klaim.sub === "string" ? klaim.sub : null,
+      sessionId: typeof klaim.session_id === "string"
+        ? klaim.session_id : null,
+      iat: typeof klaim.iat === "number" ? klaim.iat : null,
+      expiresAt: typeof klaim.exp === "number" ? klaim.exp : null,
+    };
+  } catch {
+    return kosong;
+  }
+}
+
+/** Dua identitas menunjuk sesi login yang sama persis. */
+export function sesiSama(
+  a: IdentitasSesi | null | undefined,
+  b: IdentitasSesi | null | undefined,
+): boolean {
+  if (!a || !b) return false;
+  if (a.sessionId && b.sessionId) return a.sessionId === b.sessionId;
+  return Boolean(a.userId && b.userId && a.userId === b.userId
+    && a.iat && b.iat && a.iat === b.iat);
+}
+
+/**
+ * Siaran keluar hanya berlaku untuk sesi yang sama persis dengan
+ * sesi yang dikeluarkan. Membandingkan expires_at saja tidak cukup:
+ * token akun lama yang baru disegarkan dapat kedaluwarsa lebih
+ * lambat daripada token login akun baru, sehingga siaran keluar
+ * lama ikut membunuh login baru dan dashboard menampilkan 401.
+ */
+export function siaranKeluarUntukSesiIni(
+  pesan: IdentitasSesi | null | undefined,
+  sesiSendiri: IdentitasSesi | null | undefined,
+): boolean {
+  if (!sesiSendiri?.userId && !sesiSendiri?.sessionId) return true;
+  return sesiSama(pesan, sesiSendiri);
+}
+
+/**
+ * Siaran sesi baru (login/refresh tab lain) diterapkan bila belum
+ * ada sesi, atau sesinya berbeda dan tidak lebih lama dari sesi
+ * sekarang. Login ganti akun pada detik yang sama (iat sama)
+ * tetap diterapkan; siaran lama yang tertunda (iat lebih kecil)
+ * tidak boleh menimpa login yang lebih baru.
+ */
+export function siaranSesiBaruDiterapkan(
+  pesan: IdentitasSesi | null | undefined,
+  sesiSendiri: IdentitasSesi | null | undefined,
+): boolean {
+  if (!pesan?.userId && !pesan?.sessionId) return false;
+  if (!sesiSendiri?.userId && !sesiSendiri?.sessionId) return true;
+  if (sesiSama(pesan, sesiSendiri)) return false;
+  if (pesan.iat && sesiSendiri.iat) return pesan.iat >= sesiSendiri.iat;
+  return true;
+}
+
+/**
+ * Penulisan sesi ke storage ditolak bila isinya sesi berbeda yang
+ * lebih lama dari sesi tersimpan (hasil refresh akun lama yang
+ * selesai sesudah login akun baru). Sesi yang sama (refresh token
+ * berotasi) dan login baru (iat sama/lebih baru) tetap ditulis.
+ */
+export function penulisanSesiBoleh(
+  masuk: IdentitasSesi | null | undefined,
+  tersimpan: IdentitasSesi | null | undefined,
+): boolean {
+  if (!tersimpan?.userId && !tersimpan?.sessionId) return true;
+  if (!masuk?.userId && !masuk?.sessionId) return true;
+  if (sesiSama(masuk, tersimpan)) return true;
+  if (masuk.iat && tersimpan.iat) return masuk.iat >= tersimpan.iat;
+  return true;
+}
+
+/**
+ * Penghapusan sesi tersimpan hanya boleh bila disengaja (klik
+ * Keluar / pembersihan sesi tidak sah oleh guard) atau sesi
+ * tersimpan memang sudah kedaluwarsa. Pembersihan internal
+ * library sesudah refresh akun lama gagal tidak boleh menghapus
+ * sesi login akun baru yang masih berlaku; sesi yang dicabut
+ * tetap ditolak getUser()/sesi_saya_sah() di guard.
+ */
+export function penghapusanSesiBoleh(
+  disengaja: boolean,
+  tersimpan: IdentitasSesi | null | undefined,
+  sekarangDetik: number,
+): boolean {
+  if (disengaja) return true;
+  if (!tersimpan?.expiresAt) return true;
+  return tersimpan.expiresAt <= sekarangDetik;
+}

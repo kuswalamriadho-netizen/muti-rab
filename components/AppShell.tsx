@@ -135,8 +135,12 @@ export default function AppShell({
     });
     void periksa();
     const langganan = supabase?.auth.onAuthStateChange((kejadian) => {
-      if (kejadian === "SIGNED_OUT") setAkses({ status: "belum-masuk" });
-      else if (kejadian === "TOKEN_REFRESHED" || kejadian === "USER_UPDATED") {
+      // SIGNED_OUT dapat berasal dari sesi akun lama (tab lain /
+      // operasi lama yang baru selesai) sesudah login akun baru.
+      // Jangan langsung 401: periksa ulang sesi yang sekarang;
+      // hanya hasil "tidak-sah" dari pemeriksaan itu yang 401.
+      if (kejadian === "SIGNED_OUT" || kejadian === "SIGNED_IN"
+          || kejadian === "TOKEN_REFRESHED" || kejadian === "USER_UPDATED") {
         void periksa();
       }
     });

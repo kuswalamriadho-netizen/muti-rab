@@ -4,6 +4,10 @@
 // sesudah tab/browser ditutup. Bendera dibaca adapter pada tiap operasi.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  identitasDariToken, penghapusanSesiBoleh, penulisanSesiBoleh,
+  type IdentitasSesi,
+} from "./auth-logika";
 
 export const KUNCI_INGAT_SAYA = "muti-rab-ingat-saya";
 export function ingatSayaAktif(): boolean {
@@ -23,17 +27,70 @@ export function aturIngatSaya(ingat: boolean): void {
     }
   } catch { /* penyimpanan tidak tersedia */ }
 }
+
+// Penghapusan sesi yang disengaja (klik Keluar, atau guard
+// membersihkan sesi yang terbukti tidak sah) ditandai lebih dulu.
+// Tanpa tanda ini, pembersihan internal library sesudah operasi
+// akun lama gagal (refresh sesi lama, pemulihan sesi kedaluwarsa)
+// tidak boleh menghapus sesi login akun baru yang masih berlaku:
+// itulah yang membuat dashboard langsung 401 sesudah ganti akun.
+// Sesi yang dicabut/nonaktif tetap ditolak getUser() dan
+// sesi_saya_sah() di guard, jadi tanda ini tidak melemahkan
+// keamanan; ia hanya menentukan siapa yang boleh menghapus.
+let penghapusanDisengajaSampai = 0;
+export function tandaiPenghapusanSesiDisengaja(): void {
+  penghapusanDisengajaSampai = Date.now() + 30_000;
+}
+export function akhiriPenghapusanSesiDisengaja(): void {
+  penghapusanDisengajaSampai = 0;
+}
+function penghapusanDisengaja(): boolean {
+  return Date.now() < penghapusanDisengajaSampai;
+}
+
+/** Identitas sesi dari isi storage Supabase (JSON sesi), bila ada. */
+function identitasDariIsiStorage(
+  isi: string | null,
+): IdentitasSesi | null {
+  if (!isi) return null;
+  try {
+    const sesi = JSON.parse(isi) as { access_token?: unknown };
+    if (typeof sesi.access_token !== "string") return null;
+    return identitasDariToken(sesi.access_token);
+  } catch {
+    return null;
+  }
+}
+function kunciSesiUtama(kunci: string): boolean {
+  return kunci.startsWith("sb-") && kunci.endsWith("-auth-token");
+}
+
 const penyimpananSesi = {
   getItem(kunci: string): string | null {
     try {
-      // Baca keduanya: bendera global dapat berubah oleh login di
-      // tab lain; sesi tab ini tidak boleh tiba-tiba hilang.
-      return window.localStorage.getItem(kunci)
-        ?? window.sessionStorage.getItem(kunci);
+      // Storage utama mengikuti bendera ingat saya; storage lain
+      // hanya cadangan bila utama kosong (bendera global dapat
+      // berubah oleh login di tab lain). Membaca localStorage
+      // lebih dulu tanpa syarat membuat sesi akun lama yang
+      // persisten menutupi sesi akun baru di sessionStorage.
+      const utama = ingatSayaAktif()
+        ? window.localStorage : window.sessionStorage;
+      const cadangan = ingatSayaAktif()
+        ? window.sessionStorage : window.localStorage;
+      return utama.getItem(kunci) ?? cadangan.getItem(kunci);
     } catch { return null; }
   },
   setItem(kunci: string, nilai: string): void {
     try {
+      if (kunciSesiUtama(kunci)) {
+        const tersimpan = identitasDariIsiStorage(
+          window.localStorage.getItem(kunci)
+          ?? window.sessionStorage.getItem(kunci));
+        const masuk = identitasDariIsiStorage(nilai);
+        // Hasil refresh akun lama yang selesai sesudah login akun
+        // baru tidak boleh menimpa sesi baru di storage.
+        if (!penulisanSesiBoleh(masuk, tersimpan)) return;
+      }
       const tujuan = ingatSayaAktif()
         ? window.localStorage : window.sessionStorage;
       const lain = ingatSayaAktif()
@@ -44,11 +101,49 @@ const penyimpananSesi = {
   },
   removeItem(kunci: string): void {
     try {
+      if (kunciSesiUtama(kunci)) {
+        const isiLocal = window.localStorage.getItem(kunci);
+        const isiSession = window.sessionStorage.getItem(kunci);
+        const sekarang = Math.floor(Date.now() / 1000);
+        // Hapus per storage: sesi yang masih berlaku hanya dihapus
+        // bila disengaja; sesi kedaluwarsa boleh dibersihkan.
+        // Menghapus kedua storage tanpa syarat membuat signOut
+        // sesi lama di satu tab ikut menghapus login baru tab lain.
+        if (penghapusanSesiBoleh(penghapusanDisengaja(),
+          identitasDariIsiStorage(isiLocal), sekarang)) {
+          window.localStorage.removeItem(kunci);
+        }
+        if (penghapusanSesiBoleh(penghapusanDisengaja(),
+          identitasDariIsiStorage(isiSession), sekarang)) {
+          window.sessionStorage.removeItem(kunci);
+        }
+        return;
+      }
       window.localStorage.removeItem(kunci);
       window.sessionStorage.removeItem(kunci);
     } catch { /* abaikan */ }
   },
 };
+
+/**
+ * Identitas sesi yang tersimpan di storage, dibaca langsung tanpa
+ * getSession() supaya tidak memicu refresh token akun lama.
+ */
+export function bacaIdentitasSesiTersimpan(): IdentitasSesi | null {
+  try {
+    const urutan = ingatSayaAktif()
+      ? [window.localStorage, window.sessionStorage]
+      : [window.sessionStorage, window.localStorage];
+    for (const storage of urutan) {
+      for (const kunci of Object.keys(storage)) {
+        if (!kunciSesiUtama(kunci)) continue;
+        const identitas = identitasDariIsiStorage(storage.getItem(kunci));
+        if (identitas?.userId || identitas?.sessionId) return identitas;
+      }
+    }
+  } catch { /* storage tidak tersedia */ }
+  return null;
+}
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

@@ -14,15 +14,23 @@
 
 import {
   emailDariUsername,
+  identitasDariToken,
   peranDariRoleDb,
-  siaranKeluarBerlaku,
+  sesiSama,
+  siaranKeluarUntukSesiIni,
+  siaranSesiBaruDiterapkan,
   tokenPerluDisegarkan,
   roleDbValid,
   tujuanDariRoleDb,
+  type IdentitasSesi,
   type ProfilLogin,
 } from "./auth-logika";
 import { bersihCachePagu } from "./data-pagu";
-import { aturIngatSaya, ingatSayaAktif, supabase } from "./supabase";
+import {
+  akhiriPenghapusanSesiDisengaja, aturIngatSaya,
+  bacaIdentitasSesiTersimpan, ingatSayaAktif, supabase,
+  tandaiPenghapusanSesiDisengaja,
+} from "./supabase";
 import type { Role } from "./types";
 
 export type { ProfilLogin, RoleDb } from "./auth-logika";
@@ -40,9 +48,25 @@ const KUNCI_PROFIL = "muti-rab-profil-login";
 type PesanSesi =
   | { jenis: "sesi-baru"; accessToken: string; refreshToken: string;
       expiresAt: number }
-  | { jenis: "keluar"; expiresAt?: number };
+  | { jenis: "keluar"; expiresAt?: number;
+      identitas?: IdentitasSesi };
 let saluranSesi: BroadcastChannel | null = null;
 let menerapkanSesiLain = false;
+// Generasi sesi tab ini: naik setiap login/keluar/ganti akun.
+// Pemeriksaan guard yang dimulai untuk akun lama tidak boleh
+// hasilnya dipakai (apalagi mengeluarkan sesi) sesudah akun
+// berganti di tengah pemeriksaan.
+let generasiSesi = 0;
+function naikkanGenerasiSesi(): number {
+  generasiSesi += 1;
+  sesiDitolakBeruntun = 0;
+  return generasiSesi;
+}
+async function identitasSesiSekarang(): Promise<IdentitasSesi | null> {
+  // Baca storage langsung: getSession() dapat menyegarkan token
+  // akun lama yang kedaluwarsa dan menghidupkan lagi sesinya.
+  return bacaIdentitasSesiTersimpan();
+}
 function siapkanSaluranSesi(): void {
   if (saluranSesi || typeof window === "undefined"
       || typeof BroadcastChannel === "undefined" || !supabase) return;
@@ -52,27 +76,30 @@ function siapkanSaluranSesi(): void {
     if (!pesan || menerapkanSesiLain) return;
     if (pesan.jenis === "keluar") {
       void (async () => {
-        const { data } = await supabase!.auth.getSession();
-        // Tab lama yang sesinya berakhir tidak boleh mengeluarkan
-        // login baru di tab ini.
-        if (!siaranKeluarBerlaku(pesan.expiresAt,
-          data.session?.expires_at)) return;
-        hapusProfilLogin();
-        bersihCachePagu();
-        await supabase!.auth.signOut({ scope: "local" }).catch(() => {});
+        const identitas = await identitasSesiSekarang();
+        // Hanya sesi yang sama persis yang dikeluarkan. Siaran
+        // keluar akun lama yang tertunda tidak boleh membunuh
+        // login akun baru (penyebab 401 sesudah ganti akun).
+        if (!siaranKeluarUntukSesiIni(pesan.identitas, identitas)) return;
+        await keluar();
       })();
       return;
     }
     void (async () => {
-      const { data } = await supabase!.auth.getSession();
-      const sekarang = data.session?.expires_at ?? 0;
-      if (pesan.expiresAt <= sekarang) return;
+      const identitas = await identitasSesiSekarang();
+      const identitasPesan = identitasDariToken(pesan.accessToken);
+      if (!siaranSesiBaruDiterapkan(identitasPesan, identitas)) return;
       menerapkanSesiLain = true;
       try {
-        await supabase!.auth.setSession({
+        const { error } = await supabase!.auth.setSession({
           access_token: pesan.accessToken,
           refresh_token: pesan.refreshToken,
         });
+        if (!error) {
+          naikkanGenerasiSesi();
+          hapusProfilLogin();
+          bersihCachePagu();
+        }
       } catch { /* tab ini memeriksa ulang saat fokus */ }
       menerapkanSesiLain = false;
     })();
@@ -110,6 +137,14 @@ async function segarkanTokenTerkoordinasi(
       const pesan = (errorSegarkan?.message ?? "").toLowerCase();
       return /invalid|revoked|reuse|not found|expired/.test(pesan)
         ? "tidak-sah" : "gangguan";
+    }
+    // Refresh akun lama yang selesai sesudah ganti akun tidak
+    // boleh disiarkan menimpa login baru di tab lain.
+    const identitasBaru = identitasDariToken(baru.session.access_token);
+    const identitasTersimpan = await identitasSesiSekarang();
+    if (identitasTersimpan
+        && !sesiSama(identitasTersimpan, identitasBaru)) {
+      return "gangguan";
     }
     siarkanSesi(baru.session);
     return "disegarkan";
@@ -162,8 +197,14 @@ const PESAN_PROFIL_BELUM_TERHUBUNG =
 /** Simpan profil login agar header menampilkan pengguna yang sebenarnya. */
 export function simpanProfilLogin(profil: ProfilLogin): void {
   try {
-    (ingatSayaAktif() ? window.localStorage : window.sessionStorage)
-      .setItem(KUNCI_PROFIL, JSON.stringify(profil));
+    const tujuan = ingatSayaAktif()
+      ? window.localStorage : window.sessionStorage;
+    const lain = ingatSayaAktif()
+      ? window.sessionStorage : window.localStorage;
+    tujuan.setItem(KUNCI_PROFIL, JSON.stringify(profil));
+    // Profil akun lama di storage lain tidak boleh terbaca lagi
+    // sesudah ganti akun dengan pilihan ingat saya berbeda.
+    lain.removeItem(KUNCI_PROFIL);
   } catch {
     // Penyimpanan browser tidak tersedia: login tetap berhasil,
     // header memakai tampilan cadangan.
@@ -209,23 +250,46 @@ export function hapusProfilLogin(): void {
 
 /** Tutup sesi Supabase dan bersihkan profil tersimpan. */
 export async function keluar(siarkanKeTabLain = false): Promise<void> {
-  // Hanya klik Keluar eksplisit yang disiarkan. Pembersihan sesi
-  // tidak sah di tab lama tidak boleh membunuh login baru tab lain.
+  naikkanGenerasiSesi();
+  // Hanya klik Keluar eksplisit yang disiarkan, beserta identitas
+  // sesi yang dikeluarkan supaya tab lain hanya mengeluarkan
+  // sesi yang sama persis, bukan login akun baru.
   if (siarkanKeTabLain) {
     siapkanSaluranSesi();
-    const { data } = supabase
-      ? await supabase.auth.getSession() : { data: { session: null } };
+    const identitas = bacaIdentitasSesiTersimpan();
     saluranSesi?.postMessage({ jenis: "keluar",
-      expiresAt: data.session?.expires_at ?? 0 } satisfies PesanSesi);
+      expiresAt: identitas?.expiresAt ?? 0,
+      identitas: identitas ?? undefined,
+    } satisfies PesanSesi);
   }
   hapusProfilLogin();
   bersihCachePagu();
   if (!supabase) return;
+  tandaiPenghapusanSesiDisengaja();
   try {
     await supabase.auth.signOut({ scope: "local" });
   } catch {
     // Sesi lokal sudah dibersihkan; tetap kembali ke halaman login.
+  } finally {
+    akhiriPenghapusanSesiDisengaja();
   }
+}
+
+/**
+ * Keluar hanya bila sesi yang sekarang masih sesi yang sama
+ * dengan yang diperiksa guard. Pemeriksaan akun lama yang
+ * selesai sesudah ganti akun tidak boleh mengeluarkan akun baru.
+ */
+async function keluarBilaMasihSesi(
+  identitasAwal: IdentitasSesi | null,
+  generasiAwal: number,
+): Promise<void> {
+  if (generasiAwal !== generasiSesi) return;
+  const identitas = await identitasSesiSekarang();
+  if (identitasAwal && identitas
+      && !sesiSama(identitasAwal, identitas)) return;
+  if (generasiAwal !== generasiSesi) return;
+  await keluar();
 }
 
 /**
@@ -239,6 +303,12 @@ export async function masuk(
   ingatSaya = false,
 ): Promise<HasilMasuk> {
   aturIngatSaya(ingatSaya);
+  // Login baru memulai generasi sesi baru: pemeriksaan/siaran
+  // akun lama yang masih berjalan tidak boleh lagi mengeluarkan
+  // atau menimpa sesi akun ini.
+  naikkanGenerasiSesi();
+  hapusProfilLogin();
+  bersihCachePagu();
   if (!username.trim() || !kataSandi) {
     return { berhasil: false, pesan: "Username/NIP dan kata sandi wajib diisi." };
   }
@@ -293,7 +363,10 @@ export async function masuk(
     .maybeSingle();
 
   const tolak = async (pesan: string): Promise<HasilMasuk> => {
-    await keluar();
+    // Hanya sesi login yang ditolak ini yang ditutup; bila akun
+    // sudah berganti di tab lain, sesi barunya tidak disentuh.
+    const identitas = await identitasSesiSekarang();
+    if (!identitas || identitas.userId === sesi.user.id) await keluar();
     return { berhasil: false, pesan };
   };
 
@@ -330,6 +403,20 @@ export async function masuk(
         "Jalankan SQL 29 Perbaikan Sesi Saya Sah, lalu masuk lagi.");
     }
   }
+  // Pastikan sesi yang tersimpan benar sesi akun yang baru masuk,
+  // bukan sisa akun lama yang menutupi storage. Bila operasi akun
+  // lama sempat menghapus/menimpa storage, pasang kembali sesi
+  // login ini sebelum diarahkan ke dashboard.
+  const identitasLogin = sesi.session
+    ? identitasDariToken(sesi.session.access_token) : null;
+  const identitasTersimpan = await identitasSesiSekarang();
+  if (sesi.session && identitasLogin
+      && !sesiSama(identitasTersimpan, identitasLogin)) {
+    await supabase.auth.setSession({
+      access_token: sesi.session.access_token,
+      refresh_token: sesi.session.refresh_token,
+    }).catch(() => {});
+  }
   simpanProfilLogin(profil);
   siarkanSesi(sesi.session);
   return { berhasil: true, profil,
@@ -359,20 +446,35 @@ let sesiDitolakBeruntun = 0;
  */
 export function periksaSesiLoginHasil(): Promise<HasilPeriksaSesi> {
   if (pemeriksaanBerjalan) return pemeriksaanBerjalan;
-  pemeriksaanBerjalan = periksaSesiSekali().finally(() => {
+  pemeriksaanBerjalan = (async (): Promise<HasilPeriksaSesi> => {
+    // Bila akun berganti di tengah pemeriksaan, hasil pemeriksaan
+    // akun lama dibuang dan sesi akun baru diperiksa ulang, bukan
+    // langsung dinyatakan 401.
+    for (let percobaan = 0; percobaan < 3; percobaan += 1) {
+      const generasiAwal = generasiSesi;
+      const hasil = await periksaSesiSekali(generasiAwal);
+      if (generasiAwal === generasiSesi) return hasil;
+    }
+    return { status: "gangguan" };
+  })().finally(() => {
     pemeriksaanBerjalan = null;
   });
   return pemeriksaanBerjalan;
 }
 
-async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
+async function periksaSesiSekali(
+  generasiAwal: number,
+): Promise<HasilPeriksaSesi> {
   if (!supabase) return { status: "gangguan" };
   try {
+    const identitasAwal = await identitasSesiSekarang();
+    const keluarAman = () =>
+      keluarBilaMasihSesi(identitasAwal, generasiAwal);
     const segarkan = await segarkanTokenTerkoordinasi();
     if (segarkan === "tidak-ada") return { status: "tidak-sah" };
     if (segarkan === "gangguan") return { status: "gangguan" };
     if (segarkan === "tidak-sah") {
-      await keluar();
+      await keluarAman();
       return { status: "tidak-sah" };
     }
     let { data: penggunaAuth, error: errorAuth } =
@@ -385,7 +487,7 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
       const ulang = await segarkanTokenTerkoordinasi(true);
       if (ulang === "gangguan") return { status: "gangguan" };
       if (ulang === "tidak-ada" || ulang === "tidak-sah") {
-        await keluar();
+        await keluarAman();
         return { status: "tidak-sah" };
       }
       ({ data: penggunaAuth, error: errorAuth } =
@@ -396,7 +498,7 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
         if (statusUlang !== 401 && statusUlang !== 403) {
           return { status: "gangguan" };
         }
-        await keluar();
+        await keluarAman();
         return { status: "tidak-sah" };
       }
     }
@@ -409,7 +511,7 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
     if (!baris) return { status: "tidak-sah" };
     const pengguna = baris as BarisPengguna;
     if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) {
-      await keluar();
+      await keluarAman();
       return { status: "tidak-sah" };
     }
     if (!pengguna.wajib_ganti_sandi) {
@@ -422,7 +524,7 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
         const ulang = await segarkanTokenTerkoordinasi(true);
         if (ulang === "gangguan") return { status: "gangguan" };
         if (ulang === "tidak-ada" || ulang === "tidak-sah") {
-          await keluar();
+          await keluarAman();
           return { status: "tidak-sah" };
         }
         ({ data: sesiSah, error: errorSesiSah } =
@@ -431,7 +533,7 @@ async function periksaSesiSekali(): Promise<HasilPeriksaSesi> {
         if (sesiSah !== true) {
           sesiDitolakBeruntun += 1;
           if (sesiDitolakBeruntun < 3) return { status: "gangguan" };
-          await keluar();
+          await keluarAman();
           return { status: "tidak-sah" };
         }
       }
