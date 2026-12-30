@@ -171,7 +171,8 @@ function KerangkaPanel({
   }, [onTutup]);
   return (
     <div className="modal-layar fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
-      role="dialog" aria-modal="true" aria-label={judul}>
+      role="dialog" aria-modal="true" aria-label={judul}
+      onClick={(e) => { if (e.target === e.currentTarget) onTutup(); }}>
       <div ref={panelRef} className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -179,7 +180,7 @@ function KerangkaPanel({
             <p className="mt-0.5 text-sm text-[#5F7166]">{keterangan}</p>
           </div>
           <button type="button" onClick={onTutup}
-            className="rounded-lg bg-[#EEF5F0] px-3 py-1.5 text-sm font-bold text-[#0B6B4F]">
+            className="min-h-[44px] shrink-0 rounded-lg bg-[#EEF5F0] px-3 py-1.5 text-sm font-bold text-[#0B6B4F]">
             Tutup
           </button>
         </div>

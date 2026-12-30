@@ -40,6 +40,9 @@ import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/da
 import { catatCetakLaporan, sidikIsiLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { useProfilLogin } from "@/lib/use-profil";
+import {
+  detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+} from "@/lib/modal-logika";
 import type { Bidang, PengajuanRAB, Role, StatusRAB } from "@/lib/types";
 
 /** Nilai lengkap hanya bila terisi sungguhan, bukan "-". */
@@ -125,6 +128,7 @@ export default function LaporanPage({
   const [detail, setDetail] = useState<PengajuanRAB | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const pemicuDetailRef = useRef<HTMLButtonElement | null>(null);
+  const idParameterDikonsumsiRef = useRef(false);
   // Kunci idempotensi tertunda per sidik aksi+isi: retry cetak
   // tidak menimpa kunci retry export (dan sebaliknya).
   const kunciTertundaRef = useRef(new Map<string, string>());
@@ -212,6 +216,24 @@ export default function LaporanPage({
     () => (monitoring ? dataDb.filter((r) => r.status !== "Draft") : dataDb),
     [dataDb, monitoring],
   );
+
+  // Tautan dashboard Bendahara/Kepala Sekolah membuka rincian
+  // lewat ?id=<id_rab>. Parameter dikonsumsi sekali lalu dihapus
+  // dari URL, supaya sesudah detail ditutup (Tutup/klik
+  // latar/Escape) detail tidak terbuka sendiri lagi.
+  useEffect(() => {
+    if (!monitoring) return;
+    const id = idDariParameter(window.location.search, "id");
+    const cocok = id ? dataDasar.find((r) => r.idRAB === id) : undefined;
+    if (!detailParameterBolehDibuka(
+      idParameterDikonsumsiRef.current, id, Boolean(cocok))) return;
+    idParameterDikonsumsiRef.current = true;
+    window.history.replaceState(null, "",
+      window.location.pathname
+      + searchTanpaParameter(window.location.search, "id"));
+    pemicuDetailRef.current = null;
+    setDetail(cocok ?? null);
+  }, [monitoring, dataDasar]);
 
   // Pilihan tahun anggaran dan periode diturunkan dari data nyata
   // yang boleh tampil, bukan daftar terkunci, supaya filter tidak

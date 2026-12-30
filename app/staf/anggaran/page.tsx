@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { Ikon } from "@/components/icons";
@@ -17,6 +17,9 @@ import {
 } from "@/lib/data-pengajuan";
 import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
+import {
+  detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+} from "@/lib/modal-logika";
 import type { PengajuanRAB } from "@/lib/types";
 
 export default function AnggaranStaf() {
@@ -57,26 +60,36 @@ export default function AnggaranStaf() {
     [daftar, cari, bidang, status],
   );
 
+  // Tautan dashboard membuka detail lewat ?id=<id_rab>. Parameter
+  // itu dikonsumsi sekali lalu dihapus dari URL; tanpa itu efek
+  // ini membuka detail lagi setiap kali ditutup (tombol Tutup,
+  // klik latar, maupun Escape), jadi detail tidak bisa ditutup.
+  const idParameterDikonsumsiRef = useRef(false);
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get("id"));
-    if (id && !detail) {
-      const cocok = daftar.find((r) => r.idRAB === id);
-      if (cocok) setDetail(cocok);
-    }
-  }, [daftar, detail]);
+    const id = idDariParameter(window.location.search, "id");
+    const cocok = id ? daftar.find((r) => r.idRAB === id) : undefined;
+    if (!detailParameterBolehDibuka(
+      idParameterDikonsumsiRef.current, id, Boolean(cocok))) return;
+    idParameterDikonsumsiRef.current = true;
+    window.history.replaceState(null, "",
+      window.location.pathname
+      + searchTanpaParameter(window.location.search, "id"));
+    setDetail(cocok ?? null);
+  }, [daftar]);
+  const tutupDetail = useCallback(() => setDetail(null), []);
   useEffect(() => {
     if (!detail && !tarik) return;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const tombol = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setDetail(null); setTarik(null); }
+      if (e.key === "Escape") { tutupDetail(); setTarik(null); }
     };
     window.addEventListener("keydown", tombol);
     return () => {
       document.body.style.overflow = overflow;
       window.removeEventListener("keydown", tombol);
     };
-  }, [detail, tarik]);
+  }, [detail, tarik, tutupDetail]);
   const [sibukId, setSibukId] = useState(0);
   const hapus = async (r: PengajuanRAB) => {
     if (sumber !== "supabase" || sibukId) return;
@@ -189,8 +202,9 @@ export default function AnggaranStaf() {
 
       {detail ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab">
-          <div ref={refDetail} className="max-h-[90dvh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab"
+          onClick={tutupDetail}>
+          <div ref={refDetail} onClick={(e) => e.stopPropagation()} className="max-h-[90dvh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="judul-detail-rab" className="text-lg font-extrabold text-[#0F2E24]">
@@ -198,7 +212,7 @@ export default function AnggaranStaf() {
                 </h2>
                 <p className="text-sm text-[#5F7166]">{detail.kodeRAB} • {formatTanggal(detail.tanggalPengajuan)}</p>
               </div>
-              <button type="button" autoFocus onClick={() => setDetail(null)}
+              <button type="button" autoFocus onClick={tutupDetail}
                 className="min-h-[44px] shrink-0 rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
@@ -283,7 +297,7 @@ export default function AnggaranStaf() {
                 </Link>
               ) : null}
               <LinkCetakPengajuan idRAB={detail.idRAB} dari="staf-anggaran" />
-              <button type="button" onClick={() => setDetail(null)}
+              <button type="button" onClick={tutupDetail}
                 className="min-h-[44px] rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
@@ -293,8 +307,10 @@ export default function AnggaranStaf() {
       ) : null}
       {tarik ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog" aria-modal="true" aria-labelledby="judul-tarik">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik"
+          onClick={() => { if (!menarik) { setTarik(null); setAlasanTarik(""); } }}>
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
             <h2 id="judul-tarik" className="text-lg font-extrabold text-[#0F2E24]">
               Tarik Pengajuan ini?
             </h2>

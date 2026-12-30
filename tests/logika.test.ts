@@ -734,3 +734,34 @@ describe("gangguan guard dan timeout keluar (kelompok B)", () => {
     });
   });
 });
+
+import {
+  detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+} from "@/lib/modal-logika";
+
+describe("detail dari parameter URL bisa ditutup", () => {
+  it("id parameter terbaca hanya bilangan bulat positif", () => {
+    expect(idDariParameter("?id=12", "id")).toBe(12);
+    expect(idDariParameter("?status=Diajukan&id=3", "id")).toBe(3);
+    expect(idDariParameter("?id=0", "id")).toBeNull();
+    expect(idDariParameter("?id=-2", "id")).toBeNull();
+    expect(idDariParameter("?id=abc", "id")).toBeNull();
+    expect(idDariParameter("", "id")).toBeNull();
+  });
+  it("parameter pembuka dihapus, parameter lain dipertahankan", () => {
+    expect(searchTanpaParameter("?id=12", "id")).toBe("");
+    expect(searchTanpaParameter("?status=Diajukan&id=12", "id"))
+      .toBe("?status=Diajukan");
+    expect(searchTanpaParameter("?tambahan=7", "tambahan")).toBe("");
+  });
+  it("sesudah dikonsumsi dan ditutup, detail tidak terbuka lagi", () => {
+    // Dibuka pertama kali dari tautan dashboard.
+    expect(detailParameterBolehDibuka(false, 12, true)).toBe(true);
+    // Pengguna menutupnya: parameter sudah dikonsumsi/dihapus,
+    // efek pembuka tidak boleh membukanya kembali.
+    expect(detailParameterBolehDibuka(true, 12, true)).toBe(false);
+    expect(detailParameterBolehDibuka(true, null, true)).toBe(false);
+    // Data belum tiba: belum dibuka, masih boleh dibuka nanti.
+    expect(detailParameterBolehDibuka(false, 12, false)).toBe(false);
+  });
+});

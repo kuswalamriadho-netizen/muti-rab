@@ -28,6 +28,9 @@ import {
   tarikTambahanPagu, type IsianTambahanPagu,
 } from "@/lib/data-tambahan";
 import { useBidangWaka } from "@/lib/use-profil";
+import {
+  detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+} from "@/lib/modal-logika";
 import { formatRupiah, formatTanggal } from "@/lib/format";
 import {
   BATAS_TOTAL_RUPIAH, normalisasiNamaKunci, totalRupiahValid,
@@ -174,6 +177,7 @@ export default function AlokasiWaka() {
   const kunciAlihRef = useRef<KunciAksi>(null);
   const kunciTambahanRef = useRef<KunciAksi>(null);
   const percobaanAlokasiRef = useRef<Percobaan>(null);
+  const tambahanParameterDikonsumsiRef = useRef(false);
   const percobaanAlihRef = useRef<Percobaan>(null);
   const percobaanTambahanRef = useRef<Percobaan>(null);
   const snapshotFormTambahanRef = useRef<string | null>(null);
@@ -376,10 +380,18 @@ export default function AlokasiWaka() {
   useEffect(() => {
     if (pagu.statusPagu !== "Disetujui" || kegiatan.length === 0 || formTambahan)
       return;
-    const id = Number(new URLSearchParams(window.location.search)
-      .get("tambahan"));
-    const k = kegiatan.find((x) => x.idKegiatan === id);
-    if (k && bidang) {
+    // Parameter dikonsumsi sekali lalu dihapus dari URL, supaya
+    // form tambahan yang sudah ditutup tidak terbuka sendiri lagi
+    // saat daftar kegiatan berubah.
+    const id = idDariParameter(window.location.search, "tambahan");
+    const k = id ? kegiatan.find((x) => x.idKegiatan === id) : undefined;
+    if (detailParameterBolehDibuka(
+      tambahanParameterDikonsumsiRef.current, id, Boolean(k && bidang))
+      && k && bidang) {
+      tambahanParameterDikonsumsiRef.current = true;
+      window.history.replaceState(null, "",
+        window.location.pathname
+        + searchTanpaParameter(window.location.search, "tambahan"));
       bukaFormTambahan({
         bidang, jenis: "Tambahan Kegiatan", idKegiatan: k.idKegiatan,
         namaKegiatan: k.namaKegiatan, semester: k.semester, alasan: "",
@@ -1446,8 +1458,10 @@ export default function AlokasiWaka() {
       </Kartu>
       {modalTarik ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-pagu">
-          <div ref={modalRef} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-pagu"
+          onClick={() => { if (!menarik) { setModalTarik(false); setAlasanTarik(""); } }}>
+          <div ref={modalRef} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
             <h2 id="judul-tarik-pagu" className="text-lg font-extrabold text-[#0F2E24]">
               Tarik Pengajuan Pagu ini?
             </h2>
@@ -1485,8 +1499,10 @@ export default function AlokasiWaka() {
 
       {modalTarikTambahan ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-tambahan">
-          <div ref={modalRef} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          role="dialog" aria-modal="true" aria-labelledby="judul-tarik-tambahan"
+          onClick={() => { if (!menarik) { setModalTarikTambahan(null); setAlasanTarikTambahan(""); } }}>
+          <div ref={modalRef} className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
             <h2 id="judul-tarik-tambahan" className="text-lg font-extrabold text-[#0F2E24]">
               Tarik Tambahan Pagu ini?
             </h2>
