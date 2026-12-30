@@ -4,8 +4,10 @@
 // Semua peran yang berhak atas pengajuan itu menerima tombol ini,
 // termasuk Kepala Sekolah yang memverifikasi pagu dan mencetak laporan.
 //
-// Riwayat laporan dicatat SESUDAH dialog cetak selesai (afterprint),
-// bukan sebelumnya. Satu percobaan cetak memakai satu kunci
+// Riwayat laporan dicatat SESUDAH dialog cetak ditutup (afterprint
+// juga terpicu saat pengguna membatalkan dialog, jadi riwayat dan
+// pesannya dilabeli "dialog cetak ditutup", bukan "selesai
+// dicetak"). Satu percobaan cetak memakai satu kunci
 // idempotensi yang stabil: afterprint ganda atau percobaan ulang
 // pencatatan riwayat sesudah kegagalan jaringan tidak menggandakan
 // riwayat. Kunci baru dibuat untuk cetakan berikutnya yang memang
@@ -103,10 +105,12 @@ export function ToolbarLaporanPengajuan({
   const [mencatat, setMencatat] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
   const [pesanSukses, setPesanSukses] = useState<string | null>(null);
-  // Kunci percobaan yang riwayatnya belum tercatat. Selama sidik
-  // dokumen sama, kunci ini dipakai ulang (stabil); sesudah riwayat
-  // tercatat kunci dibuang supaya cetakan berikutnya tercatat lagi.
-  const kunciTertunda = useRef<{ sidik: string; kunci: string } | null>(null);
+  // Kunci percobaan yang riwayatnya belum tercatat, per sidik isi
+  // dokumen. Selama sidik sama, kunci itu dipakai ulang (stabil);
+  // sesudah riwayat tercatat kuncinya dibuang supaya cetakan
+  // berikutnya tercatat lagi. Peta per sidik mencegah percobaan
+  // dokumen lain menimpa kunci tertunda dokumen ini.
+  const kunciTertunda = useRef(new Map<string, string>());
 
   const cetak = () => {
     if (sibuk) return;
@@ -120,10 +124,10 @@ export function ToolbarLaporanPengajuan({
       periode ?? `Pengajuan RAB ${idRAB}`, sidik);
     const sidikAksi = sidik
       ?? `cetak-pengajuan|${idRAB}|${labelPeriode}`;
-    if (kunciTertunda.current?.sidik !== sidikAksi) {
-      kunciTertunda.current = { sidik: sidikAksi, kunci: buatKunciIdempotensi() };
+    if (!kunciTertunda.current.has(sidikAksi)) {
+      kunciTertunda.current.set(sidikAksi, buatKunciIdempotensi());
     }
-    const kunci = kunciTertunda.current.kunci;
+    const kunci = kunciTertunda.current.get(sidikAksi) as string;
     setSibuk(true); setPesan(null); setPesanSukses(null);
 
     let selesai = false;
@@ -139,16 +143,17 @@ export function ToolbarLaporanPengajuan({
         kunciIdempotensi: kunci,
       }).then((tercatat) => {
         if (tercatat) {
-          if (kunciTertunda.current?.kunci === kunci) {
-            kunciTertunda.current = null;
+          if (kunciTertunda.current.get(sidikAksi) === kunci) {
+            kunciTertunda.current.delete(sidikAksi);
           }
-          setPesanSukses("Dokumen selesai dicetak dan riwayat laporan tercatat.");
+          setPesanSukses(
+            "Dialog cetak ditutup dan riwayat laporan tercatat.");
         } else {
           // Kunci tertunda dipertahankan: klik Cetak lagi memakai
           // kunci yang sama, jadi riwayat tidak dobel bila catatan
           // sebenarnya sudah sampai ke database.
           setPesan(
-            "Dokumen sudah dicetak, tetapi riwayat laporan gagal dicatat. " +
+            "Dialog cetak ditutup, tetapi riwayat laporan gagal dicatat. " +
             "Klik Cetak lagi untuk mencoba mencatat dengan kunci yang sama.");
         }
       }).finally(() => {

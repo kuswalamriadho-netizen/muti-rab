@@ -20,7 +20,7 @@
 // afterprint dengan kunci idempotensi stabil per aksi+filter.
 
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import KopSekolah from "@/components/KopSekolah";
@@ -39,7 +39,7 @@ import {
 } from "@/lib/data-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
 import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
-import { catatCetakLaporan } from "@/lib/data-laporan";
+import { catatCetakLaporan, sidikIsiLaporan } from "@/lib/data-laporan";
 import {
   DAFTAR_JENIS_ANGGARAN, filterKegiatanRincian, filterPengajuanRincian,
   jenisDariParam, opsiKegiatanRincian, rekonsiliasiRincianAnggaran,
@@ -54,19 +54,26 @@ import type {
 } from "@/lib/types";
 
 const persenSatuDesimal = (nilai: number) =>
-  `${nilai.toFixed(1).replace(".", ",")}%`;
+  Number.isFinite(nilai)
+    ? `${nilai.toFixed(1).replace(".", ",")}%` : "-";
+const formatAngka = (nilai: number) =>
+  formatRupiah(nilai).replace("Rp ", "");
 // Kolom alokasi pada tabel per kebutuhan: uang bertambah hijau
 // bertanda +, uang berkurang merah bertanda -, nol tampil —.
+// Nilai negatif (selisih/penyesuaian) tampil apa adanya dengan
+// tanda berlawanan, tidak disembunyikan menjadi —.
 const formatMasuk = (nilai: number) =>
-  nilai > 0 ? `+${formatRupiah(nilai).replace("Rp ", "")}` : "—";
+  !Number.isFinite(nilai) || nilai === 0 ? "—"
+    : nilai > 0 ? `+${formatAngka(nilai)}`
+      : `−${formatAngka(-nilai)}`;
 const formatKeluar = (nilai: number) =>
-  nilai > 0 ? `−${formatRupiah(nilai).replace("Rp ", "")}` : "—";
+  !Number.isFinite(nilai) || nilai === 0 ? "—"
+    : nilai > 0 ? `−${formatAngka(nilai)}`
+      : `+${formatAngka(-nilai)}`;
 // Terpakai tampil merah bertanda minus seperti Pengalihan Keluar
 // (keputusan Riadho 22 Desember 2026); nol tampil —. Nilai data
 // dan Excel tetap angka positif.
 const formatTerpakai = formatKeluar;
-const formatAngka = (nilai: number) =>
-  formatRupiah(nilai).replace("Rp ", "");
 
 export default function RincianAnggaran({
   peran, bidangTerkunci,
@@ -115,6 +122,14 @@ export default function RincianAnggaran({
   const [pembukuanSiapUntuk, setPembukuanSiapUntuk] =
     useState<string | null>(null);
   const nomorPagu = useRef(0);
+  // Penanda data basi: refresh fokus yang gagal mempertahankan
+  // data lama yang tampil, dengan keterangan jujur di layar.
+  const [basi, setBasi] = useState<string | null>(null);
+  const paguSiapRef = useRef<{ tahun: string } | null>(null);
+  const kegiatanAdaRef = useRef(false);
+  const pembukuanAdaRef = useRef(false);
+  const tahunRef = useRef(tahun);
+  useEffect(() => { tahunRef.current = tahun; }, [tahun]);
   // Entri riwayat per aksi+filter: kunci idempotensi dibuat sekali
   // dan dipakai ulang pada retry pencatatan, bukan dibuat baru.
   const riwayatRef = useRef(new Map<string, {
@@ -134,13 +149,54 @@ export default function RincianAnggaran({
       ambilNotifikasiSayaHasil(peran, 1, 0)
         .then((h) => setBelumDibaca(h.totalBelumDibaca));
   }, [peran, tampilBannerNotifikasi]);
-  useEffect(() => {
+  const muatPagu = useCallback((tahunDimuat: string, paksa = false) => {
     const nomor = ++nomorPagu.current;
-    setHasilPagu({ daftar: [], sumber: "memuat" });
-    ambilPaguAnggaranTahun(tahun).then((h) => {
-      if (nomorPagu.current === nomor) setHasilPagu(h);
+    const punyaDataTahunIni = paguSiapRef.current?.tahun === tahunDimuat;
+    if (!punyaDataTahunIni) {
+      setBasi(null);
+      setHasilPagu({ daftar: [], sumber: "memuat" });
+    }
+    ambilPaguAnggaranTahun(tahunDimuat, paksa).then((h) => {
+      if (nomorPagu.current !== nomor) return;
+      if (h.sumber === "supabase") {
+        paguSiapRef.current = { tahun: tahunDimuat };
+        setBasi(null);
+        setHasilPagu(h);
+        return;
+      }
+      // Refresh gagal: data lama tahun yang sama tetap tampil
+      // (tidak dikosongkan) dengan penanda basi.
+      if (punyaDataTahunIni) {
+        setBasi(
+          "Penyegaran data rincian anggaran terakhir gagal; angka " +
+          "yang tampil adalah data terakhir yang berhasil dibaca " +
+          "dan mungkin belum yang terbaru.");
+        return;
+      }
+      setHasilPagu(h);
+    }).catch(() => {
+      if (nomorPagu.current === nomor && punyaDataTahunIni)
+        setBasi(
+          "Penyegaran data rincian anggaran terakhir gagal; angka " +
+          "yang tampil adalah data terakhir yang berhasil dibaca " +
+          "dan mungkin belum yang terbaru.");
     });
-  }, [tahun]);
+  }, []);
+  useEffect(() => { muatPagu(tahun); }, [tahun, muatPagu]);
+  // Kembali ke tab menyegarkan rincian; kegagalannya ditangani
+  // muatPagu/kegiatan/pembukuan dengan mempertahankan data lama.
+  useEffect(() => {
+    const fokus = () => {
+      if (document.visibilityState === "visible")
+        muatPagu(tahunRef.current, true);
+    };
+    window.addEventListener("focus", fokus);
+    document.addEventListener("visibilitychange", fokus);
+    return () => {
+      window.removeEventListener("focus", fokus);
+      document.removeEventListener("visibilitychange", fokus);
+    };
+  }, [muatPagu]);
   const kunciKegiatan = hasilPagu.sumber === "supabase"
     ? `${tahun}|${hasilPagu.daftar.map((p) => [
       p.idPagu, p.bidang, p.statusPagu, p.jumlahPagu,
@@ -157,7 +213,16 @@ export default function RincianAnggaran({
     const kunci = kunciKegiatan;
     ambilSemuaKegiatanHasil(hasilPagu.daftar).then((hasil) => {
       if (!aktif) return;
-      setKegiatan(hasil.kegiatan); setErrorKegiatan(hasil.error);
+      // Refresh gagal mempertahankan kegiatan lama yang tampil;
+      // error-nya tetap mengunci cetak/export sampai terbaca lagi.
+      if (!hasil.error) {
+        kegiatanAdaRef.current = hasil.kegiatan.length > 0;
+        setKegiatan(hasil.kegiatan);
+      } else if (kegiatanAdaRef.current) setBasi(
+        "Penyegaran kegiatan rincian anggaran terakhir gagal; " +
+        "data yang tampil adalah data terakhir yang berhasil " +
+        "dibaca dan mungkin belum yang terbaru.");
+      setErrorKegiatan(hasil.error);
       setKegiatanSiapUntuk(kunci);
     });
     return () => { aktif = false; };
@@ -202,12 +267,17 @@ export default function RincianAnggaran({
         const gabung = new Map<number, PembukuanKegiatan[]>();
         for (const peta of hasilSemua)
           for (const [id, daftar] of peta) gabung.set(id, daftar);
+        pembukuanAdaRef.current = gabung.size > 0;
         setPembukuanPerKegiatan(gabung); setErrorPembukuan(null);
         setPembukuanSiapUntuk(kunci);
       })
       .catch(() => {
         if (!aktif) return;
-        setPembukuanPerKegiatan(new Map());
+        // Pembukuan lama tetap tampil; error mengunci cetak/export.
+        if (pembukuanAdaRef.current) setBasi(
+          "Penyegaran pembukuan rincian anggaran terakhir gagal; " +
+          "data yang tampil adalah data terakhir yang berhasil " +
+          "dibaca dan mungkin belum yang terbaru.");
         setPembukuanSiapUntuk(kunci);
         setErrorPembukuan(
           "Pembukuan tambahan/pengalihan belum bisa dibaca dari " +
@@ -218,8 +288,10 @@ export default function RincianAnggaran({
   }, [hasilPagu.sumber, memuatKegiatan, errorKegiatan,
     bidangBelumTerbaca, kegiatanPembukuan, kunciPembukuan]);
 
-  const { daftar: daftarPengajuan, sumber: sumberPengajuan } =
-    usePengajuan(undefined, tahun);
+  const {
+    daftar: daftarPengajuan, sumber: sumberPengajuan,
+    peringatan: peringatanPengajuan = [],
+  } = usePengajuan(undefined, tahun);
 
   const filter = {
     bidang: bidangFilter,
@@ -308,8 +380,12 @@ export default function RincianAnggaran({
     || Boolean(errorKegiatan) || Boolean(errorPembukuan);
   const adaErrorData = !memuat
     && (sumberTidakTerbaca || pesanRekonsiliasi.length > 0);
+  // Peringatan parsial pengajuan (nama pengaju/kegiatan sumber
+  // belum terbaca) mengunci cetak/export: dokumen tidak boleh
+  // tercetak dengan keterangan yang belum lengkap.
   const siapAksi = dataTerbaca
-    && pesanRekonsiliasi.length === 0 && !sibuk;
+    && pesanRekonsiliasi.length === 0
+    && peringatanPengajuan.length === 0 && !sibuk;
   const kegiatanTerpilih = filterKegiatan === "Semua Kegiatan" ? null
     : kegiatanDisetujui.find(
       (k) => String(k.idKegiatan) === filterKegiatan) ?? null;
@@ -347,8 +423,17 @@ export default function RincianAnggaran({
   // sama (aksi tidak diulang). Sesudah tercatat, entri dibuang
   // sehingga aksi disengaja berikutnya adalah riwayat baru.
   const entriRiwayat = (aksi: string, jenisLaporan: string) => {
-    const tanda = [aksi, peran, bidangFilter, filterSemester,
-      jenis, filterKegiatan, tahun].join("|");
+    // Tanda per aksi dari isi lengkap yang akan tercetak/terexport
+    // (kegiatan, rincian per kebutuhan, pengajuan Excel, total,
+    // filter): isi berubah = entri/kunci baru, retry isi sama =
+    // kunci yang sama. Cetak dan export tidak berbagi kunci.
+    const tanda = sidikIsiLaporan({
+      aksi, peran, labelFilter,
+      kegiatan: hasil,
+      rincian: [...rincianPerKegiatan.entries()],
+      pengajuan: pengajuanExcel,
+      total: totalSemuaKebutuhan,
+    });
     let entri = riwayatRef.current.get(tanda);
     if (!entri) {
       entri = {
@@ -372,18 +457,22 @@ export default function RincianAnggaran({
     });
     if (tercatat) { riwayatRef.current.delete(tanda); return true; }
     setPesanError(
-      "Aksi sudah berhasil tetapi riwayat laporan gagal dicatat. " +
+      (entri.jenisLaporan.startsWith("Rekap")
+        ? "Dialog cetak ditutup tetapi riwayat laporan gagal dicatat. "
+        : "Export sudah berhasil tetapi riwayat laporan gagal dicatat. ") +
       "Klik tombol yang sama lagi dengan filter yang sama untuk " +
       "mencoba mencatat riwayat tanpa mengulang aksinya; kunci " +
       "idempotensi yang sama dipakai ulang.");
     return false;
   };
   const pesanBelumSiap = () => setPesanError(
-    pesanRekonsiliasi.length > 0
-      ? "Data belum klop (lihat pesan rekonsiliasi); cetak/export dikunci."
-      : memuat
-        ? "Data masih dimuat dari database; cetak/export dikunci sampai lengkap."
-        : "Data database belum terbaca; aksi dinonaktifkan.");
+    peringatanPengajuan.length > 0
+      ? `Data pengajuan belum lengkap (${peringatanPengajuan.join(" ")}); cetak/export dikunci.`
+      : pesanRekonsiliasi.length > 0
+        ? "Data belum klop (lihat pesan rekonsiliasi); cetak/export dikunci."
+        : memuat
+          ? "Data masih dimuat dari database; cetak/export dikunci sampai lengkap."
+          : "Data database belum terbaca; aksi dinonaktifkan.");
   const cetakPDF = () => {
     if (!siapAksi) { pesanBelumSiap(); return; }
     const { tanda, entri } = entriRiwayat(
@@ -506,13 +595,13 @@ export default function RincianAnggaran({
             ))}
           </tr></thead>
           <tbody>
-            {hasilTampilLayar.map((k) => {
+            {hasilTampilLayar.map((k, indeksKegiatan) => {
               const daftar = rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? [];
               const total = totalRincianKebutuhan(daftar);
               return (
-                <Fragment key={k.idKegiatan ?? k.namaKegiatan}>
-                  {daftar.map((r) => (
-                    <tr key={`${k.idKegiatan}-${r.kebutuhan}`} className="bg-white">
+                <Fragment key={`${k.idKegiatan ?? `${k.bidang}-${k.semester}-${k.namaKegiatan}`}-${indeksKegiatan}`}>
+                  {daftar.map((r, indeksBaris) => (
+                    <tr key={`${k.idKegiatan}-${r.kebutuhan}-${indeksBaris}`} className="bg-white">
                       <td className="border border-black px-2 py-2">{k.bidang}</td>
                       <td className="border border-black px-2 py-2">{k.namaKegiatan} • {k.semester}</td>
                       <td className="border border-black px-2 py-2">{r.kebutuhan}</td>
@@ -585,6 +674,23 @@ export default function RincianAnggaran({
             className="block rounded-2xl border border-[#F59E0B] bg-[#FFFBEB] px-5 py-3.5 text-sm font-bold text-[#92400E] hover:bg-[#FEF3C7]">
             {belumDibaca} notifikasi belum dibaca — Lihat Notifikasi →
           </Link>
+        ) : null}
+        {basi ? (
+          <div role="status"
+            className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+            {basi}
+          </div>
+        ) : null}
+        {peringatanPengajuan.length > 0 ? (
+          <div role="alert"
+            className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+            <p>Data pengajuan belum lengkap; cetak/export dikunci:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+              {peringatanPengajuan.map((pesan) => (
+                <li key={pesan}>{pesan}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {errorKegiatan ? <PesanError pesan={errorKegiatan} /> : null}
         {errorPembukuan ? <PesanError pesan={errorPembukuan} /> : null}
@@ -742,11 +848,11 @@ export default function RincianAnggaran({
                       <BarisKosong kolom={9}
                         pesan={`Belum ada kegiatan/baris kebutuhan pagu disetujui yang cocok dengan filter ${labelFilter}.`} />
                     ) : null}
-                    {hasilTampilLayar.map((k) => {
+                    {hasilTampilLayar.map((k, indeksKegiatan) => {
                       const daftar = rincianPerKegiatan.get(k.idKegiatan ?? -1) ?? [];
                       const total = totalRincianKebutuhan(daftar);
                       return (
-                        <Fragment key={k.idKegiatan ?? k.namaKegiatan}>
+                        <Fragment key={`${k.idKegiatan ?? `${k.bidang}-${k.semester}-${k.namaKegiatan}`}-${indeksKegiatan}`}>
                           <tr className="baris-grup bg-[#0B6B4F] font-extrabold text-white hover:bg-[#0B6B4F]">
                             <td colSpan={9}>
                               {k.namaKegiatan} • Semester {k.semester}
@@ -759,7 +865,11 @@ export default function RincianAnggaran({
                             </td>
                           </tr>
                           {daftar.map((r, indeksBaris) => {
-                            const kunci = `${k.idKegiatan}-${r.kebutuhan}`;
+                            // Nama kebutuhan bisa dobel (data lama);
+                            // indeks membuat kunci React dan kunci
+                            // buka/tutup pembukuan tetap unik.
+                            const kunci =
+                              `${k.idKegiatan}-${r.kebutuhan}-${indeksBaris}`;
                             const idPembukuan =
                               `pembukuan-${k.idKegiatan}-${indeksBaris}`;
                             const iniTerbuka = pembukuanTerbuka.has(kunci);

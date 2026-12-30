@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { tahunAnggaranPada } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalAjuan } from "@/lib/format";
-import { rupiahBulatValid, volumeBulatValid, hitungSubtotal } from "@/lib/validasi";
 import {
-  emailDariUsername, iatDariToken, identitasDariToken,
-  penghapusanSesiBoleh, penulisanSesiBoleh, peranDariRoleDb,
-  roleDbDariPeran, roleDbValid, sesiPerluDisegarkan, sesiSama,
-  siaranKeluarBerlaku, siaranKeluarUntukSesiIni,
-  siaranSesiBaruDiterapkan, tindakanGuard, tokenPerluDisegarkan,
-  tujuanDariRoleDb,
+  rupiahBulatValid, volumeBulatValid, hitungSubtotal,
+  BATAS_TOTAL_RUPIAH, bilanganBulatPositifDariKetik,
+  normalisasiNamaKunci, sandiPenggunaValid, totalRupiahValid,
+  usernamePenggunaValid,
+} from "@/lib/validasi";
+import {
+  BATAS_GANGGUAN_GUARD_MS, BATAS_KELUAR_MS,
+  emailDariUsername, hasilSetelahSandiBerhasil, iatDariToken,
+  identitasDariToken, penghapusanSesiBoleh, penulisanSesiBoleh,
+  peranDariRoleDb, perluTampilGangguanGuard, roleDbDariPeran,
+  roleDbValid, sesiPerluDisegarkan, sesiSama,
+  sesiTersimpanPerluDihapus, siaranKeluarBerlaku,
+  siaranKeluarUntukSesiIni, siaranSesiBaruDiterapkan,
+  tindakanGuard, tokenPerluDisegarkan, tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import {
   namaFileExcelRincianAnggaran, tanggalExcel, teksExcelAman,
@@ -108,7 +115,7 @@ describe("keluar disengaja tidak memunculkan 401", () => {
 describe("format dan validasi", () => {
   it("rupiah bulat bertitik", () => {
     expect(formatRupiah(1500000)).toBe("Rp 1.500.000");
-    expect(formatRupiah(Number.NaN)).toBe("Rp 0");
+    expect(formatRupiah(Number.NaN)).toBe("-");
   });
   it("tanggal timestamp UTC ditampilkan WIB", () => {
     expect(formatTanggal("2026-12-21T18:30:00+00:00")).toBe("22 Desember 2026");
@@ -151,7 +158,7 @@ describe("username dan Excel", () => {
     expect(tokenPerluDisegarkan(null, 800)).toBe(true);
   });
   it("tanggal Excel memakai tanggal WIB tengah hari UTC", () => {
-    expect(tanggalExcel("2026-12-21T18:30:00+00:00").toISOString())
+    expect(tanggalExcel("2026-12-21T18:30:00+00:00")?.toISOString())
       .toBe("2026-12-22T12:00:00.000Z");
   });
   it("teks formula dinetralkan", () => {
@@ -584,5 +591,146 @@ describe("filter jenis anggaran menyaring baris dan kegiatan", () => {
       tahun: "2026/2027",
     })).toBe("Rincian_Anggaran_Sarana_Prasarana_Semua_Semester_" +
       "Sisa_Tidak_Terpakai_Kegiatan_Magang_2026_2027.xlsx");
+  });
+});
+
+describe("validasi form kelompok C", () => {
+  it("username samakan server: 2-60, awal/akhir alfanumerik", () => {
+    expect(usernamePenggunaValid("rina.guru")).toBe(true);
+    expect(usernamePenggunaValid("ab")).toBe(true);
+    expect(usernamePenggunaValid("a")).toBe(false);
+    expect(usernamePenggunaValid(".rina")).toBe(false);
+    expect(usernamePenggunaValid("rina.")).toBe(false);
+    expect(usernamePenggunaValid("rina guru")).toBe(false);
+    expect(usernamePenggunaValid("a".repeat(61))).toBe(false);
+  });
+  it("kata sandi 8-72 dengan kecil, besar, angka", () => {
+    expect(sandiPenggunaValid("Rahasia1")).toBe(true);
+    expect(sandiPenggunaValid("Rahasia")).toBe(false);
+    expect(sandiPenggunaValid("rahasia1")).toBe(false);
+    expect(sandiPenggunaValid("RAHASIA1")).toBe(false);
+    expect(sandiPenggunaValid("Ra1" + "a".repeat(70))).toBe(false);
+    expect(sandiPenggunaValid("Ra1" + "a".repeat(69))).toBe(true);
+  });
+  it("ketikan volume/harga ketat, kosong tetap kosong", () => {
+    expect(bilanganBulatPositifDariKetik("")).toBe(0);
+    expect(bilanganBulatPositifDariKetik("1500")).toBe(1500);
+    expect(bilanganBulatPositifDariKetik("1.5")).toBeNull();
+    expect(bilanganBulatPositifDariKetik("1e3")).toBeNull();
+    expect(bilanganBulatPositifDariKetik("-5")).toBeNull();
+    expect(bilanganBulatPositifDariKetik(" 5")).toBeNull();
+    expect(bilanganBulatPositifDariKetik("99999999999999999999")).toBeNull();
+  });
+  it("total rupiah safe integer berbatas", () => {
+    expect(totalRupiahValid(20_500_000)).toBe(true);
+    expect(totalRupiahValid(0)).toBe(false);
+    expect(totalRupiahValid(1.5)).toBe(false);
+    expect(totalRupiahValid(BATAS_TOTAL_RUPIAH)).toBe(true);
+    expect(totalRupiahValid(BATAS_TOTAL_RUPIAH + 1)).toBe(false);
+  });
+  it("duplikat nama dinormalisasi spasi dan huruf", () => {
+    expect(normalisasiNamaKunci("  Kegiatan   Magang "))
+      .toBe(normalisasiNamaKunci("kegiatan magang"));
+    expect(normalisasiNamaKunci("Uang\tTransportasi"))
+      .toBe("uang transportasi");
+  });
+});
+
+import { formatTanggalSingkat } from "@/lib/format";
+import { angkaExcel } from "@/lib/export-excel";
+import { sidikIsiLaporan } from "@/lib/data-laporan";
+
+describe("kelompok A: format, tanggal, Excel, sidik", () => {
+  it("rupiah negatif tampil, NaN/Infinity bukan Rp 0", () => {
+    expect(formatRupiah(-1500000)).toBe("-Rp 1.500.000");
+    expect(formatRupiah(0)).toBe("Rp 0");
+    expect(formatRupiah(Number.POSITIVE_INFINITY)).toBe("-");
+  });
+  it("tanggal kalender tidak sah tampil -, bukan geser bulan", () => {
+    expect(formatTanggal("2026-02-31")).toBe("-");
+    expect(formatTanggal("2026-02-29")).toBe("-");
+    expect(formatTanggal("2028-02-29")).toBe("29 Februari 2028");
+    expect(formatTanggal("2026-04-31")).toBe("-");
+    expect(formatTanggal("2026-02-31T10:00:00+00:00")).toBe("-");
+    expect(formatTanggalSingkat("bukan-tanggal")).toBe("-");
+    expect(formatTanggalAjuan("2026-13-01")).toBe("-");
+  });
+  it("tahun anggaran mengikuti zona Asia/Jakarta", () => {
+    // 30 Juni 18:00 UTC = 1 Juli 01:00 WIB: tahun anggaran baru
+    // sudah mulai di Jakarta walau UTC masih Juni.
+    expect(tahunAnggaranPada(new Date("2026-06-30T18:00:00Z")))
+      .toBe("2026/2027");
+    expect(tahunAnggaranPada(new Date("2026-06-30T16:59:00Z")))
+      .toBe("2025/2026");
+  });
+  it("tanggal Excel tidak sah null, bukan 1970/geser bulan", () => {
+    expect(tanggalExcel("")).toBeNull();
+    expect(tanggalExcel("2026-02-31")).toBeNull();
+    expect(tanggalExcel("2026-02-31T10:00:00+00:00")).toBeNull();
+    expect(tanggalExcel("2028-02-29")?.toISOString())
+      .toBe("2028-02-29T12:00:00.000Z");
+  });
+  it("angka Excel NaN/Infinity menjadi sel kosong", () => {
+    expect(angkaExcel(Number.NaN)).toBeNull();
+    expect(angkaExcel(Number.NEGATIVE_INFINITY)).toBeNull();
+    expect(angkaExcel(-500)).toBe(-500);
+    expect(angkaExcel(0)).toBe(0);
+  });
+  it("sidik isi berubah bila field relevan mana pun berubah", () => {
+    const dasar = { aksi: "cetak", hasil: [{ idRAB: 1, judul: "A",
+      detail: [{ uraian: "ATK", subtotal: 100 }] }] };
+    expect(sidikIsiLaporan(dasar)).toBe(sidikIsiLaporan(
+      JSON.parse(JSON.stringify(dasar))));
+    expect(sidikIsiLaporan({ ...dasar, aksi: "export" }))
+      .not.toBe(sidikIsiLaporan(dasar));
+    const ubahItem = JSON.parse(JSON.stringify(dasar));
+    ubahItem.hasil[0].detail[0].subtotal = 200;
+    expect(sidikIsiLaporan(ubahItem)).not.toBe(sidikIsiLaporan(dasar));
+  });
+});
+
+describe("gangguan guard dan timeout keluar (kelompok B)", () => {
+  it("pesan gangguan tampil sesudah ~10 detik pemeriksaan awal", () => {
+    expect(BATAS_GANGGUAN_GUARD_MS).toBe(10_000);
+    expect(perluTampilGangguanGuard(1_000, 10_999, false, false))
+      .toBe(false);
+    expect(perluTampilGangguanGuard(1_000, 11_000, false, false))
+      .toBe(true);
+    // Halaman yang sudah terbuka tidak diganggu layar gangguan,
+    // dan klik Keluar tidak memunculkan pesan sambungan.
+    expect(perluTampilGangguanGuard(1_000, 99_000, true, false))
+      .toBe(false);
+    expect(perluTampilGangguanGuard(1_000, 99_000, false, true))
+      .toBe(false);
+    expect(perluTampilGangguanGuard(null, 99_000, false, false))
+      .toBe(false);
+  });
+
+  it("batas keluar ~5 detik dan token hanya dihapus untuk sesi sama", () => {
+    expect(BATAS_KELUAR_MS).toBe(5_000);
+    const token = (sub: string, sessionId: string) =>
+      `x.${Buffer.from(JSON.stringify({
+        sub, session_id: sessionId, iat: 1000, exp: 4600,
+      })).toString("base64url")}.y`;
+    const keluar = identitasDariToken(token("user-lama", "sesi-lama"));
+    const baru = identitasDariToken(token("user-baru", "sesi-baru"));
+    expect(sesiTersimpanPerluDihapus(keluar, keluar)).toBe(true);
+    // Login akun baru di tengah sign-out macet tidak ikut terhapus.
+    expect(sesiTersimpanPerluDihapus(keluar, baru)).toBe(false);
+    expect(sesiTersimpanPerluDihapus(null, baru)).toBe(false);
+    expect(sesiTersimpanPerluDihapus(keluar, null)).toBe(false);
+  });
+
+  it("sandi berhasil tetapi keluar gagal bukan kegagalan ganti sandi", () => {
+    const gagalKeluar = hasilSetelahSandiBerhasil(false);
+    expect(gagalKeluar.berhasil).toBe(true);
+    expect(gagalKeluar.keluarGagal).toBe(true);
+    expect(gagalKeluar.pesan).toContain("berhasil diganti");
+    expect(gagalKeluar.pesan).toContain("kata sandi baru");
+    const normal = hasilSetelahSandiBerhasil(true, "Pesan server.");
+    expect(normal).toEqual({
+      berhasil: true, pesan: "Pesan server.",
+      tujuan: "/", keluarGagal: false,
+    });
   });
 });

@@ -14,6 +14,7 @@
 import { DAFTAR_BIDANG } from "./data";
 import { peranDariRoleDb, roleDbDariPeran, roleDbValid } from "./auth-logika";
 import { ambilSemuaBaris, supabase } from "./supabase";
+import { ambilTokenAksesSegarTerkoordinasi } from "./auth";
 import type { Bidang, Pengguna, Role } from "./types";
 
 export type SumberDataPengguna = "memuat" | "supabase" | "dummy";
@@ -63,8 +64,8 @@ export async function ambilPengguna(): Promise<HasilPengguna> {
   const cadangan: HasilPengguna = { daftar: [], sumber: "dummy" };
   if (!supabase) return cadangan;
   try {
-    const { data: sesi } = await supabase.auth.getSession();
-    if (!sesi.session) return cadangan;
+    const token = await ambilTokenAksesSegarTerkoordinasi();
+    if (!token) return cadangan;
     const { data, error } = await ambilSemuaBaris((dari, sampai) => supabase!
       .from("pengguna")
       .select("id_pengguna, nip, nbm, nama, username, role, bidang, is_aktif")
@@ -114,8 +115,8 @@ async function panggilApiPengguna(
     };
   }
   try {
-    const { data: sesi } = await supabase.auth.getSession();
-    if (!sesi.session) {
+    const token = await ambilTokenAksesSegarTerkoordinasi();
+    if (!token) {
       return {
         berhasil: false,
         pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Admin.",
@@ -125,7 +126,7 @@ async function panggilApiPengguna(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${sesi.session.access_token}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(isi),
     });

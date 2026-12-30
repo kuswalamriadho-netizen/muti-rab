@@ -37,9 +37,9 @@ import { DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN } f
 import { formatRupiah, formatTanggal, kunciBulanWib } from "@/lib/format";
 import { ambilPaguAnggaranTahun, type HasilPagu } from "@/lib/data-pagu";
 import { ambilPejabat, labelSumberPengajuan, type DaftarPejabat } from "@/lib/data-pengajuan";
-import { catatCetakLaporan } from "@/lib/data-laporan";
+import { catatCetakLaporan, sidikIsiLaporan } from "@/lib/data-laporan";
 import { usePengajuan } from "@/lib/use-pengajuan";
-import { ambilProfilLogin } from "@/lib/auth";
+import { useProfilLogin } from "@/lib/use-profil";
 import type { Bidang, PengajuanRAB, Role, StatusRAB } from "@/lib/types";
 
 /** Nilai lengkap hanya bila terisi sungguhan, bukan "-". */
@@ -70,12 +70,17 @@ type StatusPejabat = "memuat" | "siap" | "gagal";
 
 export default function LaporanPage({
   peran, judul, breadcrumb, keterangan, tampilkanBidang = true,
-  kolomBidang = "Bidang", tampilkanCatatan = false, bolehCetak = true, bolehExport = false,
+  kolomBidang = "Bidang", tampilkanCatatan = false,
+  bolehCetak: bolehCetakProp = true, bolehExport = false,
 }: {
   peran: Role; judul: string; breadcrumb: string; keterangan: string;
   tampilkanBidang?: boolean; kolomBidang?: string;
   tampilkanCatatan?: boolean; bolehCetak?: boolean; bolehExport?: boolean;
 }) {
+  // Whitelist peran cetak di klien: Admin mengelola pengguna dan
+  // tidak mencetak laporan RAB, walau prop halaman memintanya.
+  const bolehCetak = bolehCetakProp
+    && ["Bendahara", "Waka", "Staf/Guru", "Kepala Sekolah"].includes(peran);
   const [periode, setPeriode] = useState("Semua Periode");
   const [tahunAnggaran, setTahunAnggaran] = useState(TAHUN_ANGGARAN);
   const [bidang, setBidang] = useState("Semua Bidang");
@@ -99,16 +104,30 @@ export default function LaporanPage({
   const [sibuk, setSibuk] = useState(false);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [pesanSukses, setPesanSukses] = useState<string | null>(null);
-  const [namaSaya, setNamaSaya] = useState("-");
-  const [nbmSaya, setNbmSaya] = useState("-");
-  const [profilSiap, setProfilSiap] = useState(false);
+  // Profil login dari hook bersama: dibaca ulang dari server
+  // (periksaSesiLoginHasil) saat halaman dibuka dan saat kembali
+  // ke tab, bukan salinan localStorage sekali baca. Nama/NBM/bidang
+  // tanda tangan dan kunci bidang Waka mengikuti profil terbaru.
+  const profilLogin = useProfilLogin();
+  const namaSaya = profilLogin?.nama ?? "-";
+  const nbmSaya = profilLogin?.nbm ?? "-";
+  const profilSiap = profilLogin !== null;
+  const bidangProfil = profilLogin?.bidang
+    && (DAFTAR_BIDANG as string[]).includes(profilLogin.bidang)
+    ? profilLogin.bidang : undefined;
   const [pejabat, setPejabat] = useState<DaftarPejabat | null>(null);
   const [statusPejabat, setStatusPejabat] = useState<StatusPejabat>("memuat");
-  const [bidangProfil, setBidangProfil] = useState<string | undefined>(undefined);
+  // Penanda data basi: refresh latar yang gagal mempertahankan
+  // data lama, dengan keterangan jujur di layar.
+  const [basiPejabat, setBasiPejabat] = useState<string | null>(null);
+  const [basiPagu, setBasiPagu] = useState<string | null>(null);
+  const basi = basiPejabat ?? basiPagu;
   const [detail, setDetail] = useState<PengajuanRAB | null>(null);
   const modalRef = useRef<HTMLDivElement | null>(null);
   const pemicuDetailRef = useRef<HTMLButtonElement | null>(null);
-  const kunciTertundaRef = useRef<{ sidik: string; kunci: string } | null>(null);
+  // Kunci idempotensi tertunda per sidik aksi+isi: retry cetak
+  // tidak menimpa kunci retry export (dan sebaliknya).
+  const kunciTertundaRef = useRef(new Map<string, string>());
   const nomorPejabatRef = useRef(0);
   const pejabatSiapRef = useRef(false);
 
@@ -125,15 +144,28 @@ export default function LaporanPage({
         pejabatSiapRef.current = true;
         setPejabat(p);
         setStatusPejabat("siap");
+        setBasiPejabat(null);
       } else if (!pejabatSiapRef.current) {
         setPejabat(null);
         setStatusPejabat("gagal");
+      } else {
+        // Refresh gagal: pejabat lama tetap dipakai, diberi
+        // penanda basi (bukan diam seolah data terbaru).
+        setBasiPejabat(
+          "Penyegaran data laporan terakhir gagal; data yang " +
+          "tampil adalah data terakhir yang berhasil dibaca dan " +
+          "mungkin belum yang terbaru.");
       }
     }).catch(() => {
       if (nomorPejabatRef.current !== nomor) return;
       if (!pejabatSiapRef.current) {
         setPejabat(null);
         setStatusPejabat("gagal");
+      } else {
+        setBasiPejabat(
+          "Penyegaran data laporan terakhir gagal; data yang " +
+          "tampil adalah data terakhir yang berhasil dibaca dan " +
+          "mungkin belum yang terbaru.");
       }
     });
   }, []);
@@ -147,11 +179,6 @@ export default function LaporanPage({
     if (statusParam && DAFTAR_STATUS.includes(statusParam as typeof DAFTAR_STATUS[number])
       && !(monitoring && statusParam === "Draft"))
       setStatus(statusParam);
-    const profil = ambilProfilLogin();
-    if (profil?.bidang && (DAFTAR_BIDANG as string[]).includes(profil.bidang))
-      setBidangProfil(profil.bidang);
-    if (profil) { setNamaSaya(profil.nama); setNbmSaya(profil.nbm ?? "-"); }
-    setProfilSiap(true);
     muatPejabat();
     const fokus = () => {
       if (document.visibilityState !== "visible") return;
@@ -227,6 +254,7 @@ export default function LaporanPage({
   const [hasilPagu, setHasilPagu] = useState<HasilPagu & { kunci: string }>(
     { daftar: [], sumber: "memuat", kunci: "" });
   const nomorPaguRef = useRef(0);
+  const paguPernahSiapRef = useRef(false);
   useEffect(() => {
     if (peran === "Staf/Guru") {
       setHasilPagu({ daftar: [], sumber: "supabase", kunci: kunciTahunPagu });
@@ -251,6 +279,13 @@ export default function LaporanPage({
             }
           }
           const berhasil = semua.every((h) => h.sumber === "supabase");
+          if (berhasil) {
+            paguPernahSiapRef.current = true;
+            setBasiPagu(null);
+          } else if (paguPernahSiapRef.current) setBasiPagu((lamaBasi) => lamaBasi
+            ?? "Penyegaran data laporan terakhir gagal; data yang "
+              + "tampil adalah data terakhir yang berhasil dibaca "
+              + "dan mungkin belum yang terbaru.");
           setHasilPagu((lama) => !berhasil
             && lama.kunci === kunciTahunPagu && lama.sumber === "supabase"
             ? lama
@@ -262,6 +297,10 @@ export default function LaporanPage({
         })
         .catch(() => {
           if (nomorPaguRef.current !== nomor) return;
+          if (paguPernahSiapRef.current) setBasiPagu((lamaBasi) => lamaBasi
+            ?? "Penyegaran data laporan terakhir gagal; data yang "
+              + "tampil adalah data terakhir yang berhasil dibaca "
+              + "dan mungkin belum yang terbaru.");
           setHasilPagu((lama) => lama.kunci === kunciTahunPagu
             && lama.sumber === "supabase"
             ? lama
@@ -443,16 +482,19 @@ export default function LaporanPage({
 
   // --- Riwayat sesudah aksi berhasil ------------------------------
   const konteksAksi = (jenisLaporan: string) => {
-    const sidik = [
+    // Sidik dari isi lengkap yang tercetak/terexport: seluruh
+    // field baris hasil filter (termasuk rincian item), filter,
+    // total, sisa pagu, dan pejabat penanda tangan. Perubahan isi
+    // apa pun adalah aksi baru; retry isi sama memakai kunci sama.
+    const sidik = sidikIsiLaporan({
       jenisLaporan, peran, cakupan, tahunAnggaran, periode, status,
-      bidang, cari.trim().toLowerCase(),
-      hasil.map((r) => `${r.idRAB}:${r.status}:${r.totalBiaya}`).join(","),
+      bidang, cari: cari.trim().toLowerCase(),
+      hasil,
       totalTerverifikasi,
-      peran === "Staf/Guru" ? "tanpa-pagu" : sisaPagu,
-      pejabat?.kepalaSekolah?.nama ?? "-",
-      pejabat?.bendahara?.nama ?? "-",
-      bidangCetak ? pejabat?.wakaBidang[bidangCetak]?.nama ?? "-" : "-",
-    ].join("|");
+      sisaPagu: peran === "Staf/Guru" ? null : sisaPagu,
+      pejabat,
+      namaSaya, nbmSaya,
+    });
     const labelRingkas = [
       tahunAnggaran === "Semua Tahun Anggaran" ? "Semua TA" : tahunAnggaran,
       peran === "Staf/Guru" ? "Saya" : bidangCetak ?? "Semua Bidang",
@@ -467,10 +509,10 @@ export default function LaporanPage({
     };
   };
   const kunciUntuk = (sidik: string): string => {
-    if (kunciTertundaRef.current?.sidik !== sidik) {
-      kunciTertundaRef.current = { sidik, kunci: buatKunciIdempotensi() };
+    if (!kunciTertundaRef.current.has(sidik)) {
+      kunciTertundaRef.current.set(sidik, buatKunciIdempotensi());
     }
-    return kunciTertundaRef.current.kunci;
+    return kunciTertundaRef.current.get(sidik) as string;
   };
   const catatSesudah = async (
     konteks: ReturnType<typeof konteksAksi>, kunci: string, aksi: string,
@@ -482,14 +524,20 @@ export default function LaporanPage({
       kunciIdempotensi: kunci,
     });
     if (tercatat) {
-      if (kunciTertundaRef.current?.kunci === kunci)
-        kunciTertundaRef.current = null;
-      setPesanSukses(`${aksi} selesai dan riwayat laporan tercatat.`);
+      if (kunciTertundaRef.current.get(konteks.sidik) === kunci)
+        kunciTertundaRef.current.delete(konteks.sidik);
+      // afterprint juga terpicu saat dialog dibatalkan, jadi
+      // cetak dilabeli "dialog cetak ditutup", bukan selesai.
+      setPesanSukses(aksi === "Cetak rekap"
+        ? "Dialog cetak ditutup dan riwayat laporan tercatat."
+        : `${aksi} selesai dan riwayat laporan tercatat.`);
     } else {
       // Kunci dipertahankan agar percobaan berikutnya memakai kunci
       // yang sama dan riwayat tidak dobel.
       setPesanError(
-        `${aksi} sudah selesai, tetapi riwayat laporan gagal dicatat. ` +
+        (aksi === "Cetak rekap"
+          ? "Dialog cetak ditutup, tetapi riwayat laporan gagal dicatat. "
+          : `${aksi} sudah selesai, tetapi riwayat laporan gagal dicatat. `) +
         "Coba lagi; pencatatan memakai kunci idempotensi yang sama.");
     }
   };
@@ -515,8 +563,10 @@ export default function LaporanPage({
       const akhiranStatus = status === "Semua Status" ? "" : `_${status.replaceAll(" ", "_")}`;
       const akhiranTahun = tahunAnggaran === "Semua Tahun Anggaran"
         ? "Semua_Tahun" : tahunAnggaran.replace("/", "-");
+      const akhiranPeriode = periode === "Semua Periode"
+        ? "" : `_${periode}`;
       await unduhExcelLaporan(hasil,
-        `${monitoring ? "Monitoring_RAB" : "Laporan_RAB"}_${cakupanFile}_${akhiranTahun}${akhiranStatus}.xlsx`);
+        `${monitoring ? "Monitoring_RAB" : "Laporan_RAB"}_${cakupanFile}_${akhiranTahun}${akhiranStatus}${akhiranPeriode}.xlsx`);
     } catch {
       setPesanError("Export Excel gagal dibuat; riwayat tidak dicatat.");
       setSibuk(false);
@@ -541,6 +591,10 @@ export default function LaporanPage({
       : "Laporan Rekapitulasi Pengajuan RAB");
     const kunci = kunciUntuk(konteks.sidik);
     setSibuk(true); setPesanError(null); setPesanSukses(null);
+    // Tanggal tanda tangan dihitung saat tombol cetak ditekan,
+    // bukan saat halaman pertama dibuka (halaman bisa terbuka
+    // melewati tengah malam).
+    setTanggalCetak(formatTanggal(new Date().toISOString()));
     let selesai = false;
     const sesudahCetak = () => {
       if (selesai) return;
@@ -552,7 +606,15 @@ export default function LaporanPage({
     };
     window.addEventListener("afterprint", sesudahCetak);
     try {
-      window.print();
+      // Beri kesempatan tanggal tanda tangan ter-render dulu.
+      requestAnimationFrame(() => {
+        try { window.print(); } catch {
+          selesai = true;
+          window.removeEventListener("afterprint", sesudahCetak);
+          setSibuk(false);
+          setPesanError("Dialog cetak gagal dibuka; riwayat tidak dicatat.");
+        }
+      });
     } catch {
       selesai = true;
       window.removeEventListener("afterprint", sesudahCetak);
@@ -600,7 +662,13 @@ export default function LaporanPage({
     ["Status", status],
     ["Total Biaya Terverifikasi", formatRupiah(totalTerverifikasi)],
     ["Bidang / Waka Tujuan", bidangCetak ?? "Semua Bidang"],
-    ...(peran === "Staf/Guru" ? [] : [["Total Sisa Pagu", formatRupiah(sisaPagu)] as [string, string]]),
+    // Sisa pagu hanya mengikuti cakupan bidang + tahun anggaran
+    // (pagu tidak punya periode/status/pencarian); labelnya
+    // menyebut cakupan itu supaya tidak terbaca mengikuti semua
+    // filter baris pengajuan.
+    ...(peran === "Staf/Guru" ? [] : [[
+      `Total Sisa Pagu (${cakupan}, ${labelTahun}; tidak mengikuti filter periode/status/pencarian)`,
+      formatRupiah(sisaPagu)] as [string, string]]),
   ];
 
   // --- Modal Lihat Rincian: Escape, fokus, scroll lock ------------
@@ -764,6 +832,11 @@ export default function LaporanPage({
           : labelSumberPengajuan(sumberPengajuan)}
         {statusPejabat === "memuat" ? " Memuat pejabat penanda tangan…" : ""}
       </p>
+      {basi ? (
+        <div role="status" className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">
+          {basi}
+        </div>
+      ) : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       {pesanSukses ? <PesanSukses pesan={pesanSukses} /> : null}
       {peringatanTampil.length > 0 ? (

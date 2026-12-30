@@ -84,8 +84,14 @@ export default function VerifikasiPaguKepalaSekolah() {
     setMemuatTambahan(true);
     const hasil = await ambilTambahanPaguHasil();
     if (nomorTambahan.current !== nomor) return hasil;
+    if (hasil.error) {
+      // Refresh gagal: daftar tambahan lama dipertahankan.
+      setErrorTambahan(hasil.error);
+      setMemuatTambahan(false);
+      return hasil;
+    }
     setTambahan(hasil.daftar);
-    setErrorTambahan(hasil.error);
+    setErrorTambahan(null);
     snapshotTambahanRef.current = new Map(
       hasil.daftar.map((t) => [t.idTambahan, snapshotTambahan(t)]));
     setMemuatTambahan(false);
@@ -150,7 +156,7 @@ export default function VerifikasiPaguKepalaSekolah() {
   const putuskanTambahan = async (
     t: PengajuanTambahanPagu, keputusan: "setujui" | "revisi",
   ) => {
-    if (memuatUlang || memutuskanTambahan !== 0) return;
+    if (memuatUlang || memutuskanTambahan !== 0 || sibukRef.current) return;
     if (keputusan === "revisi" && !(catatanTambahan[t.idTambahan] ?? "").trim()) {
       setPesanError("Catatan wajib diisi bila meminta revisi tambahan.");
       return;
@@ -168,7 +174,7 @@ export default function VerifikasiPaguKepalaSekolah() {
       const paguSegar = paguBidangDari(hasilPagu.daftar, t.bidang, hasilPagu.sumber);
       const paguDilihat = paguBidangDari(daftar, t.bidang, sumber);
       if (hasilTambahan.error || hasilPagu.sumber !== "supabase" || !segar) {
-        setTambahan(hasilTambahan.daftar);
+        if (!hasilTambahan.error) setTambahan(hasilTambahan.daftar);
         setErrorTambahan(hasilTambahan.error);
         setPesanError(hasilTambahan.error
           ?? "Tambahan pagu tidak ditemukan lagi di database; keputusan diblokir. Periksa daftar terbaru.");
@@ -216,7 +222,7 @@ export default function VerifikasiPaguKepalaSekolah() {
   };
 
   const putuskan = async (keputusan: "setujui" | "revisi") => {
-    if (menyimpan || memuatUlang) return;
+    if (menyimpan || memuatUlang || sibukRef.current) return;
     if (sumber !== "supabase" || errorDetail || !snapshotDetailRef.current) {
       setPesanError("Detail pagu belum terbaca dari database; keputusan dinonaktifkan.");
       return;

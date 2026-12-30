@@ -8,6 +8,7 @@ import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, PesanError, PesanSukses,
   ChipFilter, FilterLembar, PilihFilter, Tabel, kelasTombolUtama,
+  useLabelTabelLayar,
 } from "@/components/ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, TAHUN_ANGGARAN } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalSingkat } from "@/lib/format";
@@ -19,6 +20,7 @@ import { ambilProfilLogin } from "@/lib/auth";
 import type { PengajuanRAB } from "@/lib/types";
 
 export default function AnggaranStaf() {
+  const refDetail = useLabelTabelLayar<HTMLDivElement>();
   const { daftar, sumber, setDaftar, peringatan, muatUlang } = usePengajuan();
   const [namaSaya, setNamaSaya] = useState("Anda");
   useEffect(() => {
@@ -114,7 +116,7 @@ export default function AnggaranStaf() {
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
       {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
-      {sumber === "dummy" ? <button type="button" onClick={muatUlang} className="mb-4 rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button> : null}
+      {sumber === "dummy" ? <button type="button" onClick={muatUlang} className="mb-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B6B4F] px-5 py-2 text-sm font-bold text-white">Coba Lagi</button> : null}
       <Kartu>
         <JudulKartu judul="Pengajuan RAB Saya"
           keterangan={`Menampilkan seluruh pengajuan milik ${namaSaya} pada Tahun Anggaran ${TAHUN_ANGGARAN} — ${labelSumberPengajuan(sumber)}`}
@@ -156,21 +158,21 @@ export default function AnggaranStaf() {
               <td>
                 <span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
                   <button type="button" onClick={() => setDetail(r)}
-                    className="min-h-10 rounded-lg bg-[#E6F4EC] px-2.5 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]" aria-label={`Lihat rincian ${r.kodeRAB}`}>Lihat</button>
+                    className="min-h-11 rounded-lg bg-[#E6F4EC] px-2.5 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]" aria-label={`Lihat rincian ${r.kodeRAB}`}>Lihat</button>
                   {r.status === "Draft" || r.status === "Revisi" ? (
                     <Link href={`/staf/buat?id=${r.idRAB}`}
-                      className="rounded-lg bg-[#DBEAFE] px-2.5 py-1.5 text-xs font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#DBEAFE] px-2.5 py-1.5 text-xs font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">
                       {r.status === "Revisi" ? "Edit & Ajukan Ulang" : "Edit"}
                     </Link>
                   ) : null}
                   {r.status === "Draft" ? (
                     <button type="button" disabled={sumber !== "supabase" || sibukId === r.idRAB} onClick={() => void hapus(r)}
-                      className="rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">Hapus</button>
+                      className="min-h-11 rounded-lg bg-[#FEE2E2] px-2.5 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-[#FECACA]">Hapus</button>
                   ) : null}
                   {r.status === "Diajukan" || r.status === "Revisi" ? (
                     <button type="button"
                       onClick={() => { setTarik(r); setAlasanTarik(""); setPesanError(null); }}
-                      className="rounded-lg border border-[#EA580C] bg-white px-2.5 py-1.5 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]">
+                      className="min-h-11 rounded-lg border border-[#EA580C] bg-white px-2.5 py-1.5 text-xs font-bold text-[#C2410C] hover:bg-[#FFF7ED]">
                       Tarik Pengajuan
                     </button>
                   ) : null}
@@ -188,7 +190,7 @@ export default function AnggaranStaf() {
       {detail ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab">
-          <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+          <div ref={refDetail} className="max-h-[90dvh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 id="judul-detail-rab" className="text-lg font-extrabold text-[#0F2E24]">
@@ -196,8 +198,8 @@ export default function AnggaranStaf() {
                 </h2>
                 <p className="text-sm text-[#5F7166]">{detail.kodeRAB} • {formatTanggal(detail.tanggalPengajuan)}</p>
               </div>
-              <button type="button" onClick={() => setDetail(null)}
-                className="rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+              <button type="button" autoFocus onClick={() => setDetail(null)}
+                className="min-h-[44px] shrink-0 rounded-xl bg-[#E6F4EC] px-4 py-2 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
             </div>
@@ -220,8 +222,9 @@ export default function AnggaranStaf() {
                 </p>
               ) : null}
             </div>
-            <div className="mt-4 overflow-hidden rounded-xl border border-[#DCE8DF]">
-              <table className="w-full border-collapse text-sm">
+            <div className="tabel-bungkus mt-4 overflow-x-auto rounded-xl border border-[#DCE8DF]">
+              <table className="tabel-data tabel-layar w-full min-w-[560px] border-collapse text-sm">
+                <caption className="sr-only">Rincian item pengajuan RAB {detail.kodeRAB}</caption>
                 <colgroup>
                   <col className="w-[18%]" />
                   <col className="w-[28%]" />
@@ -231,11 +234,11 @@ export default function AnggaranStaf() {
                 </colgroup>
                 <thead>
                   <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
-                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Kelompok</th>
-                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Uraian</th>
-                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Volume</th>
-                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Harga Satuan</th>
-                    <th className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Subtotal</th>
+                    <th scope="col" className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Kelompok</th>
+                    <th scope="col" className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Uraian</th>
+                    <th scope="col" className="border-b border-[#CFE8D9] px-3 py-3 text-[13px] font-bold">Volume</th>
+                    <th scope="col" className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Harga Satuan</th>
+                    <th scope="col" className="border-b border-[#CFE8D9] px-3 py-3 text-right text-[13px] font-bold">Subtotal</th>
                   </tr>
                 </thead>
                 <tbody className="[&>tr]:border-b [&>tr]:border-[#EAF4EE] [&>tr:hover]:bg-[#F2F8F4] [&_td]:px-3 [&_td]:py-3 [&_td]:align-middle">
@@ -255,7 +258,7 @@ export default function AnggaranStaf() {
                   ))}
                   <tr>
                     <td colSpan={4} className="text-right font-extrabold">Total Biaya</td>
-                    <td className="whitespace-nowrap text-right font-extrabold tabular-nums">
+                    <td data-label-tetap="Total Biaya" className="whitespace-nowrap text-right font-extrabold tabular-nums">
                       {formatRupiah(detail.totalBiaya)}
                     </td>
                   </tr>
@@ -275,13 +278,13 @@ export default function AnggaranStaf() {
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               {detail.status === "Revisi" || detail.status === "Draft" ? (
                 <Link href={`/staf/buat?id=${detail.idRAB}`}
-                  className="rounded-xl bg-[#DBEAFE] px-4 py-2.5 text-sm font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#DBEAFE] px-4 py-2.5 text-sm font-bold text-[#1D4ED8] hover:bg-[#BFDBFE]">
                   {detail.status === "Revisi" ? "Perbaiki Pengajuan" : "Edit Pengajuan"}
                 </Link>
               ) : null}
               <LinkCetakPengajuan idRAB={detail.idRAB} dari="staf-anggaran" />
               <button type="button" onClick={() => setDetail(null)}
-                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
+                className="min-h-[44px] rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]">
                 Tutup
               </button>
             </div>
@@ -306,19 +309,19 @@ export default function AnggaranStaf() {
               htmlFor="alasan-penarikan">
               Alasan Penarikan <span className="text-[#B91C1C]">*</span>
             </label>
-            <textarea id="alasan-penarikan" value={alasanTarik}
+            <textarea id="alasan-penarikan" aria-label="Alasan Penarikan" value={alasanTarik}
               onChange={(e) => setAlasanTarik(e.target.value)} rows={3}
               placeholder="Contoh: Salah pilih Waka tujuan"
-              className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-sm text-[#14201A] outline-none focus:border-[#0B6B4F]" />
+              className="mt-1.5 w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-3.5 py-2.5 text-base text-[#14201A] outline-none focus:border-[#0B6B4F] sm:text-sm" />
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" disabled={menarik}
                 onClick={() => { setTarik(null); setAlasanTarik(""); }}
-                className="rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-60">
+                className="min-h-[44px] rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-sm font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-60">
                 Batal
               </button>
               <button type="button" disabled={menarik || !alasanTarik.trim()}
                 onClick={konfirmasiTarik}
-                className="rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
+                className="min-h-[44px] rounded-xl bg-[#EA580C] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#C2410C] disabled:opacity-60">
                 {menarik ? "Menarik…" : "Ya, Tarik Pengajuan"}
               </button>
             </div>

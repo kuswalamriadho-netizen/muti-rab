@@ -129,25 +129,41 @@ interface BarisVerifikasi {
  * Bendahara, dan Kepala Sekolah. RPC hanya mengembalikan nama
  * pengaju dari pengajuan yang memang boleh dilihat pemanggil.
  */
+/** Ukuran potongan ID per panggilan RPC (payload tidak membengkak). */
+const UKURAN_POTONGAN_RPC = 500;
+function potongId<T>(daftar: T[]): T[][] {
+  const potongan: T[][] = [];
+  for (let i = 0; i < daftar.length; i += UKURAN_POTONGAN_RPC)
+    potongan.push(daftar.slice(i, i + UKURAN_POTONGAN_RPC));
+  return potongan;
+}
+
 async function tempelNamaPengaju(
   daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase || daftar.length === 0) return daftar;
   if (!daftar.some((r) => r.pengaju === "-")) return daftar;
-  try {
-    const { data, error } = await supabase.rpc("ambil_nama_pengaju", {
-      p_id_rab: daftar.map((r) => r.idRAB),
-    });
-    if (error || !data) { peringatan.push("Nama/NBM pengaju belum terbaca."); return daftar; }
-    const nama = new Map<number, { nama: string; nbm: string | null }>(
-      (data as { id_rab: number; nama: string; nbm: string | null }[])
-        .map((b) => [b.id_rab, { nama: b.nama, nbm: b.nbm }]),
-    );
-    return daftar.map((r) => {
-      const p = nama.get(r.idRAB);
-      return p ? { ...r, pengaju: p.nama, nbmPengaju: p.nbm } : r;
-    });
-  } catch { peringatan.push("Nama/NBM pengaju belum terbaca."); return daftar; }
+  const nama = new Map<number, { nama: string; nbm: string | null }>();
+  let adaGagal = false;
+  // RPC dipanggil per 500 ID: satu panggilan berisi semua ID bisa
+  // gagal/terpotong saat pengajuan sudah ribuan. Potongan yang
+  // berhasil tetap ditempel; kegagalan sebagian jadi peringatan
+  // (mengunci cetak/export di halaman laporan), bukan diam.
+  for (const potongan of potongId(daftar)) {
+    try {
+      const { data, error } = await supabase.rpc("ambil_nama_pengaju", {
+        p_id_rab: potongan.map((r) => r.idRAB),
+      });
+      if (error || !data) { adaGagal = true; continue; }
+      for (const b of data as { id_rab: number; nama: string; nbm: string | null }[])
+        nama.set(b.id_rab, { nama: b.nama, nbm: b.nbm });
+    } catch { adaGagal = true; }
+  }
+  if (adaGagal) peringatan.push("Nama/NBM pengaju belum terbaca.");
+  return daftar.map((r) => {
+    const p = nama.get(r.idRAB);
+    return p ? { ...r, pengaju: p.nama, nbmPengaju: p.nbm } : r;
+  });
 }
 
 /**
@@ -248,34 +264,39 @@ async function tempelKegiatanSumber(
   daftar: PengajuanRAB[], peringatan: string[] = [],
 ): Promise<PengajuanRAB[]> {
   if (!supabase || daftar.length === 0) return daftar;
-  try {
-    const { data, error } = await supabase.rpc(
-      "ambil_kegiatan_sumber_saya",
-      { p_id_rab: daftar.map((r) => r.idRAB) });
-    if (error || !data) {
-      peringatan.push("Kegiatan sumber anggaran belum terbaca.");
-      return daftar;
-    }
-    const sumber = new Map<number, {
-      id: number | null; nama: string | null; semester: string | null;
-    }>((data as {
-      id_rab: number; id_kegiatan_sumber: number | null;
-      nama_kegiatan: string | null; semester: string | null;
-    }[]).map((b) => [b.id_rab, {
-      id: b.id_kegiatan_sumber, nama: b.nama_kegiatan,
-      semester: b.semester,
-    }]));
-    return daftar.map((r) => {
-      const k = sumber.get(r.idRAB);
-      return { ...r, idKegiatanSumber: k?.id ?? null,
-        kegiatanSumber: k?.nama ?? null,
-        semesterKegiatanSumber: k?.semester
-          ? semesterDariDb(k.semester) : null };
-    });
-  } catch {
-    peringatan.push("Kegiatan sumber anggaran belum terbaca.");
-    return daftar;
+  const sumber = new Map<number, {
+    id: number | null; nama: string | null; semester: string | null;
+  }>();
+  let adaGagal = false;
+  // Sama seperti nama pengaju: RPC per 500 ID, hasil potongan yang
+  // berhasil tetap dipakai, kegagalan sebagian jadi peringatan.
+  for (const potongan of potongId(daftar)) {
+    try {
+      const { data, error } = await supabase.rpc(
+        "ambil_kegiatan_sumber_saya",
+        { p_id_rab: potongan.map((r) => r.idRAB) });
+      if (error || !data) { adaGagal = true; continue; }
+      for (const b of data as {
+        id_rab: number; id_kegiatan_sumber: number | null;
+        nama_kegiatan: string | null; semester: string | null;
+      }[]) sumber.set(b.id_rab, {
+        id: b.id_kegiatan_sumber, nama: b.nama_kegiatan,
+        semester: b.semester,
+      });
+    } catch { adaGagal = true; }
   }
+  if (adaGagal)
+    peringatan.push("Kegiatan sumber anggaran belum terbaca.");
+  return daftar.map((r) => {
+    const k = sumber.get(r.idRAB);
+    // Baris yang potongannya gagal mempertahankan keterangan lama
+    // (bila ada), bukan dikosongkan diam-diam.
+    if (!k && adaGagal) return r;
+    return { ...r, idKegiatanSumber: k?.id ?? null,
+      kegiatanSumber: k?.nama ?? null,
+      semesterKegiatanSumber: k?.semester
+        ? semesterDariDb(k.semester) : null };
+  });
 }
 
 /**
@@ -404,10 +425,29 @@ function pesanRpc(error: { message?: string } | null): string {
   if (!asli || /schema cache|function .* does not exist|could not find the function/i.test(asli)) {
     return PESAN_SQL20;
   }
+  // Pesan teknis/Inggris dari database diterjemahkan; pesan RPC
+  // berbahasa Indonesia dari database diteruskan apa adanya.
+  if (/numeric field overflow|out of range|too large/i.test(asli))
+    return "Nominal terlalu besar. Periksa kembali volume, harga satuan, dan total biaya.";
+  if (/duplicate key|unique constraint|already exists/i.test(asli))
+    return "Data yang sama sudah tercatat. Muat ulang halaman lalu periksa kembali.";
+  if (/row-level security|permission denied|not authorized|jwt|unauthorized/i.test(asli))
+    return "Sesi login tidak berhak melakukan tindakan ini. Keluar lalu masuk lagi, atau hubungi Admin.";
+  if (/violates|check constraint|null value|invalid input|foreign key/i.test(asli))
+    return "Data tidak memenuhi ketentuan. Periksa kembali isian, lalu coba lagi.";
   if (/SQL|Data API|\.env|publishable|schema|relation|column|function/i.test(asli))
     return "Data belum bisa diproses. Muat ulang halaman atau hubungi Admin.";
   return asli;
 }
+
+/**
+ * Batas nominal wajar pengajuan sekolah: jauh di atas kebutuhan
+ * nyata, tetapi menolak salah ketik nol berlebih/overflow sebelum
+ * sampai ke database dengan pesan yang bisa dipahami pengaju.
+ */
+export const BATAS_TOTAL_PENGAJUAN = 1_000_000_000_000; // Rp 1 triliun
+export const BATAS_HARGA_SATUAN = 100_000_000_000; // Rp 100 miliar
+export const BATAS_VOLUME_ITEM = 10_000_000;
 function kunciIdempotensiBaru(): string {
   return globalThis.crypto?.randomUUID?.()
     ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
@@ -446,9 +486,22 @@ export async function simpanPengajuan(
   if (tidakValid)
     return { berhasil: false, pesan:
       `Item "${tidakValid.uraian}" tidak valid: kelompok, uraian, satuan wajib diisi; volume dan harga satuan harus bilangan bulat lebih besar dari nol.` };
+  const terlaluBesar = items.find((i) =>
+    i.volume > BATAS_VOLUME_ITEM || i.hargaSatuan > BATAS_HARGA_SATUAN);
+  if (terlaluBesar)
+    return { berhasil: false, pesan:
+      `Item "${terlaluBesar.uraian}" melebihi batas wajar: volume maksimal ` +
+      `${BATAS_VOLUME_ITEM.toLocaleString("id-ID")} dan harga satuan maksimal ` +
+      `Rp ${BATAS_HARGA_SATUAN.toLocaleString("id-ID")}. Periksa kembali, ` +
+      "mungkin ada kelebihan angka nol." };
   const totalBiaya = items.reduce((sum, i) => sum + i.volume * i.hargaSatuan, 0);
   if (!Number.isSafeInteger(totalBiaya) || totalBiaya <= 0)
     return { berhasil: false, pesan: "Total biaya tidak valid." };
+  if (totalBiaya > BATAS_TOTAL_PENGAJUAN)
+    return { berhasil: false, pesan:
+      `Total biaya Rp ${totalBiaya.toLocaleString("id-ID")} melebihi batas wajar ` +
+      `Rp ${BATAS_TOTAL_PENGAJUAN.toLocaleString("id-ID")} untuk satu pengajuan. ` +
+      "Periksa kembali volume dan harga satuan, mungkin ada kelebihan angka nol." };
   try {
     const { data, error } = await supabase.rpc("simpan_pengajuan_rab", {
       p_id_rab: masukan.idRAB ?? null,

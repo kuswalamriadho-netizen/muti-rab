@@ -97,7 +97,7 @@ export default function DashboardWaka() {
       {sumber === "dummy" || sumberPengajuan === "dummy" || errorKegiatan || errorPembukuan ? (
         <div><PesanError pesan={errorKegiatan ?? errorPembukuan ?? "Sebagian data dashboard belum terbaca. Angka ditampilkan sebagai — agar tidak disalahartikan sebagai Rp 0."} />
         <button type="button" onClick={() => { segarkan(); muatUlang(); setMuatUlangKegiatan((n) => n + 1); }}
-          className="rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button></div>) : null}
+          className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button></div>) : null}
       {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
 
       <KartuNotifikasiTerbaru peran="Waka"
@@ -148,7 +148,7 @@ export default function DashboardWaka() {
                     <button type="button" onClick={() => alihkanTerbuka(kunci)}
                       aria-expanded={iniTerbuka}
                       aria-controls={`rincian-kegiatan-${kunci}`}
-                      className="flex min-h-10 items-center text-left font-semibold text-[#0F2E24]">
+                      className="flex min-h-[44px] items-center text-left font-semibold text-[#0F2E24]">
                       <span aria-hidden="true" className="mr-2 inline-block text-[#0B6B4F]">
                         {iniTerbuka ? "▾" : "▸"}
                       </span>
@@ -290,7 +290,7 @@ export default function DashboardWaka() {
               <td><BadgeStatus status={r.status} /></td>
               <td>
                 <Link href={`/waka/verifikasi?id=${r.idRAB}`}
-                  className="inline-flex min-h-10 items-center rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39]">
+                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39]">
                   Periksa
                 </Link>
               </td>

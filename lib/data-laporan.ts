@@ -11,6 +11,30 @@ export interface MasukanCatatCetak {
   periode: string;
   kunciIdempotensi?: string;
 }
+/**
+ * Sidik isi laporan dari SELURUH field relevan yang akan tercetak/
+ * terexport (bukan hanya id/status/total): dua laporan yang isinya
+ * berbeda di field mana pun (judul, pengaju, rincian item, pejabat,
+ * filter) mendapat sidik berbeda, sehingga kunci idempotensi
+ * riwayatnya tidak tertukar dan cetakan baru tidak dianggap retry
+ * cetakan lama. Hash sederhana dua jalur (FNV-1a + djb2) atas
+ * JSON.stringify nilai; urutan kunci objek mengikuti urutan
+ * konstruksi pemanggil yang tetap.
+ */
+export function sidikIsiLaporan(nilai: unknown): string {
+  const teks = JSON.stringify(nilai) ?? "";
+  let fnv = 0x811c9dc5;
+  let djb = 5381;
+  for (let i = 0; i < teks.length; i++) {
+    const kode = teks.charCodeAt(i);
+    fnv ^= kode;
+    fnv = Math.imul(fnv, 0x01000193);
+    djb = Math.imul(djb, 33) ^ kode;
+  }
+  return (fnv >>> 0).toString(16).padStart(8, "0")
+    + (djb >>> 0).toString(16).padStart(8, "0");
+}
+
 function kunciBaru(): string {
   return globalThis.crypto?.randomUUID?.()
     ?? `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;

@@ -9,13 +9,16 @@ import {
   kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG } from "@/lib/data";
-import { ambilProfilLogin, periksaSesiLogin } from "@/lib/auth";
+import { ambilProfilLogin, ambilTokenAksesSegarTerkoordinasi, periksaSesiLogin } from "@/lib/auth";
 import {
   ambilPengguna, gantiUsernamePengguna, labelSumberPengguna, resetKataSandiPengguna,
   tambahPenggunaBaru, type SumberDataPengguna,
 } from "@/lib/data-pengguna";
 import { roleDbDariPeran } from "@/lib/auth-logika";
 import { supabase } from "@/lib/supabase";
+import {
+  sandiPenggunaValid, usernamePenggunaValid,
+} from "@/lib/validasi";
 import type { Bidang, Pengguna, Role } from "@/lib/types";
 
 const DAFTAR_ROLE: Role[] = ["Admin", "Bendahara", "Waka", "Staf/Guru", "Kepala Sekolah"];
@@ -42,8 +45,8 @@ async function panggilApiDenganExpected(
       pesan: "Sambungan ke database belum terpasang. Muat ulang halaman ini, lalu coba lagi." };
   }
   try {
-    const { data: sesi } = await supabase.auth.getSession();
-    if (!sesi.session) {
+    const token = await ambilTokenAksesSegarTerkoordinasi();
+    if (!token) {
       return { berhasil: false,
         pesan: "Sesi login sudah berakhir. Keluar lalu masuk lagi sebagai Admin." };
     }
@@ -51,7 +54,7 @@ async function panggilApiDenganExpected(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${sesi.session.access_token}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(isi),
     });
@@ -86,6 +89,7 @@ export default function KelolaPengguna() {
     | { jenis: "aktif"; pengguna: Pengguna }
     | null>(null);
   const sedangMuat = useRef(false);
+  const sumberRef = useRef<SumberDataPengguna>("memuat");
   const menyimpanRef = useRef(false);
   const aksiAwalDiproses = useRef(false);
   const refNama = useRef<HTMLInputElement>(null);
@@ -96,7 +100,20 @@ export default function KelolaPengguna() {
     sedangMuat.current = true;
     try {
       const hasilDb = await ambilPengguna();
+      if (hasilDb.sumber !== "supabase") {
+        // Refresh gagal: daftar lama yang sudah terbaca dipertahankan
+        // (sumber tetap supabase agar form/aksi tidak ikut terkunci),
+        // hanya beri tahu Admin. Muat pertama yang gagal tetap dummy.
+        if (sumberRef.current === "supabase") {
+          setPesanError("Daftar pengguna gagal dimuat ulang; daftar terakhir yang terbaca tetap ditampilkan. Periksa sambungan, lalu coba lagi.");
+        } else {
+          sumberRef.current = hasilDb.sumber;
+          setSumber(hasilDb.sumber);
+        }
+        return;
+      }
       setDaftar(hasilDb.daftar);
+      sumberRef.current = hasilDb.sumber;
       setSumber(hasilDb.sumber);
     } finally {
       sedangMuat.current = false;
@@ -137,7 +154,26 @@ export default function KelolaPengguna() {
     [daftar, cari, role, bidang],
   );
 
-  const kosongkanForm = () => {
+  const formKotor = () => {
+    if (editId !== null && profilAwal) {
+      return form.nama !== profilAwal.nama
+        || (form.nip.trim() || null) !== profilAwal.nip
+        || (form.nbm.trim() || null) !== profilAwal.nbm
+        || form.username.trim().toLowerCase()
+          .replace(/@muti-rab\.local$/, "")
+          !== profilAwal.username.toLowerCase()
+        || form.role !== profilAwal.role
+        || (form.role === "Waka" ? form.bidang : null) !== profilAwal.bidang
+        || form.sandi.length > 0 || form.konfirmasi.length > 0;
+    }
+    return Boolean(form.nama.trim() || form.nip.trim() || form.nbm.trim()
+      || form.username.trim() || form.sandi || form.konfirmasi
+      || form.role !== "Staf/Guru");
+  };
+  const konfirmasiBuangForm = () => !tampilForm || !formKotor()
+    || window.confirm("Form pengguna belum tersimpan. Buang isian ini?");
+  const kosongkanForm = (paksa = false) => {
+    if (!paksa && !konfirmasiBuangForm()) return;
     setForm({ nama: "", nip: "", nbm: "", username: "", role: "Staf/Guru", bidang: "Humas", sandi: "", konfirmasi: "" });
     setEditId(null);
     setUsernameAwal("");
@@ -146,6 +182,8 @@ export default function KelolaPengguna() {
   };
 
   const mulaiEdit = (u: Pengguna, fokusSandi = false) => {
+    if (menyimpanRef.current) return;
+    if (!konfirmasiBuangForm()) return;
     setPesan(null);
     setPesanError(null);
     setEditId(u.idPengguna);
@@ -226,12 +264,25 @@ export default function KelolaPengguna() {
   };
 
   const tambah = async (sudahDikonfirmasi = false) => {
+    if (menyimpanRef.current) return;
     setPesan(null);
     setPesanError(null);
-    if (!form.nama.trim() || !form.username.trim()) { setPesanError("Nama dan username wajib diisi."); return; }
+    if (!form.nama.trim() || form.nama.trim().length > 120) {
+      setPesanError("Nama wajib diisi (maksimal 120 karakter)."); return;
+    }
+    if (form.nip.trim().length > 30) { setPesanError("NIP maksimal 30 karakter."); return; }
+    if (form.nbm.trim().length > 30) { setPesanError("NBM maksimal 30 karakter."); return; }
+    if (form.nip.trim() && form.nip.trim() !== "-"
+        && !/^[0-9][0-9 .\-/]*$/.test(form.nip.trim())) {
+      setPesanError("Format NIP tidak dikenal."); return;
+    }
+    if (form.nbm.trim() && form.nbm.trim() !== "-"
+        && !/^[0-9][0-9 .\-/]*$/.test(form.nbm.trim())) {
+      setPesanError("Format NBM tidak dikenal."); return;
+    }
     const usernameBaru = form.username.trim().toLowerCase().replace(/@muti-rab\.local$/, "");
-    if (!/^[a-z0-9][a-z0-9._-]*$/.test(usernameBaru)) {
-      setPesanError("Username hanya boleh huruf kecil, angka, titik, garis bawah, dan tanda hubung, tanpa spasi. Contoh: rina.guru");
+    if (!usernamePenggunaValid(usernameBaru)) {
+      setPesanError("Username 2-60 karakter huruf kecil/angka/titik/garis bawah/tanda hubung, diawali dan diakhiri huruf atau angka. Contoh: rina.guru");
       return;
     }
     if (daftar.some((u) => u.username.toLowerCase() === usernameBaru && u.idPengguna !== editId)) {
@@ -240,8 +291,8 @@ export default function KelolaPengguna() {
     }
     const sandiDiisi = form.sandi.length > 0 || form.konfirmasi.length > 0;
     if (editId === null || sandiDiisi) {
-      if (!(form.sandi.length >= 8 && /[a-z]/.test(form.sandi) && /[A-Z]/.test(form.sandi) && /\d/.test(form.sandi))) {
-        setPesanError("Kata sandi minimal 8 karakter dan wajib memuat huruf kecil, huruf besar, dan angka."); return;
+      if (!sandiPenggunaValid(form.sandi)) {
+        setPesanError("Kata sandi 8-72 karakter dan wajib memuat huruf kecil, huruf besar, dan angka."); return;
       }
       if (form.sandi !== form.konfirmasi) { setPesanError("Konfirmasi kata sandi tidak sama, periksa lagi ya."); return; }
     }
@@ -267,6 +318,12 @@ export default function KelolaPengguna() {
             return;
           }
           pesanBagian.push(hasilUsername.pesan);
+          // Langkah ini sudah tersimpan: perbarui snapshot agar retry
+          // sesudah langkah berikutnya gagal tidak mengulang ganti
+          // username (dan expected profil memakai username baru).
+          setUsernameAwal(usernameBaru);
+          setProfilAwal((lama) => lama
+            ? { ...lama, username: usernameBaru } : lama);
           if (usernameAwal === usernameSaya) setUsernameSaya(usernameBaru);
         }
         const hasilProfil = await panggilApiDenganExpected({
@@ -287,6 +344,16 @@ export default function KelolaPengguna() {
           return;
         }
         pesanBagian.push(hasilProfil.pesan);
+        // Profil sudah tersimpan: snapshot = nilai form sekarang,
+        // retry hanya mengulang reset kata sandi bila itu yang gagal.
+        setProfilAwal({
+          nama: form.nama.trim(),
+          nip: form.nip.trim() && form.nip.trim() !== "-" ? form.nip.trim() : null,
+          nbm: form.nbm.trim() && form.nbm.trim() !== "-" ? form.nbm.trim() : null,
+          username: usernameBaru, role: form.role,
+          bidang: form.role === "Waka" ? form.bidang : null,
+          isAktif: profilAwal?.isAktif ?? true,
+        });
         if (sandiDiisi) {
           const hasilReset = await resetKataSandiPengguna(editId, form.sandi);
           if (!hasilReset.berhasil) {
@@ -307,7 +374,7 @@ export default function KelolaPengguna() {
         if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
         setPesan(hasil.pesan);
       }
-      kosongkanForm();
+      kosongkanForm(true);
       await muatUlangDaftar();
     } finally {
       setMenyimpan(false);
@@ -330,6 +397,7 @@ export default function KelolaPengguna() {
   };
 
   const jalankanUbahAktif = async (u: Pengguna) => {
+    if (menyimpanRef.current) return;
     setKonfirmasi(null);
     setMenyimpan(true);
     menyimpanRef.current = true;
@@ -360,7 +428,7 @@ export default function KelolaPengguna() {
       <Kartu>
         <JudulKartu judul="Daftar Pengguna" keterangan="Admin mengelola akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah. Akun Admin baru dibuat lewat Supabase agar kewenangan Admin tidak bertambah dari web."
           kanan={
-            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setTampilForm(true); } }} disabled={sumber !== "supabase"} className={`${kelasTombolUtama} w-full sm:w-auto`}>
+            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setUsernameAwal(""); setProfilAwal(null); setTampilForm(true); } }} disabled={sumber !== "supabase" || menyimpan} className={`${kelasTombolUtama} w-full sm:w-auto`}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Pengguna
             </button>
           } />
@@ -368,18 +436,19 @@ export default function KelolaPengguna() {
         {tampilForm ? (
           <div className="mb-5 rounded-2xl border border-[#DCE8DF] bg-[#F2F8F4] p-4 sm:p-5">
             <h3 className="mb-4 text-[15px] font-bold text-[#0F2E24]">{editId !== null ? "Edit Pengguna" : "Tambah Pengguna Baru"}</h3>
+            <fieldset disabled={menyimpan} className="min-w-0">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               <label className="block min-w-0"><span className={kelasLabel}>Nama Lengkap</span>
-                <input ref={refNama} autoComplete="name" className={kelasInput} value={form.nama} placeholder="Contoh: Rina Marlina, S.Kom."
+                <input ref={refNama} autoComplete="name" maxLength={120} className={kelasInput} value={form.nama} placeholder="Contoh: Rina Marlina, S.Kom."
                   onChange={(e) => setForm({ ...form, nama: e.target.value })} /></label>
               <label className="block min-w-0"><span className={kelasLabel}>NIP</span>
-                <input className={kelasInput} value={form.nip} placeholder="Contoh: 19900317 201503 2 005"
+                <input className={kelasInput} maxLength={30} value={form.nip} placeholder="Contoh: 19900317 201503 2 005"
                   onChange={(e) => setForm({ ...form, nip: e.target.value })} /></label>
               <label className="block min-w-0"><span className={kelasLabel}>NBM</span>
-                <input className={kelasInput} value={form.nbm} placeholder="Contoh: 1 245 810"
+                <input className={kelasInput} maxLength={30} value={form.nbm} placeholder="Contoh: 1 245 810"
                   onChange={(e) => setForm({ ...form, nbm: e.target.value })} /></label>
               <label className="block min-w-0"><span className={kelasLabel}>Username</span>
-                <input autoComplete="username" autoCapitalize="none" spellCheck={false} className={kelasInput} value={form.username} placeholder="Contoh: rina.guru"
+                <input autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={75} className={kelasInput} value={form.username} placeholder="Contoh: rina.guru"
                   onChange={(e) => setForm({ ...form, username: e.target.value })} />
                 {editId !== null ? (
                   <span className="mt-1.5 block text-xs leading-relaxed text-[#0B6B4F]">
@@ -412,7 +481,7 @@ export default function KelolaPengguna() {
               <label className="block min-w-0"><span className={kelasLabel}>{editId !== null ? "Kata Sandi Baru" : "Kata Sandi Awal"}</span>
                 <span className="relative block">
                   <input ref={refSandi} disabled={akunAdmin(form.role)} className={`${kelasInput} pr-24 disabled:opacity-60`} type={lihatSandi ? "text" : "password"} value={form.sandi}
-                    placeholder={editId !== null ? "Kosongkan bila tidak diganti" : "Min. 8, huruf besar/kecil + angka"} autoComplete="new-password"
+                    placeholder={editId !== null ? "Kosongkan bila tidak diganti" : "8-72, huruf besar/kecil + angka"} autoComplete="new-password" maxLength={72}
                     onChange={(e) => setForm({ ...form, sandi: e.target.value })} />
                   <button type="button" aria-label={lihatSandi ? "Sembunyikan kata sandi" : "Lihat kata sandi"} aria-pressed={lihatSandi} onClick={() => setLihatSandi((v) => !v)}
                     className="absolute right-1 top-1/2 flex min-h-[40px] min-w-[64px] -translate-y-1/2 items-center justify-center rounded-lg px-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#E6F4EC] hover:underline">
@@ -429,7 +498,7 @@ export default function KelolaPengguna() {
               <label className="block min-w-0"><span className={kelasLabel}>Konfirmasi Kata Sandi</span>
                 <span className="relative block">
                   <input disabled={akunAdmin(form.role)} className={`${kelasInput} pr-24 disabled:opacity-60`} type={lihatKonfirmasi ? "text" : "password"} value={form.konfirmasi}
-                    placeholder="Ulangi kata sandi" autoComplete="new-password"
+                    placeholder="Ulangi kata sandi" autoComplete="new-password" maxLength={72}
                     onChange={(e) => setForm({ ...form, konfirmasi: e.target.value })} />
                   <button type="button" aria-label={lihatKonfirmasi ? "Sembunyikan konfirmasi kata sandi" : "Lihat konfirmasi kata sandi"} aria-pressed={lihatKonfirmasi} onClick={() => setLihatKonfirmasi((v) => !v)}
                     className="absolute right-1 top-1/2 flex min-h-[40px] min-w-[64px] -translate-y-1/2 items-center justify-center rounded-lg px-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#E6F4EC] hover:underline">
@@ -444,8 +513,9 @@ export default function KelolaPengguna() {
             </div>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
               <button type="button" onClick={() => void tambah()} disabled={menyimpan} className={kelasTombolUtama}>{menyimpan ? "Menyimpan…" : "Simpan Pengguna"}</button>
-              <button type="button" onClick={kosongkanForm} className={kelasTombolKedua}>Batal</button>
+              <button type="button" onClick={() => kosongkanForm()} className={kelasTombolKedua}>Batal</button>
             </div>
+            </fieldset>
           </div>
         ) : null}
 

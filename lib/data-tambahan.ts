@@ -15,6 +15,9 @@
 import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "./data";
 import { PESAN_SQL20, bersihCachePagu, semesterDariDb, semesterKeDb, statusPaguDariDb } from "./data-pagu";
 import { formatRupiah } from "./format";
+import {
+  BATAS_TOTAL_RUPIAH, normalisasiNamaKunci, totalRupiahValid,
+} from "./validasi";
 import { ambilSemuaBaris, supabase } from "./supabase";
 import type {
   Bidang, JenisTambahanPagu, PengajuanTambahanPagu, RincianTambahanPagu,
@@ -162,12 +165,14 @@ export async function simpanTambahanPagu(
     if (!r.kebutuhan || r.kebutuhan.length > 160
         || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
       return { berhasil: false, pesan: "Setiap rincian wajib berisi nama kebutuhan dan jumlah anggaran rupiah bulat yang lebih besar dari nol." };
-    const k = r.kebutuhan.toLowerCase();
+    const k = normalisasiNamaKunci(r.kebutuhan);
     if (kunci.has(k))
       return { berhasil: false, pesan: `Rincian "${r.kebutuhan}" dobel. Gabungkan jumlahnya menjadi satu baris.` };
     kunci.add(k);
   }
   const total = rincian.reduce((sum, r) => sum + r.jumlahAnggaran, 0);
+  if (!totalRupiahValid(total))
+    return { berhasil: false, pesan: `Total tambahan harus rupiah bulat positif dan tidak melebihi ${formatRupiah(BATAS_TOTAL_RUPIAH)}.` };
   try {
     const { data, error } = await supabase.rpc("simpan_tambahan_pagu", {
       p_id_tambahan: isian.idTambahan ?? null,

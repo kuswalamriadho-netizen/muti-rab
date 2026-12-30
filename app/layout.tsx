@@ -1,5 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
+
+// viewportFit cover: halaman memakai area layar penuh termasuk
+// di sekitar notch; jarak aman dijaga env(safe-area-inset-*)
+// pada header, navigasi bawah, modal, login, dan ganti sandi.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "MUTI-RAB | SMK Muhammadiyah 3 Terpadu Pekanbaru",

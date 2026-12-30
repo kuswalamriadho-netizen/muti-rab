@@ -38,7 +38,7 @@ export default function DashboardStaf() {
       ) : null}
       {sumberPengajuan === "dummy" || sumber === "dummy" ? (
         <div><PesanError pesan="Sebagian data dashboard belum terbaca. Angka ditampilkan sebagai — agar tidak disalahartikan sebagai nol." />
-        <button type="button" onClick={muatUlang} className="rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Coba Lagi</button></div>
+        <button type="button" onClick={muatUlang} className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#0B6B4F] px-5 py-2 text-sm font-bold text-white">Coba Lagi</button></div>
       ) : null}
       {peringatan?.length ? <PesanError pesan={peringatan.join(" ")} /> : null}
       <Link href="/staf/buat"
@@ -61,11 +61,11 @@ export default function DashboardStaf() {
                 aria-label={`Buat pengajuan ke bidang ${bidang}`}
                 className={`block rounded-2xl border p-4 ${bisa ? "border-2 border-[#0B6B4F] bg-[#E6F4EC]" : "border-[#DCE8DF] bg-[#F2F8F4]"}`}>
                 <span className="flex h-11 w-11 items-center justify-center rounded-full text-white"
-                  style={{ backgroundColor: bisa ? "#16A34A" : WARNA_IKON[(i + 1) % WARNA_IKON.length] }}>
+                  style={{ backgroundColor: bisa ? "#15803D" : WARNA_IKON[(i + 1) % WARNA_IKON.length] }}>
                   <Ikon nama={bisa ? "check" : "clock"} className="h-5 w-5" />
                 </span>
                 <p className="mt-3 text-sm font-extrabold text-[#06392B]">{bidang}</p>
-                <p className={`mt-2 inline-block rounded-lg px-2.5 py-1.5 text-xs font-bold ${bisa ? "bg-[#16A34A] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
+                <p className={`mt-2 inline-block rounded-lg px-2.5 py-1.5 text-xs font-bold ${bisa ? "bg-[#15803D] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
                   {bisa ? "Bisa Diajukan" : "Belum Disetujui Kepala Sekolah"}
                 </p>
               </Link>
@@ -94,7 +94,7 @@ export default function DashboardStaf() {
               <td><BadgeStatus status={r.status} /></td>
               <td><Link href={r.status === "Draft" || r.status === "Revisi" ? `/staf/buat?id=${r.idRAB}` : `/staf/anggaran?id=${r.idRAB}`}
                 aria-label={`${r.status === "Draft" || r.status === "Revisi" ? "Edit" : "Lihat"} ${r.kodeRAB}`}
-                className="inline-flex min-h-10 items-center rounded-lg bg-[#E6F4EC] px-3 py-2 text-xs font-bold text-[#0B6B4F]">
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#E6F4EC] px-3 py-2 text-xs font-bold text-[#0B6B4F]">
                 {r.status === "Draft" || r.status === "Revisi" ? "Edit" : "Lihat"}</Link></td>
             </tr>
           ))}

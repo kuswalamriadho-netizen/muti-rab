@@ -1,7 +1,15 @@
 // Fungsi bantu format tampilan: rupiah dan tanggal Bahasa Indonesia.
 
 export function formatRupiah(nilai: number): string {
-  return "Rp " + (Number.isFinite(nilai) ? Math.round(nilai) : 0).toLocaleString("id-ID");
+  // NaN/Infinity adalah data tidak sah, bukan Rp 0: tampil "-"
+  // sama seperti tanggal tidak sah, supaya tidak menyamar sebagai
+  // nominal nol yang sah. Negatif tampil "-Rp ..." (bukan
+  // disembunyikan/dinolkan) agar selisih minus tetap terlihat.
+  if (!Number.isFinite(nilai)) return "-";
+  const bulat = Math.round(nilai);
+  return bulat < 0
+    ? `-Rp ${Math.abs(bulat).toLocaleString("id-ID")}`
+    : `Rp ${bulat.toLocaleString("id-ID")}`;
 }
 
 /**
@@ -36,13 +44,23 @@ function bagianTanggal(iso: string): [number, number, number] | null {
   const tahun = Number(cocok[1]);
   const bulan = Number(cocok[2]);
   const tanggal = Number(cocok[3]);
-  if (bulan < 1 || bulan > 12 || tanggal < 1 || tanggal > 31) return null;
+  if (bulan < 1 || bulan > 12 || tanggal < 1) return null;
+  // Tanggal kalender tidak sah (31 Februari, 29 Februari tahun
+  // bukan kabisat, 31 April) tampil "-", bukan digeser ke bulan
+  // berikutnya seperti perilaku new Date("2026-02-31").
+  const kabisat = tahun % 4 === 0 && (tahun % 100 !== 0 || tahun % 400 === 0);
+  const hariSebulan = [31, kabisat ? 29 : 28, 31, 30, 31, 30,
+    31, 31, 30, 31, 30, 31][bulan - 1];
+  if (tanggal > hariSebulan) return null;
   return [tahun, bulan, tanggal];
 }
 
 function tanggalWib(iso: string): [number, number, number] | null {
   if (!iso) return null;
   if (/T.*([+-]\d{2}:?\d{2}|Z)$/.test(iso)) {
+    // Bagian tanggal timestamp juga divalidasi kalender: new Date
+    // menggeser "2026-02-31T..." menjadi 3 Maret tanpa error.
+    if (!bagianTanggal(iso)) return null;
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return null;
     const bagian = new Intl.DateTimeFormat("en-GB", {

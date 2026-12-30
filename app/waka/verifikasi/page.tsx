@@ -63,6 +63,7 @@ export default function VerifikasiWaka() {
   const [muatUlangKegiatan, setMuatUlangKegiatan] = useState(0);
   const [cobaPutuskan, setCobaPutuskan] = useState(false);
   const kunciKeputusanRef = useRef<{ sidik: string; kunci: string } | null>(null);
+  const memutuskanRef = useRef(false);
   const rabRef = useRef<PengajuanRAB | null>(null);
   rabRef.current = rab;
 
@@ -154,7 +155,7 @@ export default function VerifikasiWaka() {
     && rab !== null && rab.totalBiaya <= (sumberTerpilih?.sisaAnggaranKegiatan ?? 0);
 
   const putuskan = async (keputusan: KeputusanVerifikasi) => {
-    if (!rab || !bisaPutuskan) return;
+    if (!rab || !bisaPutuskan || memutuskanRef.current) return;
     setCobaPutuskan(true);
     setPesan(null); setPesanError(null);
     if (keputusan === "Setujui" && !bisaSetujui) {
@@ -169,18 +170,23 @@ export default function VerifikasiWaka() {
       keputusan === "Setujui" ? idSumber : null]);
     if (kunciKeputusanRef.current?.sidik !== sidik)
       kunciKeputusanRef.current = { sidik, kunci: kunciBaru() };
+    memutuskanRef.current = true;
     setMenyimpan(true);
+    try {
     const hasil = await putuskanVerifikasi(
       rab.idRAB, KEPUTUSAN_DB[keputusan], catatan,
       keputusan === "Setujui" ? idSumber : null,
       kunciKeputusanRef.current.kunci);
-    setMenyimpan(false);
     if (!hasil.berhasil) { setPesanError(hasil.pesan); return; }
     kunciKeputusanRef.current = null; // rotasi sesudah sukses
     setStatus(STATUS_HASIL[keputusan]);
     setPesan(hasil.pesan);
     segarkanPagu();
     setMuatUlangKegiatan((n) => n + 1);
+    } finally {
+      memutuskanRef.current = false;
+      setMenyimpan(false);
+    }
   };
 
   if (!rab) {
@@ -348,7 +354,7 @@ export default function VerifikasiWaka() {
           </button>
           <div className="pasangan-keputusan md:contents">
           <button type="button" onClick={() => putuskan("Revisi")} disabled={!bisaPutuskan}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D97706] px-6 py-3 text-sm font-bold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50">
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#B45309] px-6 py-3 text-sm font-bold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50">
             <Ikon nama="refresh" className="h-[18px] w-[18px]" /> Revisi
           </button>
           <button type="button" onClick={() => putuskan("Tolak")} disabled={!bisaPutuskan}

@@ -39,7 +39,7 @@ summary:focus-visible {
 /* Dialog konfirmasi bersama (components/ui.tsx). */
 dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
 
-/* Target sentuh tombol/tautan aksi di baris tabel minimal 40px,
+/* Target sentuh tombol/tautan aksi di baris tabel minimal 44px,
    tanpa mengubah warna dan bentuk tombol yang sudah disetujui. */
 @media screen {
   .tabel-data td button,
@@ -47,7 +47,7 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 40px;
+    min-height: 44px;
   }
 }
 
@@ -83,6 +83,10 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
   body { overflow-x: clip; }
   main { overflow-x: clip; }
   main img, main svg { max-width: 100%; }
+
+  /* Font isian minimal 16px: di bawah itu iOS memperbesar
+     halaman otomatis saat isian disentuh (zoom mengganggu). */
+  input, select, textarea { font-size: 16px; }
 
   /* Tabel layar -> kartu per baris. Label kolom dipasang Tabel
      (components/ui.tsx) sebagai data-label pada tiap sel. */
@@ -129,6 +133,7 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
     width: 100%; min-height: 46px; justify-content: center; text-align: center;
   }
   .tabel-layar td button, .tabel-layar td a { min-height: 44px; }
+  .tabel-layar td input, .tabel-layar td select { min-height: 44px; }
   .tabel-layar tbody td > input, .tabel-layar tbody td > select,
   .tabel-layar tbody td > div { flex: 1 1 auto; min-width: 0; width: 100%; }
 
@@ -140,7 +145,7 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
     border-radius: 24px 24px 0 0 !important;
     padding: 20px 16px calc(20px + env(safe-area-inset-bottom)) !important;
   }
-  dialog { margin: auto auto 0; width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; border-radius: 24px 24px 0 0; }
+  dialog { margin: auto auto env(safe-area-inset-bottom); width: 100%; max-width: none; max-height: 92dvh; overflow-y: auto; border-radius: 24px 24px 0 0; }
   dialog .tombol-dialog { flex-direction: column-reverse; }
   dialog .tombol-dialog button { width: 100%; min-height: 48px; }
 
@@ -149,7 +154,7 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
   .filter-chip::-webkit-scrollbar { display: none; }
   .filter-chip > * { flex: 0 0 auto; }
   .chip-filter {
-    display: inline-flex; min-height: 42px; align-items: center; gap: 6px;
+    display: inline-flex; min-height: 44px; align-items: center; gap: 6px;
     border-radius: 999px; border: 1px solid #dce8df; background: #ffffff;
     padding: 8px 16px; font-size: 13px; font-weight: 700; color: #0f2e24;
     white-space: nowrap;

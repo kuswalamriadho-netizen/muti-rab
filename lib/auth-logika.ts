@@ -310,3 +310,67 @@ export function tindakanGuard(
   if (hasil === "gangguan") return "coba-lagi";
   return "lanjut";
 }
+
+/** Batas tunggu pemeriksaan sesi awal sebelum guard menampilkan
+ *  pesan sambungan + tombol Coba Lagi (bukan "Memeriksa…" selamanya). */
+export const BATAS_GANGGUAN_GUARD_MS = 10_000;
+/** Batas tunggu sign-out saat Keluar; lewat batas ini pengguna
+ *  tetap diarahkan ke halaman masuk dan token lokal dibersihkan. */
+export const BATAS_KELUAR_MS = 5_000;
+
+/**
+ * Pesan gangguan guard hanya tampil bila pemeriksaan awal belum
+ * pernah berhasil (halaman yang sudah terbuka dipertahankan saat
+ * gangguan sesaat) dan pengguna tidak sedang klik Keluar.
+ */
+export function perluTampilGangguanGuard(
+  mulaiMs: number | null | undefined,
+  sekarangMs: number,
+  sudahDiizinkan: boolean,
+  keluarDisengaja: boolean,
+): boolean {
+  if (sudahDiizinkan || keluarDisengaja || !mulaiMs) return false;
+  return sekarangMs - mulaiMs >= BATAS_GANGGUAN_GUARD_MS;
+}
+
+/**
+ * Token tersimpan hanya boleh dihapus paksa (mis. sign-out macet)
+ * bila isinya sesi yang sama persis dengan sesi yang dikeluarkan.
+ * Sesi login akun baru yang muncul di tengah proses keluar tidak
+ * boleh ikut terhapus.
+ */
+export function sesiTersimpanPerluDihapus(
+  identitasKeluar: IdentitasSesi | null | undefined,
+  tersimpan: IdentitasSesi | null | undefined,
+): boolean {
+  if (!tersimpan?.userId && !tersimpan?.sessionId) return false;
+  return sesiSama(identitasKeluar, tersimpan);
+}
+
+/**
+ * Hasil akhir ganti kata sandi sesudah server menerima sandi baru.
+ * Kegagalan keluar otomatis sesudahnya bukan kegagalan ganti sandi:
+ * pengguna harus masuk lagi dengan sandi baru, bukan mengulang
+ * ganti sandi dengan sandi lama.
+ */
+export function hasilSetelahSandiBerhasil(
+  keluarBerhasil: boolean,
+  pesanServer?: string,
+): { berhasil: true; pesan: string; tujuan: string; keluarGagal: boolean } {
+  if (keluarBerhasil) {
+    return {
+      berhasil: true,
+      pesan: pesanServer ?? "Kata sandi berhasil diganti. Masuk lagi.",
+      tujuan: "/",
+      keluarGagal: false,
+    };
+  }
+  return {
+    berhasil: true,
+    pesan:
+      "Kata sandi berhasil diganti, tetapi keluar otomatis gagal. " +
+      "Klik Keluar atau tutup tab ini, lalu masuk lagi dengan kata sandi baru.",
+    tujuan: "/",
+    keluarGagal: true,
+  };
+}

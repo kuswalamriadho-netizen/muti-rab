@@ -5,10 +5,21 @@
 
 import type { Bidang, PaguAnggaran, PengajuanRAB, Pengguna, StatusRAB } from "./types";
 
-/** Tahun anggaran sekolah berjalan (Juli-Juni), bukan terkunci satu tahun. */
+/**
+ * Tahun anggaran sekolah berjalan (Juli-Juni), bukan terkunci satu
+ * tahun. Bulan/tahun dibaca pada zona Asia/Jakarta, bukan zona
+ * perangkat/server: di perbatasan 30 Juni/1 Juli, perangkat di zona
+ * lain tidak boleh memulai/mengakhiri tahun anggaran lebih dulu
+ * atau lebih lambat dari kalender sekolah di Pekanbaru (WIB).
+ */
 export function tahunAnggaranPada(tanggal = new Date()): string {
-  const tahun = tanggal.getFullYear();
-  const awal = tanggal.getMonth() >= 6 ? tahun : tahun - 1;
+  const bagian = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit",
+  }).formatToParts(tanggal);
+  const ambil = (t: string) =>
+    Number(bagian.find((b) => b.type === t)?.value);
+  const tahun = ambil("year");
+  const awal = ambil("month") >= 7 ? tahun : tahun - 1;
   return `${awal}/${awal + 1}`;
 }
 export const TAHUN_ANGGARAN = tahunAnggaranPada();

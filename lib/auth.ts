@@ -13,7 +13,9 @@
 // profil localStorage saja tidak pernah cukup untuk membuka halaman.
 
 import {
+  BATAS_KELUAR_MS,
   emailDariUsername,
+  hasilSetelahSandiBerhasil,
   identitasDariToken,
   peranDariRoleDb,
   sesiSama,
@@ -28,8 +30,8 @@ import {
 import { bersihCachePagu } from "./data-pagu";
 import {
   akhiriPenghapusanSesiDisengaja, aturIngatSaya,
-  bacaIdentitasSesiTersimpan, ingatSayaAktif, supabase,
-  tandaiPenghapusanSesiDisengaja,
+  bacaIdentitasSesiTersimpan, hapusSesiTersimpanBilaSama,
+  ingatSayaAktif, supabase, tandaiPenghapusanSesiDisengaja,
 } from "./supabase";
 import type { Role } from "./types";
 
@@ -118,7 +120,7 @@ function siarkanSesi(session: {
 }
 type HasilSegarkan = "cukup" | "disegarkan" | "tidak-ada"
   | "tidak-sah" | "gangguan";
-async function segarkanTokenTerkoordinasi(
+async function segarkanTokenTerkoordinasiInti(
   paksa = false,
 ): Promise<HasilSegarkan> {
   if (!supabase) return "gangguan";
@@ -158,6 +160,52 @@ async function segarkanTokenTerkoordinasi(
       : await kerja();
   } catch {
     return "gangguan";
+  }
+}
+
+// Satu refresh berjalan dalam tab ini (single-flight), di atas
+// kunci antar-tab di inti: pemanggil bersamaan tidak memakai
+// refresh token yang sama dua kali, termasuk browser tanpa
+// Web Locks. Permintaan paksa yang datang saat refresh biasa
+// berjalan menunggu lalu menyegarkan lagi, karena token yang
+// "cukup" menurut masa berlaku belum tentu cukup menurut iat.
+let segarkanBerjalan:
+  { paksa: boolean; janji: Promise<HasilSegarkan> } | null = null;
+function segarkanTokenTerkoordinasi(
+  paksa = false,
+): Promise<HasilSegarkan> {
+  if (segarkanBerjalan) {
+    if (!paksa || segarkanBerjalan.paksa) return segarkanBerjalan.janji;
+    return segarkanBerjalan.janji
+      .then(() => segarkanTokenTerkoordinasi(true));
+  }
+  const janji = segarkanTokenTerkoordinasiInti(paksa).finally(() => {
+    if (segarkanBerjalan?.janji === janji) segarkanBerjalan = null;
+  });
+  segarkanBerjalan = { paksa, janji };
+  return janji;
+}
+
+/**
+ * Token akses segar untuk pemanggil API (mis. route pengguna dan
+ * ganti kata sandi): token disegarkan terkoordinasi antar-tab
+ * dulu, barulah dibaca, supaya pemanggil tidak memakai token
+ * kedaluwarsa/tertinggal rotasi tab lain. Null bila sesi memang
+ * tidak ada/tidak sah. Saat gangguan jaringan tetapi sesi masih
+ * tersimpan, token tersimpan dikembalikan agar server yang
+ * menilai; pemanggil tetap harus menangani respons 401.
+ */
+export async function ambilTokenAksesSegarTerkoordinasi(
+  paksa = false,
+): Promise<string | null> {
+  if (!supabase) return null;
+  const hasil = await segarkanTokenTerkoordinasi(paksa);
+  if (hasil === "tidak-ada" || hasil === "tidak-sah") return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -248,30 +296,49 @@ export function hapusProfilLogin(): void {
   }
 }
 
-/** Tutup sesi Supabase dan bersihkan profil tersimpan. */
+/**
+ * Tutup sesi Supabase dan bersihkan profil tersimpan.
+ * Sign-out yang macet (jaringan) tidak boleh menahan pengguna di
+ * layar "Keluar…" selamanya: sesudah ~5 detik fungsi ini selesai
+ * juga, token sesi yang dikeluarkan dibersihkan dari storage,
+ * dan pemanggil tetap diarahkan ke halaman masuk. Token sesi
+ * login akun baru yang muncul di tengah proses tidak dihapus.
+ */
 export async function keluar(siarkanKeTabLain = false): Promise<void> {
   naikkanGenerasiSesi();
+  const identitasKeluar = bacaIdentitasSesiTersimpan();
   // Hanya klik Keluar eksplisit yang disiarkan, beserta identitas
   // sesi yang dikeluarkan supaya tab lain hanya mengeluarkan
   // sesi yang sama persis, bukan login akun baru.
   if (siarkanKeTabLain) {
     siapkanSaluranSesi();
-    const identitas = bacaIdentitasSesiTersimpan();
     saluranSesi?.postMessage({ jenis: "keluar",
-      expiresAt: identitas?.expiresAt ?? 0,
-      identitas: identitas ?? undefined,
+      expiresAt: identitasKeluar?.expiresAt ?? 0,
+      identitas: identitasKeluar ?? undefined,
     } satisfies PesanSesi);
   }
   hapusProfilLogin();
   bersihCachePagu();
   if (!supabase) return;
   tandaiPenghapusanSesiDisengaja();
+  let timer: ReturnType<typeof setTimeout> | null = null;
   try {
-    await supabase.auth.signOut({ scope: "local" });
+    const janjiKeluar = supabase.auth.signOut({ scope: "local" })
+      .then(() => undefined, () => undefined);
+    await Promise.race([
+      janjiKeluar,
+      new Promise<void>((selesai) => {
+        timer = setTimeout(selesai, BATAS_KELUAR_MS);
+      }),
+    ]);
   } catch {
-    // Sesi lokal sudah dibersihkan; tetap kembali ke halaman login.
+    // Sesi lokal dibersihkan di bawah; tetap kembali ke login.
   } finally {
+    if (timer) clearTimeout(timer);
     akhiriPenghapusanSesiDisengaja();
+    // Sign-out macet/gagal tidak boleh meninggalkan token sesi
+    // ini; sesi akun baru (identitas berbeda) tidak disentuh.
+    hapusSesiTersimpanBilaSama(identitasKeluar);
   }
 }
 
@@ -302,13 +369,14 @@ export async function masuk(
   kataSandi: string,
   ingatSaya = false,
 ): Promise<HasilMasuk> {
-  aturIngatSaya(ingatSaya);
+  // Pilihan ingat saya TIDAK diterapkan di sini: login yang gagal
+  // (sandi salah, jaringan putus) tidak boleh menghapus sesi
+  // ingat-saya yang masih sah di perangkat ini. aturIngatSaya
+  // baru dipanggil sesudah sign-in berhasil di bawah.
   // Login baru memulai generasi sesi baru: pemeriksaan/siaran
   // akun lama yang masih berjalan tidak boleh lagi mengeluarkan
   // atau menimpa sesi akun ini.
   naikkanGenerasiSesi();
-  hapusProfilLogin();
-  bersihCachePagu();
   if (!username.trim() || !kataSandi) {
     return { berhasil: false, pesan: "Username/NIP dan kata sandi wajib diisi." };
   }
@@ -320,10 +388,23 @@ export async function masuk(
     };
   }
 
-  const { data: sesi, error: errorMasuk } = await supabase.auth.signInWithPassword({
-    email: emailDariUsername(username),
-    password: kataSandi,
-  });
+  let sesi: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>["data"];
+  let errorMasuk: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>["error"];
+  try {
+    ({ data: sesi, error: errorMasuk } =
+      await supabase.auth.signInWithPassword({
+        email: emailDariUsername(username),
+        password: kataSandi,
+      }));
+  } catch {
+    // Jaringan putus saat sign-in: sesi ingat-saya lama utuh.
+    return {
+      berhasil: false,
+      pesan:
+        "Gagal masuk karena sambungan ke server bermasalah. " +
+        "Periksa koneksi internet, lalu coba lagi.",
+    };
+  }
 
   if (errorMasuk || !sesi.user) {
     const pesanAsli = (errorMasuk?.message ?? "").toLowerCase();
@@ -353,6 +434,23 @@ export async function masuk(
         "Gagal masuk karena sambungan ke server bermasalah. " +
         "Periksa koneksi internet, lalu coba lagi.",
     };
+  }
+
+  // Sign-in berhasil: barulah pilihan ingat saya diterapkan dan
+  // profil/cache akun lama dibersihkan. Sesi hasil sign-in
+  // dipasang ulang agar token tersimpan di storage yang sesuai
+  // pilihan baru (localStorage bila ingat saya, sessionStorage
+  // bila tidak), bukan storage pilihan login sebelumnya.
+  aturIngatSaya(ingatSaya);
+  hapusProfilLogin();
+  bersihCachePagu();
+  if (sesi.session) {
+    await supabase.auth.setSession({
+      access_token: sesi.session.access_token,
+      refresh_token: sesi.session.refresh_token,
+    }).catch(() => {
+      // Pemeriksaan di akhir masuk() memasang ulang bila perlu.
+    });
   }
 
   // Kata sandi benar: sekarang profilnya yang menentukan boleh masuk.
@@ -508,7 +606,13 @@ async function periksaSesiSekali(
       .eq("auth_user_id", penggunaAuth.user.id)
       .maybeSingle();
     if (errorProfil) return { status: "gangguan" };
-    if (!baris) return { status: "tidak-sah" };
+    if (!baris) {
+      // Profil hilang (dihapus/belum terhubung): token sesi ini
+      // harus dibersihkan, bukan ditinggalkan untuk dicoba lagi
+      // di setiap halaman. keluarAman menjaga sesi akun baru.
+      await keluarAman();
+      return { status: "tidak-sah" };
+    }
     const pengguna = baris as BarisPengguna;
     if (!pengguna.is_aktif || !roleDbValid(pengguna.role)) {
       await keluarAman();
@@ -572,19 +676,24 @@ export async function periksaSesiPeran(
   return peranDariRoleDb(profil.role) === peran ? profil : null;
 }
 
-/** Ganti kata sandi sendiri dengan re-autentikasi sandi lama. */
+/**
+ * Ganti kata sandi sendiri dengan re-autentikasi sandi lama.
+ * keluarGagal membedakan "sandi berhasil diganti tetapi keluar
+ * otomatis gagal" dari kegagalan ganti sandi itu sendiri.
+ */
 export async function gantiKataSandiSendiri(
   sandiLama: string, sandiBaru: string,
-): Promise<{ berhasil: boolean; pesan: string; tujuan?: string }> {
+): Promise<{ berhasil: boolean; pesan: string; tujuan?: string;
+  keluarGagal?: boolean }> {
   if (!supabase) return { berhasil: false, pesan: "Database belum terhubung." };
   if (!kataSandiKuatValid(sandiBaru))
     return { berhasil: false, pesan: PESAN_SANDI_KUAT };
   if (sandiLama === sandiBaru)
     return { berhasil: false, pesan: "Kata sandi baru tidak boleh sama dengan kata sandi lama." };
-  const { data: sesi } = await supabase.auth.getSession();
-  const token = sesi.session?.access_token;
-  if (!token) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
+  let pesanServer: string | undefined;
   try {
+    const token = await ambilTokenAksesSegarTerkoordinasi();
+    if (!token) return { berhasil: false, pesan: "Sesi login sudah berakhir. Masuk lagi." };
     const respons = await fetch("/api/ganti-kata-sandi", {
       method: "POST",
       headers: { "Content-Type": "application/json",
@@ -595,12 +704,17 @@ export async function gantiKataSandiSendiri(
     const hasil = await respons.json().catch(() => ({})) as { pesan?: string };
     if (!respons.ok) return { berhasil: false,
       pesan: hasil.pesan ?? "Kata sandi gagal diganti. Coba lagi." };
-    await keluar();
-    return { berhasil: true,
-      pesan: hasil.pesan ?? "Kata sandi berhasil diganti. Masuk lagi.",
-      tujuan: "/" };
+    pesanServer = hasil.pesan;
   } catch {
     return { berhasil: false,
       pesan: "Sambungan ke server terputus. Periksa koneksi lalu coba lagi." };
+  }
+  // Sandi sudah diganti server. Kegagalan keluar sesudah ini
+  // tidak boleh dilaporkan sebagai kegagalan ganti sandi.
+  try {
+    await keluar();
+    return hasilSetelahSandiBerhasil(true, pesanServer);
+  } catch {
+    return hasilSetelahSandiBerhasil(false, pesanServer);
   }
 }

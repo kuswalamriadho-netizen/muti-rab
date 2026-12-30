@@ -14,7 +14,8 @@ export const kelasTombolUtama =
 export const kelasTombolKedua =
   "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#0B6B4F] bg-white px-5 py-3 text-sm font-bold text-[#0B6B4F] transition hover:bg-[#E6F4EC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 export const kelasInput =
-  "h-[46px] w-full min-w-0 max-w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-sm outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25";
+  // text-base di HP: font isian <16px memicu zoom otomatis iOS.
+  "h-[46px] w-full min-w-0 max-w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 text-base outline-none transition focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25 sm:text-sm";
 export const kelasLabel = "mb-1.5 block break-words text-[13px] font-semibold text-[#14201A]";
 
 export function Kartu({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -54,29 +55,31 @@ export function KartuRingkasan({
   /** Kartu terpilih (bingkai hijau) pada halaman Rincian Anggaran. */
   aktif?: boolean;
 }) {
-  // Nilai selalu satu baris (Rp tidak terpisah di atas angka):
-  // ukuran font menyesuaikan panjang nilai agar tetap muat di
-  // kartu semua dashboard (Waka, Guru, Kepala Sekolah,
-  // Bendahara), mis. "Rp 20.000.000" tampil utuh sebaris.
+  // Nilai selalu satu baris (Rp tidak terpisah di atas angka) dan
+  // tidak meluber: di HP ikon di atas agar nilai memakai lebar
+  // penuh kartu 2 kolom (360-430px), dan ukuran font mengecil
+  // lagi di md/xl saat kartu menyempit (sidebar + 4 kolom di
+  // 1280px). Ukuran per tingkat panjang nilai, mis.
+  // "Rp 20.000.000" (13 karakter) tampil utuh sebaris.
   const ukuranNilai = nilai.length <= 10
-    ? "text-[26px] leading-8"
+    ? "text-[21px] leading-7 sm:text-[24px] md:text-[20px] lg:text-[26px] lg:leading-8 xl:text-[18px] xl:leading-6 2xl:text-[24px] 2xl:leading-8"
     : nilai.length <= 13
-      ? "text-[22px] leading-7"
+      ? "text-[17px] leading-6 sm:text-[22px] sm:leading-7 md:text-[17px] md:leading-6 lg:text-[22px] lg:leading-7 xl:text-[15px] xl:leading-5 2xl:text-[22px] 2xl:leading-7"
       : nilai.length <= 16
-        ? "text-[19px] leading-6"
-        : "text-[16px] leading-5";
+        ? "text-[15px] leading-5 sm:text-[19px] sm:leading-6 md:text-[15px] md:leading-5 lg:text-[19px] lg:leading-6 xl:text-[13px] xl:leading-5 2xl:text-[19px] 2xl:leading-6"
+        : "text-[13px] leading-5 sm:text-[16px] md:text-[13px] lg:text-[16px] xl:text-[12px] 2xl:text-[16px]";
   const bisaKlik = Boolean(href || onClick);
   const isi = (
-    <div className="flex items-start justify-between gap-2 sm:gap-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold leading-4 text-[#5F7166] sm:text-[13px]">{label}</p>
-        <p className={`mt-1.5 whitespace-nowrap font-extrabold tabular-nums text-[#06392B] sm:mt-2 ${ukuranNilai}`}>{nilai}</p>
-        {keterangan ? <p className="mt-1 text-xs text-[#5F7166]">{keterangan}</p> : null}
+    <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+      <div className="min-w-0 max-w-full flex-1">
+        <p className="break-words text-xs font-semibold leading-4 text-[#5F7166] sm:text-[13px]">{label}</p>
+        <p className={`mt-1.5 min-w-0 max-w-full whitespace-nowrap font-extrabold tabular-nums text-[#06392B] sm:mt-2 ${ukuranNilai}`}>{nilai}</p>
+        {keterangan ? <p className="mt-1 break-words text-xs text-[#5F7166]">{keterangan}</p> : null}
         {bisaKlik ? (
           <p className={`mt-1.5 text-[13px] font-bold ${sorotanUngu ? "text-[#7C3AED]" : "text-[#0B6B4F]"}`}>{teksKlik}</p>
         ) : null}
       </div>
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white sm:h-11 sm:w-11"
+      <span className="order-first flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white sm:order-none sm:h-11 sm:w-11"
         style={{ backgroundColor: WARNA_IKON[indeksWarna % WARNA_IKON.length] }}>
         <Ikon nama={ikon} />
       </span>
@@ -127,13 +130,13 @@ export function PanelDashboardAnggaran({
         <div className="grid gap-2 sm:gap-4 sm:grid-cols-3">
           {kartu.map((k) => (
             <div key={k.label}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3 sm:block sm:py-3.5">
-              <p className="flex min-w-0 items-center gap-2 text-[13px] font-bold text-[#5F7166]">
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-2xl border border-[#DCE8DF] bg-white px-4 py-3 sm:block sm:py-3.5">
+              <p className="flex min-w-0 items-center gap-2 break-words text-[13px] font-bold text-[#5F7166]">
                 <span className="h-3 w-3 shrink-0 rounded-full"
                   style={{ backgroundColor: k.warna }} />
                 {k.label}
               </p>
-              <p className="whitespace-nowrap text-right text-[15px] font-extrabold tabular-nums text-[#06392B] sm:mt-1 sm:text-left sm:text-lg">
+              <p className="min-w-0 whitespace-nowrap text-right text-[14px] font-extrabold tabular-nums text-[#06392B] min-[400px]:text-[15px] sm:mt-1 sm:text-left sm:text-lg">
                 {k.nilai}
               </p>
             </div>
@@ -211,7 +214,7 @@ export function BadgeAktif({ aktif }: { aktif: boolean }) {
 export function ProgressPagu({ persen, label = "Persentase anggaran terpakai" }: {
   persen: number; label?: string;
 }) {
-  const warna = persen > 100 ? "#DC2626" : persen > 80 ? "#D97706" : "#0B6B4F";
+  const warna = persen > 100 ? "#DC2626" : persen > 80 ? "#B45309" : "#0B6B4F";
   const nilaiAman = Number.isFinite(persen) ? persen : 0;
   return (
     <div className="flex w-full min-w-[110px] items-center gap-2">
@@ -239,21 +242,47 @@ export function Tabel({ kolom, children, caption, aksiMenempel = false }: {
 }) {
   const keterangan = caption ?? `Tabel data dengan kolom ${kolom.join(", ")}`;
   const refTabel = useRef<HTMLTableElement>(null);
+  const refBungkus = useRef<HTMLDivElement>(null);
+  // tabIndex/region hanya bila tabel benar-benar bisa digulir
+  // mendatar: di HP tabel menjadi kartu (tidak digulir) dan di
+  // layar lebar tabel yang muat tidak perlu jadi perhentian Tab.
+  const [bisaGulir, setBisaGulir] = useState(false);
+  useEffect(() => {
+    const bungkus = refBungkus.current;
+    if (!bungkus) return;
+    const ukur = () =>
+      setBisaGulir(bungkus.scrollWidth > bungkus.clientWidth + 1);
+    ukur();
+    if (typeof ResizeObserver === "undefined") return;
+    const pengamat = new ResizeObserver(ukur);
+    pengamat.observe(bungkus);
+    if (refTabel.current) pengamat.observe(refTabel.current);
+    return () => pengamat.disconnect();
+  });
   // Di HP tabel menjadi kartu per baris (globals.css); label kolom
-  // dipasang ke tiap sel agar angka tetap jelas maksudnya.
+  // dipasang ke tiap sel agar angka tetap jelas maksudnya. Indeks
+  // kolom memperhitungkan colspan sel sebelumnya, dan sel dapat
+  // menetapkan labelnya sendiri lewat data-label-tetap.
   useEffect(() => {
     const tabel = refTabel.current;
     if (!tabel) return;
     tabel.querySelectorAll("tbody tr").forEach((baris) => {
-      baris.querySelectorAll(":scope > td").forEach((sel, i) => {
-        if (sel.hasAttribute("colspan")) sel.setAttribute("data-label", "");
-        else sel.setAttribute("data-label", kolom[i] ?? "");
+      let indeksKolom = 0;
+      baris.querySelectorAll(":scope > td").forEach((sel) => {
+        const tetap = sel.getAttribute("data-label-tetap");
+        sel.setAttribute("data-label",
+          tetap ?? (sel.hasAttribute("colspan")
+            ? "" : kolom[indeksKolom] ?? ""));
+        indeksKolom += Number(sel.getAttribute("colspan") ?? 1) || 1;
       });
     });
   });
   return (
-    <div className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]"
-      tabIndex={0} role="region" aria-label={keterangan}>
+    <div ref={refBungkus}
+      className="tabel-bungkus overflow-x-auto rounded-xl border border-[#DCE8DF]"
+      tabIndex={bisaGulir ? 0 : undefined}
+      role={bisaGulir ? "region" : undefined}
+      aria-label={bisaGulir ? keterangan : undefined}>
       <table ref={refTabel} className="tabel-data tabel-layar w-full min-w-[720px] border-collapse text-sm">
         <caption className="sr-only">{keterangan}</caption>
         <thead>
@@ -288,7 +317,7 @@ export function PilihFilter({
   return (
     <label className="block w-full min-w-0 shrink grow basis-full min-[480px]:w-auto min-[480px]:basis-40">
       <span className={kelasLabel}>{label}</span>
-      <select className={`${kelasInput} disabled:cursor-not-allowed disabled:opacity-70`}
+      <select aria-label={label} className={`${kelasInput} disabled:cursor-not-allowed disabled:opacity-70`}
         value={nilai} disabled={nonaktif} onChange={(e) => onChange(e.target.value)}>
         {opsi.map((o) => (
           <option key={o} value={o}>{o}</option>
@@ -310,7 +339,7 @@ export function CariFilter({
         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#5F7166]">
           <Ikon nama="search" className="h-[18px] w-[18px]" />
         </span>
-        <input type="search" className={`${kelasInput} pl-10`} value={nilai} placeholder={placeholder}
+        <input type="search" aria-label={label} className={`${kelasInput} pl-10`} value={nilai} placeholder={placeholder}
           onChange={(e) => onChange(e.target.value)} />
       </span>
     </label>
@@ -387,6 +416,35 @@ export function DialogKonfirmasi({
 }
 
 
+/**
+ * Jebakan fokus dasar untuk lembar/dialog buatan sendiri
+ * (FilterLembar, menu Lainnya): Tab berputar di dalam wadah.
+ * Mengembalikan true bila kejadian Tab sudah ditangani.
+ */
+export function jebakFokusTab(
+  event: KeyboardEvent, wadah: HTMLElement | null,
+): boolean {
+  if (event.key !== "Tab" || !wadah) return false;
+  const bisaFokus = Array.from(wadah.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), '
+    + 'select:not([disabled]), textarea:not([disabled]), '
+    + '[tabindex]:not([tabindex="-1"])',
+  )).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (bisaFokus.length === 0) { event.preventDefault(); return true; }
+  const pertama = bisaFokus[0];
+  const terakhir = bisaFokus[bisaFokus.length - 1];
+  if (event.shiftKey && document.activeElement === pertama) {
+    event.preventDefault(); terakhir.focus(); return true;
+  }
+  if (!event.shiftKey && document.activeElement === terakhir) {
+    event.preventDefault(); pertama.focus(); return true;
+  }
+  if (!wadah.contains(document.activeElement)) {
+    event.preventDefault(); pertama.focus(); return true;
+  }
+  return false;
+}
+
 /** Chip filter gulir mendatar untuk HP; di desktop tampil sama. */
 export function ChipFilter({ label, aktif, onClick }: {
   label: string; aktif: boolean; onClick: () => void;
@@ -408,26 +466,55 @@ export function FilterLembar({ children, labelTombol = "Filter" }: {
   children: ReactNode; labelTombol?: string;
 }) {
   const [terbuka, setTerbuka] = useState(false);
+  const refPembuka = useRef<HTMLButtonElement>(null);
+  const refPanel = useRef<HTMLDivElement>(null);
+  const refTutup = useRef<HTMLButtonElement>(null);
+  const idPanel = useId();
+  const tutup = (kembalikanFokus = true) => {
+    setTerbuka(false);
+    if (kembalikanFokus) refPembuka.current?.focus();
+  };
+  useEffect(() => {
+    if (!terbuka) return;
+    const overflowSebelumnya = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    refTutup.current?.focus();
+    const tombol = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setTerbuka(false);
+        refPembuka.current?.focus();
+        return;
+      }
+      jebakFokusTab(event, refPanel.current);
+    };
+    window.addEventListener("keydown", tombol);
+    return () => {
+      document.body.style.overflow = overflowSebelumnya;
+      window.removeEventListener("keydown", tombol);
+    };
+  }, [terbuka]);
   return (
     <>
       <div className="hidden flex-wrap items-end gap-3 md:flex">{children}</div>
-      <button type="button" onClick={() => setTerbuka(true)}
-        className="chip-filter md:hidden" aria-haspopup="dialog">
+      <button type="button" ref={refPembuka} onClick={() => setTerbuka(true)}
+        className="chip-filter md:hidden" aria-haspopup="dialog"
+        aria-expanded={terbuka} aria-controls={idPanel}>
         {labelTombol} ⚙
       </button>
       {terbuka ? (
         <div className="modal-layar fixed inset-0 z-50 flex items-end justify-center bg-black/40 md:hidden"
-          role="dialog" aria-modal="true" aria-label={labelTombol}
-          onClick={() => setTerbuka(false)}>
-          <div className="w-full bg-white p-5" onClick={(e) => e.stopPropagation()}>
+          onClick={() => tutup()}>
+          <div ref={refPanel} id={idPanel}
+            role="dialog" aria-modal="true" aria-label={labelTombol}
+            className="w-full bg-white p-5" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-base font-extrabold text-[#0F2E24]">{labelTombol}</h2>
-              <button type="button" onClick={() => setTerbuka(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-xl text-[#0B6B4F] hover:bg-[#EEF5F0]"
+              <button type="button" ref={refTutup} onClick={() => tutup()}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[#0B6B4F] hover:bg-[#EEF5F0]"
                 aria-label="Tutup filter"><Ikon nama="x" /></button>
             </div>
             <div className="grid gap-3">{children}</div>
-            <button type="button" onClick={() => setTerbuka(false)}
+            <button type="button" onClick={() => tutup()}
               className={`${kelasTombolUtama} mt-5 w-full`}>Terapkan Filter</button>
           </div>
         </div>
@@ -446,9 +533,13 @@ export function useLabelTabelLayar<T extends HTMLElement>() {
       const kepala = Array.from(tabel.querySelectorAll("thead th"))
         .map((th) => th.textContent?.trim() ?? "");
       tabel.querySelectorAll("tbody tr").forEach((baris) => {
-        baris.querySelectorAll(":scope > td").forEach((sel, i) => {
+        let indeksKolom = 0;
+        baris.querySelectorAll(":scope > td").forEach((sel) => {
+          const tetap = sel.getAttribute("data-label-tetap");
           sel.setAttribute("data-label",
-            sel.hasAttribute("colspan") ? "" : kepala[i] ?? "");
+            tetap ?? (sel.hasAttribute("colspan")
+              ? "" : kepala[indeksKolom] ?? ""));
+          indeksKolom += Number(sel.getAttribute("colspan") ?? 1) || 1;
         });
       });
     });

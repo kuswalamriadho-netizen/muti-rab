@@ -20,8 +20,10 @@ import {
   type ProfilLogin,
 } from "@/lib/auth";
 import {
-  peranDariRoleDb, tindakanGuard, tujuanDariRoleDb,
+  BATAS_GANGGUAN_GUARD_MS, BATAS_KELUAR_MS, peranDariRoleDb,
+  perluTampilGangguanGuard, tindakanGuard, tujuanDariRoleDb,
 } from "@/lib/auth-logika";
+import { jebakFokusTab } from "./ui";
 import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/types";
@@ -122,9 +124,29 @@ export default function AppShell({
   // pemeriksaan sesi yang selesai terlambat diabaikan, supaya
   // kartu 401 tidak sempat menimpa halaman masuk.
   const refKeluarDisengaja = useRef(false);
+  // Gangguan pemeriksaan sesi awal: sesudah ~10 detik tampilkan
+  // pesan sambungan + Coba Lagi, bukan "Memeriksa…" selamanya.
+  // Halaman yang sudah pernah diizinkan tidak diganggu layar ini.
+  const [gangguanGuard, setGangguanGuard] = useState(false);
+  const refSudahDiizinkan = useRef(false);
+  const refMulaiMemeriksa = useRef<number | null>(null);
+  const refTimerGangguan = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refPeriksaUlang = useRef<(() => Promise<void>) | null>(null);
+  const mulaiJendelaGangguan = () => {
+    if (refTimerGangguan.current) clearTimeout(refTimerGangguan.current);
+    refMulaiMemeriksa.current = Date.now();
+    refTimerGangguan.current = setTimeout(() => {
+      if (perluTampilGangguanGuard(refMulaiMemeriksa.current,
+        Date.now(), refSudahDiizinkan.current,
+        refKeluarDisengaja.current)) {
+        setGangguanGuard(true);
+      }
+    }, BATAS_GANGGUAN_GUARD_MS);
+  };
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   const refTombolMenu = useRef<HTMLButtonElement>(null);
   const refTutupMenu = useRef<HTMLButtonElement>(null);
+  const refPanelMenu = useRef<HTMLDivElement>(null);
   const tutupMenuMobile = (kembalikanFokus = false) => {
     setMenuTerbuka(false);
     if (kembalikanFokus) refTombolMenu.current?.focus();
@@ -160,18 +182,28 @@ export default function AppShell({
         // Gangguan sesaat (jaringan/RPC/rotasi token antar-tab)
         // tidak mengeluarkan pengguna: tampilan dipertahankan dan
         // pemeriksaan dicoba lagi. Hanya "tidak-sah" yang 401.
+        // Pemeriksaan awal yang gangguan terus >~10 detik
+        // menampilkan pesan sambungan + Coba Lagi.
+        if (perluTampilGangguanGuard(refMulaiMemeriksa.current,
+          Date.now(), refSudahDiizinkan.current,
+          refKeluarDisengaja.current)) {
+          setGangguanGuard(true);
+        }
         timerCobaLagi = setTimeout(() => { void periksa(); }, 3000);
         return;
       }
       if (tindakan === "401" || hasil.status !== "sah") {
+        setGangguanGuard(false);
         setAkses({ status: "belum-masuk" });
         return;
       }
       const profil = hasil.profil;
+      setGangguanGuard(false);
       if (profil.wajibGantiSandi) {
         router.replace("/ganti-kata-sandi");
         return;
       }
+      refSudahDiizinkan.current = true;
       setAkses({
         status: peranDariRoleDb(profil.role) === peran
           ? "diizinkan" : "ditolak",
@@ -179,6 +211,10 @@ export default function AppShell({
       });
       });
     };
+    refPeriksaUlang.current = periksa;
+    if (!refSudahDiizinkan.current && !refMulaiMemeriksa.current) {
+      mulaiJendelaGangguan();
+    }
     void periksa();
     const langganan = supabase?.auth.onAuthStateChange((kejadian) => {
       // SIGNED_OUT dapat berasal dari sesi akun lama (tab lain /
@@ -219,7 +255,9 @@ export default function AppShell({
       if (event.key === "Escape") {
         setMenuTerbuka(false);
         refTombolMenu.current?.focus();
+        return;
       }
+      jebakFokusTab(event, refPanelMenu.current);
     };
     window.addEventListener("keydown", tutupDenganEscape);
     return () => {
@@ -233,9 +271,20 @@ export default function AppShell({
     // SIGNED_OUT selama proses ini tidak boleh memunculkan 401.
     refKeluarDisengaja.current = true;
     setMenuTerbuka(false);
+    setGangguanGuard(false);
     setAkses({ status: "keluar" });
-    await keluarSupabase(true);
-    router.replace("/");
+    try {
+      // Sign-out macet tidak menahan di layar Keluar: sesudah
+      // ~5 detik tetap ke halaman masuk (auth.keluar juga
+      // berbatas waktu dan membersihkan token sesi ini).
+      await Promise.race([
+        keluarSupabase(true).catch(() => undefined),
+        new Promise<void>((selesai) =>
+          setTimeout(selesai, BATAS_KELUAR_MS)),
+      ]);
+    } finally {
+      router.replace("/");
+    }
   };
 
   const menuAktif = (item: MenuItem) =>
@@ -245,17 +294,37 @@ export default function AppShell({
         (item.aktifUntuk?.some((href) => pathname.startsWith(href)) ?? false);
 
   if (akses.status === "memeriksa" || akses.status === "keluar") {
+    const tampilGangguan = akses.status === "memeriksa" && gangguanGuard;
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F2F8F4] px-6">
-        <div className="text-center">
+      <div className="flex min-h-dvh items-center justify-center bg-[#F2F8F4] px-6 py-[max(1.5rem,env(safe-area-inset-top))]">
+        <div className="w-full max-w-sm text-center">
           <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-white p-1.5 shadow-sm">
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
               width={52} height={52} className="h-full w-full object-contain" loading="eager" />
           </span>
-          <p role="status" aria-live="polite"
-            className="mt-4 text-sm font-semibold text-[#5F7166]">
-            {akses.status === "keluar" ? "Keluar…" : "Memeriksa sesi login…"}
-          </p>
+          {tampilGangguan ? (
+            <>
+              <p role="alert"
+                className="mt-4 text-sm font-semibold leading-6 text-[#5F7166]">
+                Sambungan ke server bermasalah, sesi login belum bisa
+                diperiksa. Periksa koneksi internet Anda, lalu coba lagi.
+              </p>
+              <button type="button" suppressHydrationWarning
+                onClick={() => {
+                  setGangguanGuard(false);
+                  mulaiJendelaGangguan();
+                  void refPeriksaUlang.current?.();
+                }}
+                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#0B6B4F] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#084C39]">
+                Coba Lagi
+              </button>
+            </>
+          ) : (
+            <p role="status" aria-live="polite"
+              className="mt-4 text-sm font-semibold text-[#5F7166]">
+              {akses.status === "keluar" ? "Keluar…" : "Memeriksa sesi login…"}
+            </p>
+          )}
         </div>
       </div>
     );
@@ -351,7 +420,7 @@ export default function AppShell({
         <div className="modal-layar no-print fixed inset-0 z-40 flex items-end justify-center bg-black/45 md:hidden">
           <button type="button" suppressHydrationWarning aria-label="Tutup menu Lainnya"
             onClick={() => tutupMenuMobile(true)} className="absolute inset-0" />
-          <div id="menu-mobile" role="dialog" aria-modal="true" aria-label="Menu Lainnya"
+          <div ref={refPanelMenu} id="menu-mobile" role="dialog" aria-modal="true" aria-label="Menu Lainnya"
             className="relative w-full bg-white p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
@@ -397,7 +466,7 @@ export default function AppShell({
 
       {/* Konten */}
       <div className="md:pl-[232px] lg:pl-[268px] print:pl-0">
-        <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 py-3 sm:px-8">
+        <header className="no-print sticky top-0 z-10 flex min-h-[72px] items-center justify-between gap-3 border-b border-[#DCE8DF] bg-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EEF5F0] p-1 md:hidden">
               <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
@@ -416,7 +485,7 @@ export default function AppShell({
               <input type="search" placeholder="Cari menu..." aria-label="Cari menu"
                 value={kataCari} onChange={(e) => setKataCari(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Escape") setKataCari(""); }}
-                className="h-[42px] w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
+                className="h-11 w-52 rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-3 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
               {kataCari.trim() ? (
                 <span className="absolute right-0 top-[48px] z-30 block w-56 rounded-xl border border-[#DCE8DF] bg-white p-2 shadow-lg">
                   {menuHasilCari.length === 0 ? (
@@ -425,7 +494,7 @@ export default function AppShell({
                     <Link key={m.href} href={m.href}
                       onClick={() => setKataCari("")}
                       aria-current={menuAktif(m) ? "page" : undefined}
-                      className="flex min-h-[40px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[#EEF5F0]">
+                      className="flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold hover:bg-[#EEF5F0]">
                       <Ikon nama={m.ikon} /> {m.label}
                     </Link>
                   ))}
@@ -437,7 +506,7 @@ export default function AppShell({
               <button type="button" suppressHydrationWarning
                 aria-label={belumDibaca > 0 ? `Notifikasi, ${belumDibaca} belum dibaca` : "Notifikasi"}
                 onClick={bukaNotifikasi}
-                className="relative flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
+                className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-[#DCE8DF] bg-white text-[#0B6B4F]">
                 <Ikon nama="bell" />
                 {belumDibaca > 0 ? (
                   <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">
@@ -447,7 +516,7 @@ export default function AppShell({
               </button>
             </span>
             ) : null}
-            <span className="flex h-[42px] w-[42px] items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0B6B4F] text-sm font-extrabold text-white">
               {pengguna.inisial}
             </span>
             <span className="hidden sm:block">
@@ -486,17 +555,26 @@ export default function AppShell({
               </button>
             ) : (
               <button type="button" ref={refTombolMenu} suppressHydrationWarning
+                aria-haspopup="dialog"
                 aria-expanded={menuTerbuka} aria-controls="menu-mobile"
+                aria-label={belumDibaca > 0
+                  && !MENU_BAWAH[peran].some((b) => b.label === "Notif")
+                  ? `Lainnya, ${belumDibaca} notifikasi belum dibaca`
+                  : "Lainnya"}
                 onClick={() => setMenuTerbuka(true)}
-                className={`flex min-h-[64px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold ${menuTerbuka ? "text-[#0B6B4F]" : "text-[#5F7166]"}`}>
+                className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-bold ${menuTerbuka ? "text-[#0B6B4F]" : "text-[#5F7166]"}`}>
                 <span className={`flex h-8 w-12 items-center justify-center rounded-full ${menuTerbuka ? "bg-[#E6F4EC]" : ""}`}><Ikon nama="dots" className="h-[22px] w-[22px]" /></span>
                 Lainnya
+                {belumDibaca > 0
+                  && !MENU_BAWAH[peran].some((b) => b.label === "Notif") ? (
+                  <span aria-hidden="true" className="absolute right-[18%] top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#DC2626] px-1 text-[11px] font-extrabold text-white">{belumDibaca}</span>
+                ) : null}
               </button>
             )}
           </div>
         </nav>
         <main id="konten-utama" tabIndex={-1}
-          className="mx-auto max-w-[1240px] space-y-4 p-4 pb-28 outline-none sm:space-y-6 sm:p-6 md:pb-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
+          className="mx-auto max-w-[1240px] space-y-4 p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] outline-none sm:space-y-6 sm:p-6 md:pb-6 lg:p-8 print:max-w-none print:space-y-4 print:p-0">{children}</main>
       </div>
     </div>
   );

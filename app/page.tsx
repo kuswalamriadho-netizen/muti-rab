@@ -52,9 +52,9 @@ export default function HalamanLogin() {
   };
 
   return (
-    <main className="grid min-h-screen bg-white lg:grid-cols-[34%_66%]">
+    <main className="grid min-h-dvh bg-white lg:grid-cols-[34%_66%]">
       {/* Panel kiri: form login */}
-      <section className="flex flex-col px-7 py-7 sm:px-12">
+      <section className="flex flex-col px-7 pb-[max(1.75rem,env(safe-area-inset-bottom))] pt-[max(1.75rem,env(safe-area-inset-top))] sm:px-12">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
             <Image src="/logo-sekolah.png" alt="Logo SMK Muhammadiyah 3 Terpadu Pekanbaru"
@@ -113,7 +113,7 @@ export default function HalamanLogin() {
                 <input required maxLength={60} autoComplete="username" aria-invalid={Boolean(pesanError)} placeholder="Masukkan username atau NIP"
                   value={username}
                   onChange={(e) => { setUsername(e.target.value); setPesanError(null); }}
-                  className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-4 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
+                  className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-4 text-base outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25 sm:text-sm" />
               </span>
             </label>
             <label className="block">
@@ -126,21 +126,21 @@ export default function HalamanLogin() {
                   placeholder="Masukkan kata sandi"
                   value={kataSandi}
                   onChange={(e) => { setKataSandi(e.target.value); setPesanError(null); }}
-                  className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-11 text-sm outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25" />
+                  className="h-[50px] w-full rounded-[10px] border border-[#DCE8DF] bg-[#EEF5F0] pl-10 pr-12 text-base outline-none focus:border-[#0B6B4F] focus:ring-2 focus:ring-[#0B6B4F]/25 sm:text-sm" />
                 <button type="button" aria-label={lihatSandi ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
                   onClick={() => setLihatSandi((v) => !v)}
-                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center text-[#5F7166] hover:text-[#0B6B4F]">
+                  className="absolute right-0.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-[#5F7166] hover:text-[#0B6B4F]">
                   <Ikon nama="eye" className="h-5 w-5" />
                 </button>
               </span>
             </label>
             <div className="flex items-center justify-between text-sm">
-              <label className="flex cursor-pointer items-center gap-2 text-[#5F7166]">
-                <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-4 w-4 rounded accent-[#0B6B4F]" /> Ingat saya di perangkat ini
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-[#5F7166]">
+                <input type="checkbox" checked={ingatSaya} onChange={(e) => setIngatSaya(e.target.checked)} className="h-5 w-5 shrink-0 rounded accent-[#0B6B4F]" /> Ingat saya di perangkat ini
               </label>
               <button type="button"
                 onClick={() => setPesanInfoSandi("Kata sandi tidak bisa direset sendiri. Hubungi Admin sistem untuk mereset kata sandi akun Anda, lalu login dengan kata sandi sementara dari Admin.")}
-                className="cursor-pointer font-bold text-[#0F766E] hover:underline">
+                className="flex min-h-[44px] cursor-pointer items-center px-1 font-bold text-[#0F766E] hover:underline">
                 Lupa kata sandi?
               </button>
             </div>

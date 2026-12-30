@@ -6,7 +6,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   identitasDariToken, penghapusanSesiBoleh, penulisanSesiBoleh,
-  type IdentitasSesi,
+  sesiTersimpanPerluDihapus, type IdentitasSesi,
 } from "./auth-logika";
 
 export const KUNCI_INGAT_SAYA = "muti-rab-ingat-saya";
@@ -14,11 +14,19 @@ export function ingatSayaAktif(): boolean {
   try { return window.localStorage.getItem(KUNCI_INGAT_SAYA) === "1"; }
   catch { return false; }
 }
+/**
+ * Tetapkan pilihan ingat saya. Hanya dipanggil sesudah sign-in
+ * berhasil (lib/auth.ts): memanggilnya sebelum login membuat login
+ * yang gagal ikut menghapus sesi ingat-saya yang masih sah.
+ * Pemanggil memasang ulang sesi hasil sign-in sesudahnya agar
+ * token tersimpan di storage yang sesuai pilihan baru.
+ */
 export function aturIngatSaya(ingat: boolean): void {
   try {
     window.localStorage.setItem(KUNCI_INGAT_SAYA, ingat ? "1" : "0");
     if (!ingat) {
-      // Bersihkan sisa sesi persisten lama sebelum login tanpa ingat saya.
+      // Bersihkan sisa sesi persisten lama; sesi login baru
+      // dipasang ulang pemanggil ke sessionStorage sesudah ini.
       for (const kunci of Object.keys(window.localStorage)) {
         if (kunci.startsWith("sb-") && kunci.endsWith("-auth-token")) {
           window.localStorage.removeItem(kunci);
@@ -143,6 +151,28 @@ export function bacaIdentitasSesiTersimpan(): IdentitasSesi | null {
     }
   } catch { /* storage tidak tersedia */ }
   return null;
+}
+
+/**
+ * Hapus token tersimpan hanya bila isinya sesi yang sama persis
+ * dengan sesi yang dikeluarkan. Dipakai saat sign-out macet/gagal
+ * (timeout Keluar) supaya token sesi itu tidak tertinggal, tanpa
+ * menghapus sesi login akun baru yang muncul di tengah proses.
+ */
+export function hapusSesiTersimpanBilaSama(
+  identitasKeluar: IdentitasSesi | null,
+): void {
+  try {
+    for (const storage of [window.localStorage, window.sessionStorage]) {
+      for (const kunci of Object.keys(storage)) {
+        if (!kunciSesiUtama(kunci)) continue;
+        const tersimpan = identitasDariIsiStorage(storage.getItem(kunci));
+        if (sesiTersimpanPerluDihapus(identitasKeluar, tersimpan)) {
+          storage.removeItem(kunci);
+        }
+      }
+    }
+  } catch { /* storage tidak tersedia */ }
 }
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

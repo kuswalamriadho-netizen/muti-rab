@@ -13,7 +13,9 @@ import { labelSumberPagu, paguBidangDari } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { ambilSatuPengajuan, simpanPengajuan } from "@/lib/data-pengajuan";
 import { formatRupiah } from "@/lib/format";
-import { hitungSubtotal } from "@/lib/validasi";
+import {
+  bilanganBulatPositifDariKetik, hitungSubtotal,
+} from "@/lib/validasi";
 import type { Bidang } from "@/lib/types";
 
 interface ItemForm { id: number; kelompok: string; kelompokKustom: string; modeKetikKelompok: boolean; uraian: string; volume: number; satuan: string; hargaSatuan: number }
@@ -50,6 +52,8 @@ export default function BuatPengajuan() {
   const [idEdit, setIdEdit] = useState<number | undefined>(undefined);
   const [kodeEdit, setKodeEdit] = useState<string | null>(null);
   const [siapForm, setSiapForm] = useState(false);
+  const [gagalMuat, setGagalMuat] = useState(false);
+  const [muatUlang, setMuatUlang] = useState(0);
   const simpanRef = useRef(false);
   const [tampilValidasi, setTampilValidasi] = useState(false);
   const snapshotAwalRef = useRef<string | null>(null);
@@ -71,9 +75,13 @@ export default function BuatPengajuan() {
       setPesanError("ID pengajuan tidak sah.");
       return;
     }
+    let aktif = true;
+    setGagalMuat(false);
     ambilSatuPengajuan(id).then((rab) => {
+      if (!aktif) return;
       if (!rab) {
-        setPesanError("Pengajuan yang mau diedit tidak ditemukan di database atau bukan milik Anda.");
+        setGagalMuat(true);
+        setPesanError("Pengajuan yang mau diedit belum terbaca dari database, tidak ditemukan, atau bukan milik Anda. Form tetap terkunci; klik Coba Lagi.");
         return;
       }
       if (rab.status !== "Draft" && rab.status !== "Revisi") {
@@ -104,8 +112,13 @@ export default function BuatPengajuan() {
         rab.unitJurusan, rab.kategori, itemsDimuat);
       setItems(itemsDimuat);
       setSiapForm(true);
+    }).catch(() => {
+      if (!aktif) return;
+      setGagalMuat(true);
+      setPesanError("Sambungan ke database terputus saat memuat pengajuan. Form tetap terkunci; klik Coba Lagi.");
     });
-  }, []);
+    return () => { aktif = false; };
+  }, [muatUlang]);
 
   const kotor = siapForm && snapshotAwalRef.current !== null
     && sidikForm(judul, bidang, unitJurusan, kategori, items)
@@ -217,12 +230,19 @@ export default function BuatPengajuan() {
   }, [items]);
 
   const ubahItem = (id: number, field: keyof ItemForm, nilai: string | boolean) => {
+    // Volume/harga: hanya bilangan bulat positif; kosong tetap kosong
+    // (0 di state, tampil kosong), ketikan desimal/eksponen/tanda
+    // ditolak dan nilai lama dipertahankan.
+    if ((field === "volume" || field === "hargaSatuan")
+        && typeof nilai === "string") {
+      const angka = bilanganBulatPositifDariKetik(nilai);
+      if (angka === null) return;
+      setItems((daftar) => daftar.map((i) =>
+        i.id === id ? { ...i, [field]: angka } : i));
+      return;
+    }
     setItems((daftar) =>
-      daftar.map((i) =>
-        i.id === id
-          ? { ...i, [field]: field === "volume" || field === "hargaSatuan" ? Number(nilai) || 0 : nilai }
-          : i,
-      ),
+      daftar.map((i) => (i.id === id ? { ...i, [field]: nilai } : i)),
     );
   };
 
@@ -257,8 +277,18 @@ export default function BuatPengajuan() {
     <AppShell peran="Staf/Guru" judul="Buat Pengajuan RAB" breadcrumb="Beranda / Pengajuan RAB / Buat Pengajuan">
       {pesan ? <PesanSukses pesan={pesan} /> : null}
       {pesanError ? <PesanError pesan={pesanError} /> : null}
-      {!siapForm ? <p className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">Memuat pengajuan yang diedit… form dikunci sampai data selesai dimuat.</p> : null}
+      {!siapForm && !gagalMuat ? <p className="rounded-xl bg-[#FEF3C7] px-4 py-3 text-sm font-semibold text-[#92400E]">Memuat pengajuan yang diedit… form dikunci sampai data selesai dimuat.</p> : null}
+      {!siapForm && gagalMuat ? (
+        <div className="rounded-xl bg-[#FEE2E2] px-4 py-3 text-sm font-semibold text-[#991B1B]" role="alert">
+          <p>Pengajuan belum terbaca, form tetap terkunci agar isian kosong tidak menimpa data.</p>
+          <button type="button" onClick={() => { setPesanError(null); setMuatUlang((n) => n + 1); }}
+            className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-4 py-2 text-[13px] font-bold text-[#991B1B] ring-1 ring-[#FCA5A5] hover:bg-[#FEF2F2]">
+            <Ikon nama="refresh" className="h-4 w-4" /> Coba Lagi Muat Pengajuan
+          </button>
+        </div>
+      ) : null}
 
+      <fieldset disabled={!siapForm || menyimpan} className="min-w-0 space-y-4 sm:space-y-6">
       <Kartu>
         <JudulKartu judul="Informasi Pengajuan RAB"
           keterangan={kodeEdit ? `Mengedit pengajuan ${kodeEdit} dari database. Simpan sebagai draft atau ajukan ulang ke Waka tujuan.` : "Lengkapi data kegiatan dan pilih bidang tujuan sebelum menyusun rincian item anggaran."} />
@@ -316,7 +346,7 @@ export default function BuatPengajuan() {
           </div>
           <div>
             <p className="text-xs font-semibold text-[#5F7166]">Status Bidang Tujuan</p>
-            <p className={`mt-1 inline-block rounded-lg px-2.5 py-1.5 text-sm font-bold ${paguDisetujui ? "bg-[#16A34A] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
+            <p className={`mt-1 inline-block rounded-lg px-2.5 py-1.5 text-sm font-bold ${paguDisetujui ? "bg-[#15803D] text-white" : "bg-[#FEF3C7] text-[#92400E]"}`}>
               {paguDisetujui ? `Bisa Diajukan ke Waka ${bidang}`
                 : sumberPagu !== "supabase" ? "Status Pagu Belum Terbaca"
                 : `Belum Bisa Diajukan (Pagu ${pagu.statusPagu})`}
@@ -348,7 +378,7 @@ export default function BuatPengajuan() {
                     <input autoFocus className={`${kelasInput} border-dashed pr-10`} value={item.kelompokKustom}
                       maxLength={120} aria-invalid={tampilValidasi && !item.kelompokKustom.trim()}
                       placeholder="Ketik nama kelompok"
-                      aria-label="Ketik nama kelompok sendiri"
+                      aria-label={`Nama kelompok item ${i + 1}`}
                       onChange={(e) => ubahItem(item.id, "kelompokKustom", e.target.value)} />
                     <button type="button" aria-label="Kembali ke pilihan kelompok" title="Kembali ke pilihan kelompok"
                       onClick={() => kembaliPilihKelompok(item.id)}
@@ -358,6 +388,7 @@ export default function BuatPengajuan() {
                   </div>
                 ) : (
                   <select className={kelasInput} value={item.kelompok}
+                    aria-label={`Kelompok item ${i + 1}`}
                     onChange={(e) => pilihKelompok(item.id, e.target.value)}>
                     {DAFTAR_KELOMPOK_ITEM.map((k) => <option key={k}>{k}</option>)}
                   </select>
@@ -365,21 +396,27 @@ export default function BuatPengajuan() {
               </td>
               <td className="min-w-[200px]">
                 <input className={kelasInput} value={item.uraian} placeholder="Uraian item"
+                  aria-label={`Uraian item ${i + 1}`}
                   maxLength={255} aria-invalid={tampilValidasi && !item.uraian.trim()}
                   onChange={(e) => ubahItem(item.id, "uraian", e.target.value)} />
               </td>
               <td className="w-28">
-                <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.volume}
+                <input type="number" min={1} step={1} inputMode="numeric"
+                  aria-label={`Volume item ${i + 1}`}
+                  className={`${kelasInput} text-right`} value={item.volume || ""} placeholder="0"
                   aria-invalid={tampilValidasi && (!Number.isSafeInteger(item.volume) || item.volume <= 0)}
                   onChange={(e) => ubahItem(item.id, "volume", e.target.value)} />
               </td>
               <td className="w-32">
                 <input className={kelasInput} value={item.satuan} maxLength={40}
+                  aria-label={`Satuan item ${i + 1}`}
                   aria-invalid={tampilValidasi && !item.satuan.trim()}
                   onChange={(e) => ubahItem(item.id, "satuan", e.target.value)} />
               </td>
               <td className="w-40">
-                <input type="number" min={1} step={1} className={`${kelasInput} text-right`} value={item.hargaSatuan}
+                <input type="number" min={1} step={1} inputMode="numeric"
+                  aria-label={`Harga satuan item ${i + 1}`}
+                  className={`${kelasInput} text-right`} value={item.hargaSatuan || ""} placeholder="0"
                   aria-invalid={tampilValidasi && (!Number.isSafeInteger(item.hargaSatuan) || item.hargaSatuan <= 0)}
                   onChange={(e) => ubahItem(item.id, "hargaSatuan", e.target.value)} />
               </td>
@@ -387,7 +424,7 @@ export default function BuatPengajuan() {
                 {formatRupiah(hitungSubtotal(item.volume || 0, item.hargaSatuan || 0))}
               </td>
               <td>
-                <button type="button" aria-label="Hapus item" onClick={() => hapusItem(item.id)}
+                <button type="button" aria-label={`Hapus item ${i + 1}`} onClick={() => hapusItem(item.id)}
                   className="rounded-lg bg-[#FEE2E2] p-2 text-[#B91C1C] hover:bg-[#FECACA]">
                   <Ikon nama="trash" className="h-4 w-4" />
                 </button>
@@ -442,6 +479,7 @@ export default function BuatPengajuan() {
           </button>
         </div>
       </Kartu>
+      </fieldset>
     </AppShell>
   );
 }

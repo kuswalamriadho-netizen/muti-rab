@@ -80,6 +80,15 @@ async function siapkan(request: Request): Promise<KlienSiap | NextResponse> {
   } catch { iat = null; }
   if (!Number.isNaN(penanda) && (!iat || iat < Math.floor(penanda / 1000)))
     return gagal(401, "Sesi login sudah dicabut. Keluar lalu masuk lagi sebagai Admin.");
+  // Cek yang sama dengan route guard klien: sesi yang sudah dicabut
+  // di database (auth.sessions) tidak boleh mengelola pengguna
+  // walau tokennya belum kedaluwarsa. Gagal memeriksa = fail-closed
+  // 502 (gangguan), sesi dinyatakan tidak sah = 401.
+  const { data: sesiSah, error: errorSesiSah } =
+    await klienPemanggil.rpc("sesi_saya_sah");
+  if (errorSesiSah) return gagal(502, PESAN_PERIKSA_GAGAL);
+  if (sesiSah !== true)
+    return gagal(401, "Sesi login sudah dicabut. Keluar lalu masuk lagi sebagai Admin.");
   if (!secretKey) return gagal(501, PESAN_SECRET);
   return {
     admin: createClient(url, secretKey, {
@@ -137,7 +146,14 @@ async function cabutSesi(admin: SupabaseClient,
 async function cekDuplikat(admin: SupabaseClient, kolom: string,
   nilai: string | null, kecualiId?: number): Promise<boolean | null> {
   if (!nilai) return false;
-  let q = admin.from("pengguna").select("id_pengguna").ilike(kolom, nilai);
+  // Username dibandingkan persis (eq): username selalu disimpan
+  // huruf kecil hasil normalisasi, dan ilike memperlakukan "_" di
+  // username (mis. waka_humas) sebagai wildcard sehingga bisa
+  // menuduh duplikat username lain yang mirip. Kolom lain
+  // (NIP/NBM) tetap ilike agar beda huruf besar/kecil tertangkap.
+  let q = kolom === "username"
+    ? admin.from("pengguna").select("id_pengguna").eq(kolom, nilai)
+    : admin.from("pengguna").select("id_pengguna").ilike(kolom, nilai);
   if (kecualiId) q = q.neq("id_pengguna", kecualiId);
   const { data, error } = await q.limit(1);
   if (error) return null;

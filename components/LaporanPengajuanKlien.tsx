@@ -30,6 +30,7 @@ import {
   type DaftarPejabat, type SumberDataPengajuan,
 } from "@/lib/data-pengajuan";
 import { formatRupiah, formatTanggalAjuan } from "@/lib/format";
+import { sidikIsiLaporan } from "@/lib/data-laporan";
 import type { Bidang, DetailRAB, PengajuanRAB } from "@/lib/types";
 
 const TUJUAN_KEMBALI: Record<string, string> = {
@@ -177,7 +178,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
         <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={false} />
         <p role="alert"
           className="mx-auto w-full max-w-[210mm] rounded-2xl bg-white p-8 text-center text-sm text-[#5F7166]">
-          Pengajuan {rab.kodeRAB} masih berstatus Draft dan hanya dapat
+          Pengajuan ini masih berstatus Draft dan hanya dapat
           dibuka oleh pengajunya sendiri. Pengajuan baru tampil di
           Monitoring RAB sesudah diajukan ke Waka.
         </p>
@@ -242,27 +243,39 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
     peringatan.push("Total rincian tidak sama dengan total pengajuan; cetak terkunci.");
   }
 
-  // Boleh cetak ditentukan role sesi login, bukan parameter URL.
-  // Sejak revisi peran 21 Desember 2026 Kepala Sekolah ikut mencetak
-  // laporan, sama seperti Bendahara, Waka, dan Staf/Guru pengaju.
-  const bolehCetak = profil !== null && sumber === "supabase"
+  // Boleh cetak ditentukan role sesi login, bukan parameter URL,
+  // dengan whitelist peran: Bendahara, Waka, Staf/Guru pengaju, dan
+  // Kepala Sekolah (sejak revisi peran 21 Desember 2026). Admin
+  // mengelola pengguna dan tidak mencetak laporan RAB di klien,
+  // walau membuka halaman ini langsung lewat URL.
+  const peranBolehCetak = profil !== null
+    && ["bendahara", "waka", "staf_guru", "kepala_sekolah"]
+      .includes(profil.role);
+  const bolehCetak = peranBolehCetak && sumber === "supabase"
     && peringatan.length === 0;
-  const alasanNonaktif = peringatan.length > 0
-    ? peringatan.join(" ")
-    : sumber !== "supabase"
-      ? "Data pengajuan belum terbaca dari database; cetak terkunci."
-      : undefined;
+  const alasanNonaktif = profil !== null && !peranBolehCetak
+    ? "Akun Admin mengelola pengguna dan tidak mencetak laporan RAB."
+    : peringatan.length > 0
+      ? peringatan.join(" ")
+      : sumber !== "supabase"
+        ? "Data pengajuan belum terbaca dari database; cetak terkunci."
+        : undefined;
   // Periode riwayat mengikuti tahun anggaran pengajuan ini, bukan
   // tahun berjalan saat tombol cetak ditekan.
   const periodeRiwayat = `TA ${rab.tahunAnggaran} • ${rab.kodeRAB}`;
-  const sidikDokumen = [
-    "cetak-pengajuan", rab.idRAB, rab.kodeRAB, rab.tahunAnggaran,
-    rab.status, rab.totalBiaya, rab.detail.length,
-    rab.pengaju, rab.kegiatanSumber ?? "-",
-    pejabat?.kepalaSekolah?.nama ?? "-",
-    pejabatWaka?.nama ?? "-",
-    pejabat?.bendahara?.nama ?? "-",
-  ].join("|");
+  // Sidik dari isi lengkap dokumen yang tercetak (seluruh field
+  // pengajuan termasuk rincian item dan pejabat penanda tangan),
+  // bukan hanya id/status/total: perubahan isi apa pun adalah
+  // cetakan baru dengan kunci riwayat baru.
+  const sidikDokumen = sidikIsiLaporan({
+    aksi: "cetak-pengajuan",
+    rab,
+    pejabat: {
+      kepalaSekolah: pejabat?.kepalaSekolah ?? null,
+      waka: pejabatWaka ?? null,
+      bendahara: pejabat?.bendahara ?? null,
+    },
+  });
 
   const metaKiri: [string, string][] = [
     ["Nama Kegiatan", rab.judulKegiatan],

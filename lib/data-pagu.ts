@@ -407,8 +407,26 @@ function pesanRpc(error: { message?: string } | null, cadangan = PESAN_SQL20): s
   const asli = error?.message?.trim();
   if (!asli) return cadangan;
   if (/schema cache|function .* does not exist|could not find the function|SQL|Data API|schema|relation|column/i.test(asli)) return PESAN_SQL20;
+  // Pesan teknis/Inggris dari database diterjemahkan; pesan RPC
+  // berbahasa Indonesia dari database diteruskan apa adanya.
+  if (/numeric field overflow|out of range|too large/i.test(asli))
+    return "Nominal terlalu besar. Periksa kembali jumlah anggaran yang diisi.";
+  if (/duplicate key|unique constraint|already exists/i.test(asli))
+    return "Data yang sama sudah tercatat. Muat ulang halaman lalu periksa kembali.";
+  if (/row-level security|permission denied|not authorized|jwt|unauthorized/i.test(asli))
+    return "Sesi login tidak berhak melakukan tindakan ini. Keluar lalu masuk lagi, atau hubungi Admin.";
+  if (/violates|check constraint|null value|invalid input|foreign key/i.test(asli))
+    return "Data tidak memenuhi ketentuan. Periksa kembali isian, lalu coba lagi.";
   return asli;
 }
+
+/**
+ * Batas nominal wajar alokasi pagu sekolah: jauh di atas kebutuhan
+ * nyata, tetapi menolak salah ketik nol berlebih/overflow sebelum
+ * sampai ke database dengan pesan yang bisa dipahami Waka.
+ */
+export const BATAS_RINCIAN_PAGU = 100_000_000_000; // Rp 100 miliar
+export const BATAS_TOTAL_PAGU = 1_000_000_000_000; // Rp 1 triliun
 
 /**
  * Simpan alokasi pagu per kegiatan lewat RPC atomik SQL 20.
@@ -445,6 +463,11 @@ export async function simpanAlokasiWaka(bidang: Bidang,
       if (!r.kebutuhan || r.kebutuhan.length > 160
           || !Number.isSafeInteger(r.jumlahAnggaran) || r.jumlahAnggaran <= 0)
         return { berhasil: false, pesan: "Setiap rincian wajib berisi nama kebutuhan dan jumlah anggaran rupiah bulat yang lebih besar dari nol." };
+      if (r.jumlahAnggaran > BATAS_RINCIAN_PAGU)
+        return { berhasil: false, pesan:
+          `Rincian "${r.kebutuhan}" sebesar Rp ${r.jumlahAnggaran.toLocaleString("id-ID")} ` +
+          `melebihi batas wajar Rp ${BATAS_RINCIAN_PAGU.toLocaleString("id-ID")} per kebutuhan. ` +
+          "Periksa kembali, mungkin ada kelebihan angka nol." };
       const kr = r.kebutuhan.toLowerCase().replace(/\s+/g, " ");
       if (kunciRincian.has(kr))
         return { berhasil: false, pesan: `Rincian "${r.kebutuhan}" pada kegiatan "${k.namaKegiatan}" dobel. Gabungkan jumlahnya menjadi satu baris.` };
@@ -457,6 +480,11 @@ export async function simpanAlokasiWaka(bidang: Bidang,
     (sum, k) => sum + k.rincian.reduce((t, r) => t + r.jumlahAnggaran, 0), 0);
   if (ajukan && !(total > 0))
     return { berhasil: false, pesan: "Total pagu yang diajukan harus lebih besar dari nol." };
+  if (!Number.isSafeInteger(total) || total > BATAS_TOTAL_PAGU)
+    return { berhasil: false, pesan:
+      `Total pagu Rp ${total.toLocaleString("id-ID")} melebihi batas wajar ` +
+      `Rp ${BATAS_TOTAL_PAGU.toLocaleString("id-ID")}. Periksa kembali rincian ` +
+      "kebutuhan, mungkin ada kelebihan angka nol." };
   try {
     const { error } = await supabase.rpc("simpan_perencanaan_pagu", {
       p_bidang: bidang,
@@ -549,6 +577,10 @@ export async function alihkanAnggaranKegiatan(isian: {
     return { berhasil: false, pesan: "Pilih rincian tujuan yang sudah ada atau isi nama rincian tujuan baru." };
   if (!Number.isSafeInteger(jumlah) || jumlah <= 0)
     return { berhasil: false, pesan: "Jumlah yang dialihkan harus rupiah bulat yang lebih besar dari nol." };
+  if (jumlah > BATAS_TOTAL_PAGU)
+    return { berhasil: false, pesan:
+      `Jumlah yang dialihkan Rp ${jumlah.toLocaleString("id-ID")} melebihi batas wajar ` +
+      `Rp ${BATAS_TOTAL_PAGU.toLocaleString("id-ID")}. Periksa kembali, mungkin ada kelebihan angka nol.` };
   if (!alasan.trim() || alasan.trim().length > 1000)
     return { berhasil: false, pesan: "Alasan pengalihan wajib diisi (maksimal 1000 karakter)." };
   try {
