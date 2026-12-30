@@ -292,3 +292,21 @@ export function penghapusanSesiBoleh(
   if (!tersimpan?.expiresAt) return true;
   return tersimpan.expiresAt <= sekarangDetik;
 }
+
+/**
+ * Keputusan guard halaman dalam dari hasil pemeriksaan sesi.
+ * Klik Keluar yang disengaja bukan sesi tidak sah: selama proses
+ * keluar berjalan, event SIGNED_OUT dan pemeriksaan yang selesai
+ * terlambat harus diabaikan supaya kartu 401 tidak sempat muncul
+ * sebelum halaman masuk terbuka. Tanpa klik Keluar, sesi yang
+ * kedaluwarsa/dicabut/nonaktif ("tidak-sah") tetap 401.
+ */
+export function tindakanGuard(
+  hasil: "sah" | "tidak-sah" | "gangguan",
+  keluarDisengaja: boolean,
+): "abaikan" | "401" | "coba-lagi" | "lanjut" {
+  if (keluarDisengaja) return "abaikan";
+  if (hasil === "tidak-sah") return "401";
+  if (hasil === "gangguan") return "coba-lagi";
+  return "lanjut";
+}

@@ -19,7 +19,9 @@ import {
   periksaSesiLoginHasil,
   type ProfilLogin,
 } from "@/lib/auth";
-import { peranDariRoleDb, tujuanDariRoleDb } from "@/lib/auth-logika";
+import {
+  peranDariRoleDb, tindakanGuard, tujuanDariRoleDb,
+} from "@/lib/auth-logika";
 import { ambilNotifikasiSayaHasil } from "@/lib/data-notifikasi";
 import { supabase } from "@/lib/supabase";
 import type { Role } from "@/lib/types";
@@ -33,6 +35,7 @@ export interface MenuItem {
 
 type StatusAkses =
   | { status: "memeriksa" }
+  | { status: "keluar" }
   | { status: "belum-masuk" }
   | { status: "ditolak"; profil: ProfilLogin }
   | { status: "diizinkan"; profil: ProfilLogin };
@@ -81,6 +84,11 @@ export default function AppShell({
   const menu = MENU_PERAN[peran];
 
   const [akses, setAkses] = useState<StatusAkses>({ status: "memeriksa" });
+  // Penanda klik Keluar yang disengaja, dipasang sebelum sign-out
+  // dimulai. Selama penanda ini aktif, event SIGNED_OUT dan hasil
+  // pemeriksaan sesi yang selesai terlambat diabaikan, supaya
+  // kartu 401 tidak sempat menimpa halaman masuk.
+  const refKeluarDisengaja = useRef(false);
   const [menuTerbuka, setMenuTerbuka] = useState(false);
   const refTombolMenu = useRef<HTMLButtonElement>(null);
   const refTutupMenu = useRef<HTMLButtonElement>(null);
@@ -109,16 +117,20 @@ export default function AppShell({
   useEffect(() => {
     let aktif = true;
     let timerCobaLagi: ReturnType<typeof setTimeout> | null = null;
-    const periksa = () => periksaSesiLoginHasil().then((hasil) => {
+    const periksa = () => {
+      if (refKeluarDisengaja.current) return Promise.resolve();
+      return periksaSesiLoginHasil().then((hasil) => {
       if (!aktif) return;
-      if (hasil.status === "gangguan") {
+      const tindakan = tindakanGuard(hasil.status, refKeluarDisengaja.current);
+      if (tindakan === "abaikan") return;
+      if (tindakan === "coba-lagi") {
         // Gangguan sesaat (jaringan/RPC/rotasi token antar-tab)
         // tidak mengeluarkan pengguna: tampilan dipertahankan dan
         // pemeriksaan dicoba lagi. Hanya "tidak-sah" yang 401.
         timerCobaLagi = setTimeout(() => { void periksa(); }, 3000);
         return;
       }
-      if (hasil.status === "tidak-sah") {
+      if (tindakan === "401" || hasil.status !== "sah") {
         setAkses({ status: "belum-masuk" });
         return;
       }
@@ -132,7 +144,8 @@ export default function AppShell({
           ? "diizinkan" : "ditolak",
         profil,
       });
-    });
+      });
+    };
     void periksa();
     const langganan = supabase?.auth.onAuthStateChange((kejadian) => {
       // SIGNED_OUT dapat berasal dari sesi akun lama (tab lain /
@@ -182,8 +195,14 @@ export default function AppShell({
     };
   }, [menuTerbuka]);
   const keluar = async () => {
+    if (refKeluarDisengaja.current) return;
+    // Pasang penanda dan layar tunggu SEBELUM sign-out: event
+    // SIGNED_OUT selama proses ini tidak boleh memunculkan 401.
+    refKeluarDisengaja.current = true;
+    setMenuTerbuka(false);
+    setAkses({ status: "keluar" });
     await keluarSupabase(true);
-    router.push("/");
+    router.replace("/");
   };
 
   const menuAktif = (item: MenuItem) =>
@@ -192,7 +211,7 @@ export default function AppShell({
       : pathname.startsWith(item.href) ||
         (item.aktifUntuk?.some((href) => pathname.startsWith(href)) ?? false);
 
-  if (akses.status === "memeriksa") {
+  if (akses.status === "memeriksa" || akses.status === "keluar") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F2F8F4] px-6">
         <div className="text-center">
@@ -202,7 +221,7 @@ export default function AppShell({
           </span>
           <p role="status" aria-live="polite"
             className="mt-4 text-sm font-semibold text-[#5F7166]">
-            Memeriksa sesi login…
+            {akses.status === "keluar" ? "Keluar…" : "Memeriksa sesi login…"}
           </p>
         </div>
       </div>

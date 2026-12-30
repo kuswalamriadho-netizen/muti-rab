@@ -7,7 +7,8 @@ import {
   penghapusanSesiBoleh, penulisanSesiBoleh, peranDariRoleDb,
   roleDbDariPeran, roleDbValid, sesiPerluDisegarkan, sesiSama,
   siaranKeluarBerlaku, siaranKeluarUntukSesiIni,
-  siaranSesiBaruDiterapkan, tokenPerluDisegarkan, tujuanDariRoleDb,
+  siaranSesiBaruDiterapkan, tindakanGuard, tokenPerluDisegarkan,
+  tujuanDariRoleDb,
 } from "@/lib/auth-logika";
 import {
   namaFileExcelRincianAnggaran, tanggalExcel, teksExcelAman,
@@ -86,6 +87,22 @@ describe("ganti akun tidak membunuh sesi baru", () => {
     expect(penghapusanSesiBoleh(true, baru, 2500)).toBe(true);
     expect(penghapusanSesiBoleh(false, baru, 5600)).toBe(true);
     expect(penghapusanSesiBoleh(false, null, 2500)).toBe(true);
+  });
+});
+
+describe("keluar disengaja tidak memunculkan 401", () => {
+  it("hasil pemeriksaan selama klik Keluar diabaikan", () => {
+    // SIGNED_OUT saat sign-out membuat pemeriksaan berikutnya
+    // "tidak-sah"; itu bukan sesi dicabut, pengguna memang keluar.
+    expect(tindakanGuard("tidak-sah", true)).toBe("abaikan");
+    expect(tindakanGuard("gangguan", true)).toBe("abaikan");
+    expect(tindakanGuard("sah", true)).toBe("abaikan");
+  });
+
+  it("sesi tidak sah tanpa klik Keluar tetap 401", () => {
+    expect(tindakanGuard("tidak-sah", false)).toBe("401");
+    expect(tindakanGuard("gangguan", false)).toBe("coba-lagi");
+    expect(tindakanGuard("sah", false)).toBe("lanjut");
   });
 });
 describe("format dan validasi", () => {
