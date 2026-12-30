@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
-import { BadgeStatus, BarisKosong, JudulKartu, Kartu, PilihFilter, Tabel } from "@/components/ui";
+import { BadgeStatus, BarisKosong, ChipFilter, JudulKartu, Kartu, PilihFilter, Tabel } from "@/components/ui";
 import { DAFTAR_STATUS } from "@/lib/data";
 import { useBidangWaka } from "@/lib/use-profil";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
@@ -26,7 +26,13 @@ export default function VerifikasiRABWaka() {
         <JudulKartu judul={`Pengajuan RAB Bidang ${namaBidang}`}
           keterangan={`Pengajuan yang masuk ke bidang ${namaBidang} dan menjadi tanggung jawab verifikasi Waka ${namaBidang}. — ${labelSumberPengajuan(sumber)}`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">Khusus Bidang {namaBidang}</span>} />
-        <div className="mb-5 flex max-w-xs">
+        <div className="filter-chip mb-4 md:hidden" role="group" aria-label="Filter status verifikasi">
+          {["Semua Status", ...DAFTAR_STATUS].map((s) => (
+            <ChipFilter key={s} label={s === "Semua Status" ? "Semua" : s}
+              aktif={status === s} onClick={() => setStatus(s)} />
+          ))}
+        </div>
+        <div className="mb-5 hidden max-w-xs md:flex">
           <PilihFilter label="Status" nilai={status} onChange={setStatus} opsi={["Semua Status", ...DAFTAR_STATUS]} />
         </div>
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Pengaju", "Tanggal Pengajuan", "Total Biaya", "Status", "Catatan Verifikasi", "Aksi"]}>
@@ -45,7 +51,7 @@ export default function VerifikasiRABWaka() {
                 : r.catatanWaka}
             </td>
               <td>
-                <span className="flex flex-wrap gap-1.5">
+                <span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
                 <Link href={`/waka/verifikasi?id=${r.idRAB}`}
                   className={`inline-block rounded-lg px-3 py-1.5 text-xs font-bold ${
                     r.status === "Diajukan"

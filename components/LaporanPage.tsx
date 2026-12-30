@@ -30,8 +30,8 @@ import {
 import { Ikon } from "./icons";
 import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, KartuRingkasan,
-  PesanError, PesanSukses, PilihFilter, Tabel, kelasTombolKedua,
-  kelasTombolUtama,
+  ChipFilter, FilterLembar, PesanError, PesanSukses, PilihFilter, Tabel, kelasTombolKedua,
+  kelasTombolUtama, useLabelTabelLayar,
 } from "./ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN } from "@/lib/data";
 import { formatRupiah, formatTanggal, kunciBulanWib } from "@/lib/format";
@@ -686,6 +686,7 @@ export default function LaporanPage({
       .map((m) => `Export terkunci: ${m}.`),
   ])];
 
+  const refLabelTabel = useLabelTabelLayar<HTMLDivElement>();
   return (
     <AppShell peran={peran} judul={judul} breadcrumb={breadcrumb}>
       {bolehCetak && dataSiapCetak ? (
@@ -775,7 +776,7 @@ export default function LaporanPage({
       ) : null}
 
       {monitoring ? (
-        <div className="no-print grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="no-print grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
           <KartuRingkasan label="Total Pengajuan Tampil" nilai={nilaiKartu(`${hasil.length} RAB`)} ikon="file" indeksWarna={3}
             keterangan="Draft tidak ditampilkan di Monitoring RAB" />
           <KartuRingkasan label="Total Biaya Terverifikasi" nilai={nilaiKartu(formatRupiah(totalTerverifikasi))} ikon="chart" indeksWarna={1}
@@ -830,7 +831,7 @@ export default function LaporanPage({
                 opsi={["Semua Status", ...opsiStatus]} />
             </div>
           </Kartu>
-          <div className="no-print grid gap-5 sm:grid-cols-3">
+          <div className="no-print grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3">
             <KartuRingkasan label="Jumlah Pengajuan" nilai={nilaiKartu(String(hasil.length))} ikon="file" indeksWarna={1} />
             <KartuRingkasan label="Total Biaya Terverifikasi" nilai={nilaiKartu(formatRupiah(totalTerverifikasi))} ikon="check" indeksWarna={0}
               keterangan="Hanya status Terverifikasi dari hasil filter" />
@@ -847,7 +848,7 @@ export default function LaporanPage({
             : `${labelTahun} — SMK Muhammadiyah 3 Terpadu Pekanbaru`}
           kanan={
             bolehCetak || bolehExport ? (
-              <div className="no-print flex flex-wrap gap-2">
+              <div className="no-print flex w-full flex-wrap gap-2 sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
                 {bolehCetak ? (
                   <button type="button" onClick={cetakRekap} disabled={!siapCetak}
                     title={alasanCetak}
@@ -871,9 +872,17 @@ export default function LaporanPage({
           } />
         {monitoring ? (
           <>
-            <div className="no-print mb-4 flex flex-wrap items-end gap-4">
+            <div className="filter-chip no-print mb-3 md:hidden" role="group" aria-label="Filter status">
+              {["Semua Status", ...opsiStatus].map((s) => (
+                <ChipFilter key={s} label={s === "Semua Status" ? "Semua" : s}
+                  aktif={status === s} onClick={() => setStatus(s)} />
+              ))}
+            </div>
+            <div ref={refLabelTabel} className="no-print mb-4">
               <CariFilter label="Cari Kode/Judul/Pengaju/Sumber" nilai={cari} onChange={setCari}
                 placeholder="Kode, judul, pengaju, kegiatan sumber…" />
+              <div className="mt-3">
+              <FilterLembar labelTombol="Filter Monitoring">
               <PilihFilter label="Status" nilai={status} onChange={setStatus}
                 opsi={["Semua Status", ...opsiStatus]} />
               {peran === "Waka" ? (
@@ -894,6 +903,8 @@ export default function LaporanPage({
                   {daftarPeriode.map((p) => <option key={p.nilai} value={p.nilai}>{p.label}</option>)}
                 </select>
               </label>
+              </FilterLembar>
+              </div>
             </div>
             <p className="no-print mb-4 rounded-xl bg-[#E6F4EC] px-4 py-2.5 text-[13px] font-bold text-[#0B6B4F]">
               Filter aktif: {cakupan} • {status} • {labelTahun} • {labelPeriode}
@@ -971,7 +982,7 @@ export default function LaporanPage({
       </Kartu>
       </div>
       {monitoring && detailTampil ? (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        <div className="modal-layar no-print fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-detail-monitoring-rab"
           aria-describedby="ringkasan-detail-monitoring-rab"
           onClick={tutupDetail}>
@@ -1012,8 +1023,8 @@ export default function LaporanPage({
                   : "-"}
               </p>
             </div>
-            <div className="mt-4 overflow-x-auto rounded-xl border border-[#DCE8DF]">
-              <table className="w-full min-w-[720px] border-collapse text-sm">
+            <div ref={refLabelTabel} className="tabel-bungkus mt-4 overflow-x-auto rounded-xl border border-[#DCE8DF]">
+              <table className="tabel-layar w-full min-w-[720px] border-collapse text-sm">
                 <thead>
                   <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
                     {["Kelompok", "Uraian", "Volume", "Satuan", "Harga Satuan", "Subtotal"].map((h) => (

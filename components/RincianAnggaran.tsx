@@ -28,7 +28,7 @@ import { Ikon } from "@/components/icons";
 import {
   BadgeStatusPagu, BarisKosong, JudulKartu,
   Kartu, KartuRingkasan, PesanError, PilihFilter,
-  kelasTombolKedua, kelasTombolUtama,
+  FilterLembar, kelasTombolKedua, kelasTombolUtama, useLabelTabelLayar,
 } from "@/components/ui";
 import {
   DAFTAR_BIDANG, DAFTAR_TAHUN_ANGGARAN, TAHUN_ANGGARAN,
@@ -470,6 +470,7 @@ export default function RincianAnggaran({
     });
 
 
+  const refLabelTabel = useLabelTabelLayar<HTMLDivElement>();
   return (
     <AppShell peran={peran} judul="Rincian Anggaran"
       breadcrumb={bidangTerkunci
@@ -561,12 +562,12 @@ export default function RincianAnggaran({
         </p>
       </section>
 
-      <div className="no-print space-y-6">
+      <div ref={refLabelTabel} className="no-print space-y-4 sm:space-y-6">
         <div className="-mt-2 flex flex-wrap items-start justify-between gap-3">
           <p className="max-w-3xl text-sm text-[#5F7166]">
             {keterangan} {labelSumberPagu(hasilPagu.sumber)}.
           </p>
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2 sm:w-auto">
             <button type="button" onClick={() => void exportExcel()}
               disabled={!siapAksi} className={kelasTombolKedua}>
               <Ikon nama="download" className="h-[18px] w-[18px]" />
@@ -605,7 +606,7 @@ export default function RincianAnggaran({
             Lihat rincian per kartu dan tanpa kartu Pengajuan
             Terverifikasi (desain disetujui Riadho 22 Desember
             2026); panel satu tombolnya ada di dashboard. */}
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
           <KartuRingkasan label="Total Anggaran Masuk" nilai={nilaiKartu(ringkasan.masuk)}
             ikon="wallet" indeksWarna={0} />
           <KartuRingkasan label="Total Terpakai" nilai={nilaiKartu(ringkasan.terpakai)}
@@ -621,7 +622,7 @@ export default function RincianAnggaran({
               kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">{bidangTerkunci ? `Bidang ${bidangTerkunci}` : waka ? "Bidang belum terbaca" : "Semua Bidang"}</span>} />
             <div className="rounded-2xl border border-[#DCE8DF] bg-[#F7FBF8] p-4">
               <p className="mb-3 text-sm font-extrabold text-[#0F2E24]">Filter Rincian</p>
-              <div className="flex flex-wrap items-end gap-4">
+              <FilterLembar labelTombol="Filter Rincian">
                 <PilihFilter label="Bidang / Waka" nilai={filter.bidang}
                   nonaktif={waka}
                   onChange={ubahBidang}
@@ -654,7 +655,7 @@ export default function RincianAnggaran({
                   className="h-[46px] rounded-xl border border-[#DC2626] bg-white px-5 text-sm font-bold text-[#DC2626] transition hover:bg-[#FEF2F2]">
                   Reset Filter
                 </button>
-              </div>
+              </FilterLembar>
               <p className="mt-3 text-[13px] font-bold text-[#0B6B4F]">
                 Filter aktif: {labelFilter}
                 {bidangTerkunci ? " • bidang terkunci"
@@ -707,7 +708,7 @@ export default function RincianAnggaran({
                 dengan total terpakai kegiatannya.
               </p>
               <div className="overflow-x-auto rounded-xl border border-[#DCE8DF]">
-                <table className="tabel-data w-full min-w-[1180px] border-collapse text-sm">
+                <table className="tabel-data tabel-layar w-full min-w-[1180px] border-collapse text-sm">
                   <thead>
                     <tr className="bg-[#EAF4EE] text-left text-[#06392B]">
                       {["Kebutuhan", "Anggaran Awal", "Tambahan / Alokasi Masuk", "Pengalihan Keluar", "Anggaran Sekarang", "Terpakai", "Sisa", "Persentase Terpakai", "Aksi"].map((h) => (
@@ -746,7 +747,7 @@ export default function RincianAnggaran({
                       const total = totalRincianKebutuhan(daftar);
                       return (
                         <Fragment key={k.idKegiatan ?? k.namaKegiatan}>
-                          <tr className="bg-[#0B6B4F] font-extrabold text-white hover:bg-[#0B6B4F]">
+                          <tr className="baris-grup bg-[#0B6B4F] font-extrabold text-white hover:bg-[#0B6B4F]">
                             <td colSpan={9}>
                               {k.namaKegiatan} • Semester {k.semester}
                               {!bidangTerkunci && k.bidang ? ` • ${k.bidang}` : ""}
@@ -859,7 +860,7 @@ export default function RincianAnggaran({
                       );
                     })}
                     {hasilTampilLayar.length > 0 ? (
-                      <tr className="bg-[#06392B] font-extrabold text-white hover:bg-[#06392B]">
+                      <tr className="baris-total-gelap bg-[#06392B] font-extrabold text-white hover:bg-[#06392B]">
                         <td>{labelTotal}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{formatAngka(totalSemuaKebutuhan.anggaranAwal)}</td>
                         <td className="whitespace-nowrap text-right tabular-nums">{formatMasuk(totalSemuaKebutuhan.tambahanMasuk)}</td>

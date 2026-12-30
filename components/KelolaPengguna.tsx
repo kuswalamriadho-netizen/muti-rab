@@ -5,7 +5,7 @@ import AppShell from "@/components/AppShell";
 import { Ikon } from "@/components/icons";
 import {
   BadgeAktif, BarisKosong, CariFilter, DialogKonfirmasi, JudulKartu, Kartu,
-  PesanError, PesanSukses, PilihFilter, Tabel, kelasInput, kelasLabel,
+  FilterLembar, PesanError, PesanSukses, PilihFilter, Tabel, kelasInput, kelasLabel,
   kelasTombolKedua, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG } from "@/lib/data";
@@ -360,7 +360,7 @@ export default function KelolaPengguna() {
       <Kartu>
         <JudulKartu judul="Daftar Pengguna" keterangan="Admin mengelola akun Bendahara, Waka, Staf/Guru, dan Kepala Sekolah. Akun Admin baru dibuat lewat Supabase agar kewenangan Admin tidak bertambah dari web."
           kanan={
-            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setTampilForm(true); } }} disabled={sumber !== "supabase"} className={kelasTombolUtama}>
+            <button type="button" onClick={() => { if (tampilForm) kosongkanForm(); else { setEditId(null); setTampilForm(true); } }} disabled={sumber !== "supabase"} className={`${kelasTombolUtama} w-full sm:w-auto`}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Pengguna
             </button>
           } />
@@ -442,17 +442,19 @@ export default function KelolaPengguna() {
                   <span role="status" className="mt-1.5 block text-xs font-bold text-[#0B6B4F]">Kata sandi cocok.</span>
                 ) : null}</label>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap [&>button]:w-full sm:[&>button]:w-auto">
               <button type="button" onClick={() => void tambah()} disabled={menyimpan} className={kelasTombolUtama}>{menyimpan ? "Menyimpan…" : "Simpan Pengguna"}</button>
               <button type="button" onClick={kosongkanForm} className={kelasTombolKedua}>Batal</button>
             </div>
           </div>
         ) : null}
 
-        <div className="mb-5 flex flex-wrap items-end gap-4">
+        <div className="mb-5">
           <CariFilter label="Cari Pengguna" nilai={cari} onChange={setCari} placeholder="Cari nama, NIP, NBM, atau username" />
+          <div className="mt-3"><FilterLembar labelTombol="Filter Pengguna">
           <PilihFilter label="Role" nilai={role} onChange={setRole} opsi={["Semua Role", ...DAFTAR_ROLE]} />
           <PilihFilter label="Bidang" nilai={bidang} onChange={setBidang} opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />
+          </FilterLembar></div>
         </div>
 
         <Tabel caption="Daftar pengguna yang dikelola Admin"
@@ -476,7 +478,7 @@ export default function KelolaPengguna() {
               <td>{u.bidang ?? (u.role === "Staf/Guru" || u.role === "Admin" ? "Tidak terikat bidang" : "Semua Bidang")}</td>
               <td><BadgeAktif aktif={u.isAktif} /></td>
               <td>
-                <span className="flex flex-wrap gap-1.5">
+                <span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5 [&>button:last-child]:col-span-2 sm:[&>button:last-child]:col-span-1">
                   {(!akunAdmin(u.role) || u.username === usernameSaya) ? (
                     <button type="button" onClick={() => mulaiEdit(u)} disabled={sumber !== "supabase" || menyimpan}
                       aria-label={`Edit pengguna ${u.nama}`} className="inline-flex min-h-[40px] items-center justify-center rounded-lg bg-[#E6F4EC] px-3 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6] disabled:opacity-50">Edit</button>

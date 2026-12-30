@@ -7,7 +7,7 @@ import { LinkCetakPengajuan } from "@/components/CetakPengajuan";
 import { Ikon } from "@/components/icons";
 import {
   BadgeStatus, BarisKosong, CariFilter, JudulKartu, Kartu, PesanError, PesanSukses,
-  PilihFilter, Tabel, kelasTombolUtama,
+  ChipFilter, FilterLembar, PilihFilter, Tabel, kelasTombolUtama,
 } from "@/components/ui";
 import { DAFTAR_BIDANG, DAFTAR_STATUS, TAHUN_ANGGARAN } from "@/lib/data";
 import { formatRupiah, formatTanggal, formatTanggalSingkat } from "@/lib/format";
@@ -119,16 +119,24 @@ export default function AnggaranStaf() {
         <JudulKartu judul="Pengajuan RAB Saya"
           keterangan={`Menampilkan seluruh pengajuan milik ${namaSaya} pada Tahun Anggaran ${TAHUN_ANGGARAN} — ${labelSumberPengajuan(sumber)}`}
           kanan={
-            <Link href="/staf/buat" className={kelasTombolUtama}>
+            <Link href="/staf/buat" className={`${kelasTombolUtama} w-full sm:w-auto`}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Buat RAB Baru
             </Link>
           } />
-        <div className="mb-5 flex flex-wrap items-end gap-4">
+        <div className="mb-5">
           <CariFilter label="Cari Pengajuan" nilai={cari} onChange={setCari} placeholder="Cari judul, kode RAB, atau kegiatan sumber" />
+          <div className="filter-chip mt-3 md:hidden" role="group" aria-label="Filter status pengajuan">
+            {["Semua Status", ...DAFTAR_STATUS].map((s) => (
+              <ChipFilter key={s} label={s === "Semua Status" ? "Semua" : s}
+                aktif={status === s} onClick={() => setStatus(s)} />
+            ))}
+          </div>
+          <div className="mt-3"><FilterLembar labelTombol="Filter Pengajuan">
           <PilihFilter label="Bidang Tujuan" nilai={bidang} onChange={setBidang}
             opsi={["Semua Bidang Tujuan", ...DAFTAR_BIDANG]} />
           <PilihFilter label="Status" nilai={status} onChange={setStatus}
             opsi={["Semua Status", ...DAFTAR_STATUS]} />
+          </FilterLembar></div>
         </div>
         <Tabel kolom={["Kode RAB", "Judul Kegiatan", "Bidang Tujuan", "Tanggal", "Total Biaya", "Status", "Catatan Waka", "Aksi"]}>
           {hasil.length === 0 ? <BarisKosong kolom={8} pesan={sumber === "memuat" ? "Memuat pengajuan…" : "Tidak ada pengajuan yang cocok dengan filter."} /> : null}
@@ -146,7 +154,7 @@ export default function AnggaranStaf() {
                   : r.catatanWaka}
               </td>
               <td>
-                <span className="flex flex-wrap gap-1.5">
+                <span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:gap-1.5">
                   <button type="button" onClick={() => setDetail(r)}
                     className="min-h-10 rounded-lg bg-[#E6F4EC] px-2.5 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#DDF0E6]" aria-label={`Lihat rincian ${r.kodeRAB}`}>Lihat</button>
                   {r.status === "Draft" || r.status === "Revisi" ? (
@@ -178,7 +186,7 @@ export default function AnggaranStaf() {
       </Kartu>
 
       {detail ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-detail-rab">
           <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
@@ -213,7 +221,7 @@ export default function AnggaranStaf() {
               ) : null}
             </div>
             <div className="mt-4 overflow-hidden rounded-xl border border-[#DCE8DF]">
-              <table className="w-full table-fixed border-collapse text-sm">
+              <table className="w-full border-collapse text-sm">
                 <colgroup>
                   <col className="w-[18%]" />
                   <col className="w-[28%]" />
@@ -281,7 +289,7 @@ export default function AnggaranStaf() {
         </div>
       ) : null}
       {tarik ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        <div className="modal-layar fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
           role="dialog" aria-modal="true" aria-labelledby="judul-tarik">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h2 id="judul-tarik" className="text-lg font-extrabold text-[#0F2E24]">

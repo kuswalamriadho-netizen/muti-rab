@@ -19,7 +19,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BadgeStatus, JudulKartu, Kartu, PilihFilter, kelasTombolKedua,
+  BadgeStatus, ChipFilter, JudulKartu, Kartu, PilihFilter, kelasTombolKedua,
   kelasTombolUtama,
 } from "./ui";
 import {
@@ -142,7 +142,7 @@ function KerangkaPanel({
     };
   }, [onTutup]);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
+    <div className="modal-layar fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:p-8"
       role="dialog" aria-modal="true" aria-label={judul}>
       <div ref={panelRef} className="w-full max-w-2xl rounded-3xl bg-white p-6 shadow-xl">
         <div className="flex items-start justify-between gap-3">
@@ -556,7 +556,7 @@ export function BarisNotifikasi({
 }) {
   const belum = !notifikasi.dibacaPada;
   return (
-    <div className={`rounded-2xl border px-5 py-4 ${belum
+    <div className={`rounded-2xl border px-4 py-4 sm:px-5 ${belum
       ? "border-[#F59E0B] bg-[#FFFBEB]" : "border-[#DCE8DF] bg-white"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="flex items-center gap-2 text-sm font-extrabold text-[#0F2E24]">
@@ -577,7 +577,7 @@ export function BarisNotifikasi({
         </span>
       </div>
       <p className="mt-1 text-sm text-[#5F7166]">{notifikasi.pesan}</p>
-      <div className="mt-2.5 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2 [&>button]:min-h-[46px] [&>button]:flex-1 sm:[&>button]:flex-none">
         <button type="button" onClick={() => onLihatRincian(notifikasi)}
           className="min-h-10 rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39]">
           Lihat Rincian
@@ -679,11 +679,17 @@ export function IsiHalamanNotifikasi({
           keterangan={`${keterangan} ${belumDibaca} notifikasi belum dibaca; yang sudah dibaca masuk arsip.`}
           kanan={belumDibaca > 0 ? (
             <button type="button" onClick={() => void tandaiSemuaDibaca()}
-              className={kelasTombolKedua}>
+              className={`${kelasTombolKedua} w-full sm:w-auto`}>
               Tandai Semua Dibaca
             </button>
           ) : undefined} />
-        <div className="flex flex-wrap items-end gap-4">
+        <div className="filter-chip mb-1 md:hidden" role="group" aria-label="Filter status notifikasi">
+          {["Belum Dibaca", "Sudah Dibaca", "Semua Status"].map((s) => (
+            <ChipFilter key={s} label={s === "Semua Status" ? "Semua" : s}
+              aktif={filterStatus === s} onClick={() => setFilterStatus(s)} />
+          ))}
+        </div>
+        <div className="hidden flex-wrap items-end gap-4 md:flex">
           {peran === "Bendahara" ? (
             <PilihFilter label="Bidang" nilai={filterBidang}
               onChange={setFilterBidang} opsi={["Semua Bidang", ...DAFTAR_BIDANG]} />

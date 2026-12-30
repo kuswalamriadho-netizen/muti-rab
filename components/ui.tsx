@@ -435,3 +435,23 @@ export function FilterLembar({ children, labelTombol = "Filter" }: {
     </>
   );
 }
+
+
+/** Pasang data-label dari kepala tabel manual agar di HP tiap sel
+ *  kartu baris tetap berlabel kolomnya. */
+export function useLabelTabelLayar<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    ref.current?.querySelectorAll("table.tabel-layar").forEach((tabel) => {
+      const kepala = Array.from(tabel.querySelectorAll("thead th"))
+        .map((th) => th.textContent?.trim() ?? "");
+      tabel.querySelectorAll("tbody tr").forEach((baris) => {
+        baris.querySelectorAll(":scope > td").forEach((sel, i) => {
+          sel.setAttribute("data-label",
+            sel.hasAttribute("colspan") ? "" : kepala[i] ?? "");
+        });
+      });
+    });
+  });
+  return ref;
+}
