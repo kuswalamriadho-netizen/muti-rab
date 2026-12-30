@@ -289,7 +289,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
   const selKepala = "border border-black px-3 py-2.5 font-bold uppercase tracking-wide";
 
   return (
-    <main className="min-h-screen bg-[#E8F0EA] px-4 py-8 print:min-h-0 print:bg-white print:p-0">
+    <main className="min-h-screen bg-[#E8F0EA] px-3 py-5 sm:px-4 sm:py-8 print:min-h-0 print:bg-white print:p-0">
       <ToolbarLaporanPengajuan hrefKembali={hrefKembali} bolehCetak={bolehCetak}
         idRAB={rab.idRAB} dariDatabase={sumber === "supabase"}
         periode={periodeRiwayat} sidik={sidikDokumen}
@@ -311,6 +311,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
       </div>
 
       {/* Dokumen belum lengkap tidak ikut tercetak lewat Ctrl+P. */}
+      <div className="pratinjau-cetak print:overflow-visible">
       <article className={`lembar-laporan mx-auto w-full max-w-[210mm] bg-white p-[16mm] text-black shadow-[0_12px_32px_rgba(6,57,43,0.12)] print:max-w-none print:p-0 print:shadow-none ${bolehCetak ? "" : "print:hidden"}`}>
         <KopSekolah />
 
@@ -419,6 +420,7 @@ export default function LaporanPengajuanKlien({ id, dari }: { id: number; dari: 
           ))}
         </div>
       </article>
+      </div>
     </main>
   );
 }

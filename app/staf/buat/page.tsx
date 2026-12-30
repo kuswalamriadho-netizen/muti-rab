@@ -329,7 +329,7 @@ export default function BuatPengajuan() {
         <JudulKartu judul="Rincian Item Pengajuan"
           keterangan="Ubah volume atau harga satuan untuk menghitung subtotal dan total biaya secara otomatis."
           kanan={
-            <button type="button" onClick={tambahItem} className={kelasTombolKedua}>
+            <button type="button" onClick={tambahItem} className={`${kelasTombolKedua} w-full sm:w-auto`}>
               <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Item
             </button>
           } />
@@ -421,11 +421,21 @@ export default function BuatPengajuan() {
           </div>
         ) : null}
 
-        <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
           <button type="button" disabled={menyimpan || !siapForm} className={kelasTombolKedua}
             onClick={() => simpan("draft")}>
             {menyimpan ? "Menyimpan…" : "Simpan Draft"}
           </button>
+          <button type="button" disabled={!validasi.valid || menyimpan || !siapForm} className={`${kelasTombolUtama} max-md:hidden`}
+            onClick={() => simpan("diajukan")}>
+            {menyimpan ? "Menyimpan…" : "Ajukan RAB"}
+          </button>
+        </div>
+        <div className="bilah-total-form mt-4 md:hidden">
+          <span>
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-[#5F7166]">Total Biaya</span>
+            <span className="block text-lg font-extrabold tabular-nums text-[#06392B]">{formatRupiah(total)}</span>
+          </span>
           <button type="button" disabled={!validasi.valid || menyimpan || !siapForm} className={kelasTombolUtama}
             onClick={() => simpan("diajukan")}>
             {menyimpan ? "Menyimpan…" : "Ajukan RAB"}

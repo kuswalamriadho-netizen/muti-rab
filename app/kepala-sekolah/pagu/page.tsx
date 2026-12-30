@@ -268,7 +268,7 @@ export default function VerifikasiPaguKepalaSekolah() {
   return (
     <AppShell peran="Kepala Sekolah" judul="Verifikasi Pagu"
       breadcrumb="Beranda / Verifikasi Pagu • Pengajuan pagu semua bidang">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <KartuRingkasan label="Total Pagu Disetujui" nilai={formatRupiah(totalPagu)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(totalTerpakai)} ikon="chart" indeksWarna={1} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(totalSisaPagu)} ikon="calculator" indeksWarna={2} />
@@ -388,7 +388,7 @@ export default function VerifikasiPaguKepalaSekolah() {
               placeholder="Wajib diisi bila meminta revisi, contoh: Kurangi jumlah anggaran cetak spanduk"
               onChange={(e) => setCatatan(e.target.value)} />
           </label>
-          <div className="mt-4 flex flex-wrap gap-3">
+          <div className="keputusan-verifikasi mt-4 md:flex md:flex-wrap md:gap-3">
             <button type="button" className={kelasTombolUtama}
               disabled={menyimpan || sumber !== "supabase" || memuatUlang || Boolean(errorDetail) || pagu.statusPagu !== "Diajukan"}
               onClick={() => putuskan("setujui")}>
@@ -489,7 +489,7 @@ export default function VerifikasiPaguKepalaSekolah() {
                           ...catatanTambahan, [t.idTambahan]: e.target.value,
                         })} />
                     </label>
-                    <div className="mt-4 flex flex-wrap gap-3">
+                    <div className="keputusan-verifikasi mt-4 md:flex md:flex-wrap md:gap-3">
                       <button type="button" className={kelasTombolUtama}
                         disabled={memutuskanTambahan !== 0 || memuatUlang || Boolean(errorTambahan) || sumber !== "supabase"}
                         onClick={() => void putuskanTambahan(t, "setujui")}>

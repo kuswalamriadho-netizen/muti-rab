@@ -28,8 +28,8 @@ export default function GantiKataSandi() {
   };
   const kelas = "w-full rounded-xl border border-[#DCE8DF] bg-[#EEF5F0] px-4 py-3";
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#F2F8F4] p-6">
-      <section className="w-full max-w-md rounded-3xl bg-white p-8 shadow-sm">
+    <main className="flex min-h-screen items-start justify-center bg-[#F2F8F4] p-4 pt-10 sm:items-center sm:p-6">
+      <section className="w-full max-w-md rounded-3xl bg-white p-5 shadow-sm sm:p-8">
         <h1 className="text-2xl font-extrabold text-[#06392B]">Ganti Kata Sandi</h1>
         <p className="mt-2 text-sm text-[#5F7166]">
           Kata sandi awal/reset wajib diganti sendiri. {PESAN_SANDI_KUAT} Maksimal 72 karakter. Sesudah berhasil Anda masuk lagi dengan kata sandi baru.
@@ -41,7 +41,7 @@ export default function GantiKataSandi() {
             <label>Konfirmasi kata sandi baru<input required minLength={8} maxLength={72} type="password" autoComplete="new-password" aria-invalid={Boolean(pesan)} className={kelas} value={konfirmasi} onChange={(e) => setKonfirmasi(e.target.value)} /></label>
             {pesan ? <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{pesan}</p> : null}
             <button type="submit" disabled={menyimpan}
-              className="rounded-xl bg-[#0B6B4F] px-4 py-3 font-bold text-white disabled:opacity-60">
+              className="min-h-[50px] w-full rounded-xl bg-[#0B6B4F] px-4 py-3 font-bold text-white disabled:opacity-60">
               {menyimpan ? "Menyimpan…" : "Simpan Kata Sandi Baru"}
             </button>
           </form>

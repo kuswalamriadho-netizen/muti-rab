@@ -624,7 +624,7 @@ export default function AlokasiWaka() {
   return (
     <AppShell peran="Waka" judul={`Perencanaan Anggaran Bidang ${namaBidang}`}
       breadcrumb="Beranda / Perencanaan Anggaran • Susun kegiatan per semester, rincikan kebutuhan langsung jumlah anggarannya">
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <KartuRingkasan label="Pagu Disetujui" nilai={formatRupiah(pagu.statusPagu === "Disetujui" ? pagu.jumlahPagu : 0)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Total Terpakai" nilai={formatRupiah(pagu.totalTerpakai)} ikon="chart" indeksWarna={1}
           keterangan={pagu.jumlahPagu === 0 && pagu.totalTerpakai > 0
@@ -696,7 +696,7 @@ export default function AlokasiWaka() {
               lalu rincikan kebutuhan beserta jumlah anggarannya di dalam kegiatan itu.
             </p>
             {bisaEdit ? (
-              <button type="button" className={`${kelasTombolUtama} mt-4`}
+              <button type="button" className={`${kelasTombolUtama} mt-4 w-full sm:w-auto`}
                 onClick={() => setKegiatan([kegiatanKosong(1)])}>
                 <Ikon nama="plus" className="h-[18px] w-[18px]" /> Tambah Kegiatan Pertama
               </button>
@@ -707,12 +707,12 @@ export default function AlokasiWaka() {
         <div className="grid gap-5">
           {kegiatan.map((k, i) => (
             <section key={k.idKegiatan ?? `baru-${i}`}
-              className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+              className="rounded-2xl border border-[#DCE8DF] bg-white p-4 sm:p-5">
               <div className="mb-4 flex flex-wrap items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0B6B4F] text-base font-extrabold text-white">
                   {i + 1}
                 </span>
-                <label className="min-w-[240px] flex-1">
+                <label className="w-full flex-1 sm:min-w-[240px]">
                   <span className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
                     Kegiatan {i + 1}
                   </span>
@@ -722,7 +722,7 @@ export default function AlokasiWaka() {
                     placeholder="Nama kegiatan, contoh: Kegiatan Magang"
                     onChange={(e) => ubahKegiatan(i, { namaKegiatan: e.target.value })} />
                 </label>
-                <label className="w-44">
+                <label className="w-full sm:w-44">
                   <span className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
                     Semester
                   </span>
@@ -800,7 +800,7 @@ export default function AlokasiWaka() {
                 </tr>
               </Tabel>
               {bisaEdit ? (
-                <button type="button" className={`${kelasTombolKedua} mt-4`}
+                <button type="button" className={`${kelasTombolKedua} mt-4 w-full sm:w-auto`}
                   onClick={() => ubahKegiatan(i, {
                     rincian: [...k.rincian, rincianKosong()],
                   })}>
@@ -808,7 +808,7 @@ export default function AlokasiWaka() {
                 </button>
               ) : null}
               {pagu.statusPagu === "Disetujui" && k.idKegiatan ? (
-                <button type="button" className={`${kelasTombolKedua} mt-4`}
+                <button type="button" className={`${kelasTombolKedua} mt-4 w-full sm:w-auto`}
                   onClick={() => bukaTambahanKegiatan(k)}>
                   <Ikon nama="plus" className="h-[18px] w-[18px]" />
                   Ajukan Tambahan Anggaran
@@ -840,7 +840,7 @@ export default function AlokasiWaka() {
         ) : null}
 
         {kegiatan.length > 0 ? (
-          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl bg-[#E6F4EC] px-5 py-4">
+          <div className="bilah-total-form mt-5 flex-wrap !bg-[#E6F4EC] px-5 py-4 md:static md:shadow-none">
             <div className="min-w-[220px] flex-1">
               <p className="text-xs font-extrabold uppercase tracking-wide text-[#5F7166]">
                 Total Pagu Diajukan ke Kepala Sekolah
@@ -890,7 +890,7 @@ export default function AlokasiWaka() {
           <div className="grid gap-4">
             {tambahanBelumDisetujui.map((t) => (
               <section key={t.idTambahan}
-                className="rounded-2xl border border-[#DCE8DF] bg-white p-5">
+                className="rounded-2xl border border-[#DCE8DF] bg-white p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold uppercase tracking-wide text-[#5F7166]">
@@ -927,7 +927,7 @@ export default function AlokasiWaka() {
                     bisa diedit lagi, lalu diajukan ulang.
                   </p>
                 ) : null}
-                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
                   {t.status === "Draft" || t.status === "Revisi" ? (
                     <>
                       <button type="button" className={kelasTombolKedua}
@@ -997,7 +997,7 @@ export default function AlokasiWaka() {
               <div className="mt-4 grid gap-3">
                 {formTambahan.rincian.map((r: RincianTambahanPagu, j: number) => (
                   <div key={j} className="flex flex-wrap items-end gap-3">
-                    <label className="min-w-[240px] flex-1">
+                    <label className="w-full flex-1 sm:min-w-[240px]">
                       <span className={kelasLabel}>Nama Kebutuhan</span>
                       <input className={kelasInput} value={r.kebutuhan}
                         maxLength={160}
@@ -1009,7 +1009,7 @@ export default function AlokasiWaka() {
                             b === j ? { ...x, kebutuhan: e.target.value } : x),
                         })} />
                     </label>
-                    <label className="w-56">
+                    <label className="w-full sm:w-56">
                       <span className={kelasLabel}>Jumlah Anggaran</span>
                       <input className={`${kelasInput} text-right tabular-nums`}
                         type="number" min="1" step="1" value={r.jumlahAnggaran || ""}
@@ -1035,7 +1035,7 @@ export default function AlokasiWaka() {
                   </div>
                 ))}
               </div>
-              <button type="button" className={`${kelasTombolKedua} mt-4`}
+              <button type="button" className={`${kelasTombolKedua} mt-4 w-full sm:w-auto`}
                 onClick={() => setFormTambahan({
                   ...formTambahan,
                   rincian: [...formTambahan.rincian,
@@ -1070,7 +1070,7 @@ export default function AlokasiWaka() {
                 <strong>{formatRupiah(pagu.jumlahPagu + totalFormTambahan)}</strong>{" "}
                 sesudah disetujui Kepala Sekolah.
               </p>
-              <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end [&>button]:w-full sm:[&>button]:w-auto">
                 <button type="button" className={kelasTombolKedua}
                   disabled={menyimpanTambahan}
                   onClick={tutupFormTambahan}>
@@ -1273,7 +1273,7 @@ export default function AlokasiWaka() {
               ) : null}
             </div>
           ) : null}
-          <button type="button" className={`${kelasTombolUtama} mt-4`}
+          <button type="button" className={`${kelasTombolUtama} mt-4 w-full sm:w-auto`}
             disabled={mengalihkan || statusMuatKegiatan === "memuat"
               || (jumlahAlih > 0 && jumlahAlih > maksAlih)}
             onClick={() => void alihkan()}>

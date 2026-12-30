@@ -129,6 +129,8 @@ dialog::backdrop { background: rgba(6, 57, 43, 0.5); }
     width: 100%; min-height: 46px; justify-content: center; text-align: center;
   }
   .tabel-layar td button, .tabel-layar td a { min-height: 44px; }
+  .tabel-layar tbody td > input, .tabel-layar tbody td > select,
+  .tabel-layar tbody td > div { flex: 1 1 auto; min-width: 0; width: 100%; }
 
   /* Modal/detail/konfirmasi -> lembar bawah yang bisa digulir. */
   .modal-layar { align-items: flex-end !important; padding: 0 !important; }

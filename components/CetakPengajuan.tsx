@@ -170,7 +170,7 @@ export function ToolbarLaporanPengajuan({
   const tampilkanTombol = bolehCetak || Boolean(alasanNonaktif);
   const terkunci = sibuk || !bolehCetak || !dariDatabase || !idRAB;
   return (
-    <div className="no-print mx-auto mb-5 flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-3">
+    <div className="no-print mx-auto mb-5 flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-3 [&>*]:flex-1 sm:[&>*]:flex-none">
       <Link href={hrefKembali} className={kelasTombolKedua}
         aria-label="Kembali ke halaman sebelumnya">
         ← Kembali

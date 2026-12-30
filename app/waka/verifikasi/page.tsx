@@ -233,7 +233,7 @@ export default function VerifikasiWaka() {
         ) : null}
       </Kartu>
 
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-3">
         <KartuRingkasan label="Pagu Disetujui Kepala Sekolah" nilai={formatRupiah(pagu?.statusPagu === "Disetujui" ? pagu?.jumlahPagu ?? 0 : 0)} ikon="wallet" indeksWarna={0} />
         <KartuRingkasan label="Sisa Pagu" nilai={formatRupiah(pagu?.statusPagu === "Disetujui" ? pagu?.sisaPagu ?? 0 : 0)} ikon="calculator" indeksWarna={2} />
         <KartuRingkasan label="Total Biaya" nilai={formatRupiah(rab.totalBiaya)} ikon="file" indeksWarna={1} />
@@ -341,19 +341,21 @@ export default function VerifikasiWaka() {
             : null}
           </p>
         ) : null}
-        <div className="mt-5 flex flex-wrap gap-3">
+        <div className="keputusan-verifikasi mt-5 md:flex md:flex-wrap md:gap-3">
           <button type="button" onClick={() => putuskan("Setujui")} disabled={!bisaSetujui}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#0B6B4F] px-6 py-3 text-sm font-bold text-white hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50">
-            <Ikon nama="check" className="h-[18px] w-[18px]" /> Setujui
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0B6B4F] px-6 py-3 text-sm font-bold text-white hover:bg-[#084C39] disabled:cursor-not-allowed disabled:opacity-50">
+            <Ikon nama="check" className="h-[18px] w-[18px]" /> Setujui / Terverifikasi
           </button>
+          <div className="pasangan-keputusan md:contents">
           <button type="button" onClick={() => putuskan("Revisi")} disabled={!bisaPutuskan}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#D97706] px-6 py-3 text-sm font-bold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50">
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D97706] px-6 py-3 text-sm font-bold text-white hover:bg-[#B45309] disabled:cursor-not-allowed disabled:opacity-50">
             <Ikon nama="refresh" className="h-[18px] w-[18px]" /> Revisi
           </button>
           <button type="button" onClick={() => putuskan("Tolak")} disabled={!bisaPutuskan}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#DC2626] px-6 py-3 text-sm font-bold text-white hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50">
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC2626] px-6 py-3 text-sm font-bold text-white hover:bg-[#B91C1C] disabled:cursor-not-allowed disabled:opacity-50">
             <Ikon nama="x" className="h-[18px] w-[18px]" /> Tolak
           </button>
+          </div>
         </div>
       </Kartu>
     </AppShell>
