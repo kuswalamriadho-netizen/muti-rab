@@ -40,10 +40,12 @@ export function JudulKartu({ judul, keterangan, kanan }: { judul: string; ketera
 
 export function KartuRingkasan({
   label, nilai, ikon, indeksWarna = 0, keterangan, href, onClick, aktif,
-  teksKlik = "Lihat rincian ›", sorotanUngu = false,
+  teksKlik = "Lihat rincian ›", sorotanUngu = false, ariaLabel,
 }: {
   label: string; nilai: string; ikon: NamaIkon; indeksWarna?: number;
   keterangan?: string;
+  /** Nama aksesibel kartu yang bisa diklik, mis. tujuan filternya. */
+  ariaLabel?: string;
   /** Tulisan tautan di bawah nilai, mis. "Buka Monitoring RAB ›". */
   teksKlik?: string;
   /** Bingkai dan tulisan tautan ungu (kartu Pengajuan Terverifikasi). */
@@ -88,14 +90,14 @@ export function KartuRingkasan({
   const kelasKartu = `block w-full min-w-0 rounded-[18px] border bg-white p-3.5 text-left shadow-[0_2px_10px_rgba(6,57,43,0.05)] sm:p-6 ${
     sorotanUngu ? "border-2 border-[#8B5CF6]"
       : aktif ? "border-2 border-[#0B6B4F]" : "border-[#DCE8DF]"
-  } ${bisaKlik ? `cursor-pointer transition motion-safe:hover:-translate-y-0.5 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
+  } ${bisaKlik ? `cursor-pointer transition motion-safe:hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B4F] focus-visible:ring-offset-2 ${sorotanUngu ? "hover:border-[#7C3AED]" : "hover:border-[#0B6B4F]"} hover:shadow-[0_6px_18px_rgba(6,57,43,0.12)]` : ""}`;
   if (href) return (
-    <Link href={href} className={kelasKartu}
+    <Link href={href} className={kelasKartu} aria-label={ariaLabel}
       aria-current={aktif ? "page" : undefined}>{isi}</Link>
   );
   if (onClick) return (
     <button type="button" onClick={onClick} className={kelasKartu}
-      aria-pressed={aktif}>{isi}</button>
+      aria-label={ariaLabel} aria-pressed={aktif}>{isi}</button>
   );
   return <div className={kelasKartu}>{isi}</div>;
 }

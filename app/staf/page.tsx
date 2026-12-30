@@ -4,7 +4,7 @@ import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { Ikon, WARNA_IKON } from "@/components/icons";
 import { BadgeStatus, BarisKosong, JudulKartu, Kartu, KartuRingkasan, PesanError, Tabel, kelasTombolUtama } from "@/components/ui";
-import { DAFTAR_BIDANG, TAHUN_ANGGARAN } from "@/lib/data";
+import { DAFTAR_BIDANG, DAFTAR_STATUS, TAHUN_ANGGARAN } from "@/lib/data";
 import { labelSumberPagu } from "@/lib/data-pagu";
 import { usePaguAnggaran } from "@/lib/use-pagu";
 import { labelSumberPengajuan } from "@/lib/data-pengajuan";
@@ -24,13 +24,26 @@ export default function DashboardStaf() {
       </p>
 
       <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
-        <KartuRingkasan label="Total Pengajuan Saya" nilai={nilaiHitung(daftarSaya.length)} href="/staf/anggaran" ikon="file" indeksWarna={1} />
-        <KartuRingkasan label="Draft" nilai={nilaiHitung(hitung("Draft"))} href="/staf/anggaran?status=Draft" ikon="note" indeksWarna={3} />
-        <KartuRingkasan label="Diajukan" nilai={nilaiHitung(hitung("Diajukan"))} href="/staf/anggaran?status=Diajukan" ikon="clock" indeksWarna={2} />
-        <KartuRingkasan label="Terverifikasi" nilai={nilaiHitung(hitung("Terverifikasi"))} href="/staf/anggaran?status=Terverifikasi" ikon="check" indeksWarna={0} />
-        <KartuRingkasan label="Revisi" nilai={nilaiHitung(hitung("Revisi"))} href="/staf/anggaran?status=Revisi" ikon="refresh" indeksWarna={5} />
-        <KartuRingkasan label="Ditolak" nilai={nilaiHitung(hitung("Ditolak"))} href="/staf/anggaran?status=Ditolak" ikon="x" indeksWarna={4} />
-        <KartuRingkasan label="Ditarik Pengaju" nilai={nilaiHitung(hitung("Ditarik Pengaju"))} href="/staf/anggaran?status=Ditarik%20Pengaju" ikon="back" indeksWarna={3} />
+        <KartuRingkasan label="Total Pengajuan Saya" nilai={nilaiHitung(daftarSaya.length)}
+          href="/staf/anggaran" ikon="file" indeksWarna={1}
+          teksKlik="Lihat semua pengajuan ›"
+          ariaLabel="Lihat semua pengajuan RAB saya" />
+        {([
+          ["Draft", "note", 3],
+          ["Diajukan", "clock", 2],
+          ["Terverifikasi", "check", 0],
+          ["Revisi", "refresh", 5],
+          ["Ditolak", "x", 4],
+          ["Ditarik Pengaju", "back", 3],
+        ] as const).filter(([status]) => DAFTAR_STATUS.includes(status))
+          .map(([status, ikon, indeksWarna]) => (
+            <KartuRingkasan key={status} label={status}
+              nilai={nilaiHitung(hitung(status))}
+              href={`/staf/anggaran?status=${encodeURIComponent(status)}`}
+              ikon={ikon} indeksWarna={indeksWarna}
+              teksKlik={`Lihat pengajuan ${status} ›`}
+              ariaLabel={`Lihat pengajuan RAB berstatus ${status}`} />
+          ))}
       </div>
 
       {sumberPengajuan === "memuat" || sumber === "memuat" ? (

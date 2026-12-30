@@ -737,6 +737,7 @@ describe("gangguan guard dan timeout keluar (kelompok B)", () => {
 
 import {
   detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+  statusDariParameter,
 } from "@/lib/modal-logika";
 
 describe("detail dari parameter URL bisa ditutup", () => {
@@ -753,6 +754,31 @@ describe("detail dari parameter URL bisa ditutup", () => {
     expect(searchTanpaParameter("?status=Diajukan&id=12", "id"))
       .toBe("?status=Diajukan");
     expect(searchTanpaParameter("?tambahan=7", "tambahan")).toBe("");
+    // Filter status kartu dashboard dikonsumsi sekali, tetapi
+    // parameter detail ?id= tetap dipertahankan.
+    expect(searchTanpaParameter("?status=Revisi&id=12", "status"))
+      .toBe("?id=12");
+    expect(searchTanpaParameter(
+      "?status=Revisi&tersimpan=1&id=12", ["status", "tersimpan"]))
+      .toBe("?id=12");
+  });
+  it("status filter kartu dashboard hanya yang sah", () => {
+    const daftar = ["Draft", "Diajukan", "Terverifikasi", "Revisi",
+      "Ditolak", "Ditarik Pengaju"];
+    for (const status of daftar) {
+      expect(statusDariParameter(
+        `?status=${encodeURIComponent(status)}`, daftar)).toBe(status);
+    }
+    expect(statusDariParameter("", daftar)).toBeNull();
+    expect(statusDariParameter("?status=Semua%20Status", daftar))
+      .toBeNull();
+    expect(statusDariParameter("?status=Ngawur", daftar)).toBeNull();
+    // Draft bukan filter Monitoring RAB peran non-Staf.
+    expect(statusDariParameter("?status=Draft", daftar, ["Draft"]))
+      .toBeNull();
+    expect(statusDariParameter(
+      "?status=Terverifikasi", daftar, ["Draft"]))
+      .toBe("Terverifikasi");
   });
   it("sesudah dikonsumsi dan ditutup, detail tidak terbuka lagi", () => {
     // Dibuka pertama kali dari tautan dashboard.

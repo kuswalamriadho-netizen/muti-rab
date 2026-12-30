@@ -42,6 +42,7 @@ import { usePengajuan } from "@/lib/use-pengajuan";
 import { useProfilLogin } from "@/lib/use-profil";
 import {
   detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+  statusDariParameter,
 } from "@/lib/modal-logika";
 import type { Bidang, PengajuanRAB, Role, StatusRAB } from "@/lib/types";
 
@@ -176,13 +177,22 @@ export default function LaporanPage({
 
   useEffect(() => {
     setTanggalCetak(formatTanggal(new Date().toISOString()));
-    // Kartu Pengajuan Terverifikasi di Rincian Anggaran membuka
-    // halaman ini dengan ?status=Terverifikasi. Draft tidak pernah
-    // menjadi filter Monitoring RAB peran non-Staf.
-    const statusParam = new URLSearchParams(window.location.search).get("status");
-    if (statusParam && DAFTAR_STATUS.includes(statusParam as typeof DAFTAR_STATUS[number])
-      && !(monitoring && statusParam === "Draft"))
-      setStatus(statusParam);
+    // Kartu Pengajuan Terverifikasi dashboard membuka halaman
+    // ini dengan ?status=Terverifikasi. Draft tidak pernah
+    // menjadi filter Monitoring RAB peran non-Staf. Parameter
+    // diterapkan sekali lalu dihapus dari URL (parameter ?id=
+    // detail dipertahankan), sama seperti Pengajuan RAB guru,
+    // supaya pengguna bebas mengganti/reset filter dan muat
+    // ulang halaman tidak menghidupkan filter lama.
+    const statusParam = statusDariParameter(
+      window.location.search, DAFTAR_STATUS,
+      monitoring ? ["Draft"] : []);
+    if (statusParam) setStatus(statusParam);
+    if (new URLSearchParams(window.location.search).has("status")) {
+      window.history.replaceState(null, "",
+        window.location.pathname
+        + searchTanpaParameter(window.location.search, "status"));
+    }
     muatPejabat();
     const fokus = () => {
       if (document.visibilityState !== "visible") return;

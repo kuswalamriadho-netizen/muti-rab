@@ -19,6 +19,7 @@ import { usePengajuan } from "@/lib/use-pengajuan";
 import { ambilProfilLogin } from "@/lib/auth";
 import {
   detailParameterBolehDibuka, idDariParameter, searchTanpaParameter,
+  statusDariParameter,
 } from "@/lib/modal-logika";
 import type { PengajuanRAB } from "@/lib/types";
 
@@ -26,22 +27,31 @@ export default function AnggaranStaf() {
   const refDetail = useLabelTabelLayar<HTMLDivElement>();
   const { daftar, sumber, setDaftar, peringatan, muatUlang } = usePengajuan();
   const [namaSaya, setNamaSaya] = useState("Anda");
-  useEffect(() => {
-    const profil = ambilProfilLogin();
-    if (profil) setNamaSaya(profil.nama);
-    const param = new URLSearchParams(window.location.search);
-    const statusParam = param.get("status");
-    if (statusParam && (DAFTAR_STATUS as string[]).includes(statusParam)) setStatus(statusParam);
-    const tersimpan = param.get("tersimpan");
-    if (tersimpan) {
-      setPesan("Pengajuan berhasil disimpan ke database.");
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, []);
   const [cari, setCari] = useState("");
   const [bidang, setBidang] = useState("Semua Bidang Tujuan");
   const [status, setStatus] = useState("Semua Status");
   const [pesan, setPesan] = useState<string | null>(null);
+  useEffect(() => {
+    const profil = ambilProfilLogin();
+    if (profil) setNamaSaya(profil.nama);
+    // Kartu status dashboard guru membuka halaman ini dengan
+    // ?status=<status>. Parameter itu diterapkan sekali lalu
+    // dihapus dari URL (parameter ?id= detail dipertahankan),
+    // supaya pengguna bebas mengganti/reset filter dan muat
+    // ulang halaman tidak menghidupkan filter lama.
+    const statusParam = statusDariParameter(
+      window.location.search, DAFTAR_STATUS);
+    if (statusParam) setStatus(statusParam);
+    const param = new URLSearchParams(window.location.search);
+    if (param.get("tersimpan"))
+      setPesan("Pengajuan berhasil disimpan ke database.");
+    if (param.has("status") || param.has("tersimpan")) {
+      window.history.replaceState(null, "",
+        window.location.pathname
+        + searchTanpaParameter(window.location.search,
+          ["status", "tersimpan"]));
+    }
+  }, []);
   const [pesanError, setPesanError] = useState<string | null>(null);
   const [tarik, setTarik] = useState<PengajuanRAB | null>(null);
   const [detail, setDetail] = useState<PengajuanRAB | null>(null);
