@@ -29,11 +29,11 @@ export function GrafikPagu({ data = [] }: { data?: PaguAnggaran[] }) {
       ) : null}
       <div role="img" aria-label={paguAnggaran.map((p) =>
         `${p.bidang}: pagu disetujui ${formatRupiah(paguDisetujui(p))}, terpakai ${formatRupiah(p.statusPagu === "Disetujui" ? p.totalTerpakai : 0)}`).join("; ")}
-        className="flex h-56 items-end gap-3 border-b border-[#DCE8DF] px-1 pt-2 sm:gap-6">
+        className="flex h-44 items-end gap-2 sm:h-56 sm:gap-6 border-b border-[#DCE8DF] px-1 pt-2 sm:gap-6">
         {paguAnggaran.map((p) => (
           <div key={p.idPagu} className="flex flex-1 items-end justify-center gap-1.5" title={`${p.bidang}: pagu disetujui ${formatRupiah(paguDisetujui(p))}, terpakai ${formatRupiah(p.statusPagu === "Disetujui" ? p.totalTerpakai : 0)}`}>
-            <div className="w-6 rounded-t-md bg-[#CFE8D9] sm:w-9" style={{ height: `${Math.max(0, Math.min(100, (paguDisetujui(p) / maks) * 100))}%` }} />
-            <div className="w-6 rounded-t-md bg-[#0B6B4F] sm:w-9" style={{ height: `${Math.max(0, Math.min(100, ((p.statusPagu === "Disetujui" ? p.totalTerpakai : 0) / maks) * 100))}%` }} />
+            <div className="w-4 rounded-t-md bg-[#CFE8D9] sm:w-9" style={{ height: `${Math.max(0, Math.min(100, (paguDisetujui(p) / maks) * 100))}%` }} />
+            <div className="w-4 rounded-t-md bg-[#0B6B4F] sm:w-9" style={{ height: `${Math.max(0, Math.min(100, ((p.statusPagu === "Disetujui" ? p.totalTerpakai : 0) / maks) * 100))}%` }} />
           </div>
         ))}
       </div>

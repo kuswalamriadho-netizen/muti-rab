@@ -121,12 +121,12 @@ export default function DashboardWaka() {
           <div className="mb-3 flex flex-wrap justify-end gap-2">
             <button type="button"
               onClick={() => setTerbuka(new Set(kegiatan.map((k, i) => k.idKegiatan ?? i)))}
-              className="rounded-lg bg-[#0B6B4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#084C39]">
+              className="min-h-[44px] flex-1 rounded-lg bg-[#0B6B4F] px-3 py-2 text-xs font-bold text-white hover:bg-[#084C39] sm:flex-none">
               Buka Semua Rincian
             </button>
             <button type="button"
               onClick={() => setTerbuka(new Set())}
-              className="rounded-lg border border-[#0B6B4F] bg-white px-3 py-1.5 text-xs font-bold text-[#0B6B4F] hover:bg-[#F2F8F4]">
+              className="min-h-[44px] flex-1 rounded-lg border border-[#0B6B4F] bg-white px-3 py-2 text-xs font-bold text-[#0B6B4F] hover:bg-[#F2F8F4] sm:flex-none">
               Tutup Semua
             </button>
           </div>

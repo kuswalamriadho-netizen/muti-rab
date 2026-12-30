@@ -23,7 +23,7 @@ export default function DashboardStaf() {
         Tahun Anggaran {TAHUN_ANGGARAN} — Pantau status pengajuan RAB Anda.
       </p>
 
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
         <KartuRingkasan label="Total Pengajuan Saya" nilai={nilaiHitung(daftarSaya.length)} href="/staf/anggaran" ikon="file" indeksWarna={1} />
         <KartuRingkasan label="Draft" nilai={nilaiHitung(hitung("Draft"))} href="/staf/anggaran?status=Draft" ikon="note" indeksWarna={3} />
         <KartuRingkasan label="Diajukan" nilai={nilaiHitung(hitung("Diajukan"))} href="/staf/anggaran?status=Diajukan" ikon="clock" indeksWarna={2} />
@@ -53,7 +53,7 @@ export default function DashboardStaf() {
         <JudulKartu judul="Bidang Tujuan Pengajuan"
           keterangan={`Pilih bidang/Waka tujuan saat membuat pengajuan RAB. Guru bebas mengajukan ke bidang mana saja, tidak terikat satu bidang. Tahun Anggaran ${TAHUN_ANGGARAN} — ${labelSumberPagu(sumber)}`}
           kanan={<span className="rounded-full bg-[#E6F4EC] px-3 py-1 text-xs font-bold text-[#0B6B4F]">5 Bidang Tujuan</span>} />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
           {DAFTAR_BIDANG.map((bidang, i) => {
             const bisa = paguAnggaran.find((p) => p.bidang === bidang)?.statusPagu === "Disetujui";
             return (

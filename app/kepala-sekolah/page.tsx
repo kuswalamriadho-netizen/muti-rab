@@ -43,7 +43,7 @@ export default function DashboardKepalaSekolah() {
       <Kartu>
         <JudulKartu judul="Verifikasi Pagu Menunggu Keputusan"
           keterangan={`${pagu.filter((p) => p.statusPagu === "Diajukan").length} pagu bidang menunggu keputusan Kepala Sekolah.`}
-          kanan={<Link href="/kepala-sekolah/pagu" className="rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white">Buka Verifikasi Pagu</Link>} />
+          kanan={<Link href="/kepala-sekolah/pagu" className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#0B6B4F] px-4 py-2 text-sm font-bold text-white sm:w-auto">Buka Verifikasi Pagu</Link>} />
       </Kartu>
 
       <KartuNotifikasiTerbaru peran="Kepala Sekolah"
